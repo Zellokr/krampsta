@@ -318,7 +318,7 @@ mod tests {
         s.apply(&AgentEvent::ToolCallStarted { run, call: call.clone() });
         s.apply(&AgentEvent::ToolCallFinished {
             run,
-            result: ToolResult { call_id: call.id.clone(), output: "src/".into(), is_error: false },
+            result: ToolResult { call_id: call.id.clone(), output: "src/".into(), is_error: false, image: None },
         });
         s.apply(&AgentEvent::TextDelta { run, text: "Hello ".into() });
         s.apply(&AgentEvent::TextDelta { run, text: "there".into() });
@@ -432,7 +432,7 @@ mod tests {
 
         s.apply(&AgentEvent::ToolCallFinished {
             run,
-            result: ToolResult { call_id: call.id.clone(), output: "done".into(), is_error: false },
+            result: ToolResult { call_id: call.id.clone(), output: "done".into(), is_error: false, image: None },
         });
         assert_eq!(s.messages[1].live_output_for(&call), None);
     }

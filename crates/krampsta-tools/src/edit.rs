@@ -86,7 +86,7 @@ pub fn run(project: &Project, pending: &Pending, args: Args) -> Result<ToolOutpu
         "Proposed {what} `{shown}`. Nothing is written until the user accepts it in the changes panel; \
          your next reads and edits of this file see the proposal."
     );
-    Ok(ToolOutput { text, change: Some(FileChange { path: shown, before: disk, after }) })
+    Ok(ToolOutput { text, change: Some(FileChange { path: shown, before: disk, after }), image: None })
 }
 
 /// Why a replacement could not be made.

@@ -110,6 +110,13 @@ lee aquí la sección de lo que vayas a tocar.
     para añadir y la confirmación de quitar; la vista en `views/mcp.rs`).
   - `yolo.rs` (el modo yolo de una sesión: contesta solo los permisos; el interruptor y el aviso
     están en `components/composer.rs`; ver «Permisos, en detalle»).
+  - `md_media.rs` (lo que enlaza el Markdown de una respuesta: `Markdown::images` pide a la
+    `ImageCache` de Rune, creada en `setup` y guardada en `Images::cache`, el archivo del proyecto
+    que nombra la imagen, que Rune lee y decodifica en sus hilos; `on_link_tx` abre la web con
+    `Tx::open_url` y un archivo del proyecto con `AgentHost::open_path`, en `host/files.rs`.
+    `project_file` resuelve la ruta sin tocar el disco y rechaza lo que salga del proyecto). En
+    headless las escenas corren antes de `setup`: la escena `reply-image` crea la caché y espera a
+    la imagen con `Image::wait`.
   - `costs.rs` (coste por sesión: tokens por modelo, `Session::by_model`, por los precios por
     millón que pone el usuario; sólo proveedores `Cloud`, sin precios de serie).
   - `attention.rs` (con la ventana detrás, una ejecución que acaba o un permiso pedido hace
@@ -254,6 +261,11 @@ configuración del usuario):
   con `too_many_steps`.
 - Espera con `ctx.sleep(..)` o futuros cancelables; `usage` se emite también si la petición falla
   tras contar los tokens. Devuelve `Ok(())`, `Err(AgentError::..)` o `Err(AgentError::Cancelled)`.
+- Una herramienta puede devolver una imagen (`ToolOutput::image` → `ToolResult::image`,
+  `ToolImage`: tipo y base64): `read_file` de una imagen sola. Anthropic la mete en el
+  `tool_result`; Responses la manda en un mensaje de usuario tras los resultados
+  (`IMAGES_NOTE`, que el recorte no cuenta como turno); Chat Completions no la manda y lo dice.
+  No se guarda en el historial ni vuelve en `replay`.
 - `edit_file` devuelve un `FileChange` (antes/después) y guarda la propuesta como pendiente: las
   lecturas y ediciones siguientes del agente la ven. Aceptar o rechazar un bloque es
   `splice_lines` (lineal) sobre los dos textos; `Toolbox::write` escribe de forma atómica.

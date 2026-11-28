@@ -22,6 +22,7 @@ pub mod files;
 pub mod git;
 pub mod images;
 pub mod keys;
+pub mod md_media;
 pub mod menus;
 pub mod pace;
 pub mod palette;

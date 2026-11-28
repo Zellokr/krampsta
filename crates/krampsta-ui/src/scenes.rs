@@ -20,7 +20,7 @@ pub fn plan(s: &mut KrampstaApp) {
     .to_string();
     let output = krampsta_agent::plan::run(&arguments).unwrap_or_default();
     let call = ToolCall { id: id.clone(), name: krampsta_agent::plan::TOOL.into(), arguments };
-    let result = ToolResult { call_id: id, output, is_error: false };
+    let result = ToolResult { call_id: id, output, is_error: false, image: None };
     let text = "Most of the time goes to `Lexer::next`, which rebuilds the token table for every file.";
     apply(
         s,
@@ -80,5 +80,28 @@ pub fn user_message_menu(s: &mut KrampstaApp) {
     let mine = s.current().and_then(|x| x.messages.iter().find(|m| m.role == MessageRole::User)).map(|m| m.id);
     if let Some(id) = mine {
         s.open_menu(MenuTarget::Message(id), rune::PointerPress { x: 560.0, y: 100.0 });
+    }
+}
+
+/// A reply that shows an image of the project and links to it and to the web. The project is
+/// this repository, so the image (one of its snapshots) is there to show.
+pub fn reply_image(s: &mut KrampstaApp) {
+    let run = staged(s, "Render the plan scene and show it to me");
+    let reply = "Here is the capture:\n\n![The plan scene](assets/screenshots/plan.png)\n\n\
+                 [Open the capture](assets/screenshots/plan.png) · [Rune's docs](https://docs.rs)";
+    apply(s, &[AgentEvent::TextDelta { run, text: reply.into() }, AgentEvent::Completed { run }]);
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let Ok(root) = repo.canonicalize() else { return };
+    // The capture shows the image decoded, not still loading: wait for it here (headless only;
+    // scenes run before setup, so the cache is made here, and setup keeps it).
+    s.set_image_cache(std::sync::Arc::new(|| {}));
+    if let Some(cache) = &s.images.cache {
+        let image = cache.file(root.join("assets/screenshots/plan.png"), 640.0, 2.0);
+        if image.wait().is_ok() {
+            s.images.held.push(image);
+        }
+    }
+    if let Some(x) = s.sessions.first_mut() {
+        x.project = Some(root);
     }
 }

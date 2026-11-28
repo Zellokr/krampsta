@@ -86,6 +86,7 @@ impl AgentEngine for MockAgent {
                 call_id: call.id,
                 output: "Cargo.toml\ncrates/\nREADME.md\n(simulated listing)".into(),
                 is_error: false,
+                image: None,
             });
 
             let reply = reply_for(&prompt, request.history.len());

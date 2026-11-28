@@ -188,16 +188,16 @@ impl RunContext {
                 }
             },
         };
-        let (output, is_error) = match outcome {
-            Ok(ToolOutput { text, change }) => {
+        let (output, is_error, image) = match outcome {
+            Ok(ToolOutput { text, change, image }) => {
                 if let Some(change) = change {
                     self.emit(AgentEvent::ChangeProposed { run: self.run, call: call.id.clone(), change });
                 }
-                (text, false)
+                (text, false, image)
             }
-            Err(reason) => (reason, true),
+            Err(reason) => (reason, true, None),
         };
-        let result = ToolResult { call_id: call.id, output, is_error };
+        let result = ToolResult { call_id: call.id, output, is_error, image };
         self.tool_finished(result.clone());
         Ok(result)
     }
@@ -247,7 +247,7 @@ impl RunContext {
 
     /// Ends a call's card when the run is cancelled under it.
     fn stopped(&self, call: ToolCall) -> AgentError {
-        self.tool_finished(ToolResult { call_id: call.id, output: "Stopped.".into(), is_error: true });
+        self.tool_finished(ToolResult { call_id: call.id, output: "Stopped.".into(), is_error: true, image: None });
         AgentError::Cancelled
     }
 

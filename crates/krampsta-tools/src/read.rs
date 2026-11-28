@@ -4,10 +4,13 @@
 //! Batch ranges share a budget for the rendered file text.
 
 use std::fmt::Write as _;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
+use std::path::Path;
 
-use krampsta_agent::CancellationToken;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use krampsta_agent::{CancellationToken, ToolOutput};
+use krampsta_core::ToolImage;
 use serde::Deserialize;
 
 use crate::edit::Pending;
@@ -45,6 +48,45 @@ impl Args {
     pub(crate) fn paths(&self) -> Vec<&str> {
         self.path.iter().map(String::as_str).chain(self.ranges.iter().flatten().map(|r| r.path.as_str())).collect()
     }
+}
+
+/// The pictures `read_file` hands the model, by extension, with their media type: the formats
+/// the providers read.
+const IMAGES: [(&str, &str); 5] =
+    [("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("gif", "image/gif"), ("webp", "image/webp")];
+/// The largest picture `read_file` hands over.
+pub const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
+
+fn media_type(path: &str) -> Option<&'static str> {
+    let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+    IMAGES.iter().find(|(e, _)| *e == extension).map(|(_, media)| *media)
+}
+
+impl Args {
+    /// The picture a one-file read asks for, if it is one.
+    pub(crate) fn image(&self) -> Option<&str> {
+        let path = self.path.as_deref().filter(|_| self.ranges.is_none())?;
+        media_type(path).map(|_| path)
+    }
+}
+
+/// Reads the picture at `path` for the model: its bytes as base64, said in words too.
+pub fn image(project: &Project, path: &str) -> Result<ToolOutput, String> {
+    let real = project.resolve(path)?;
+    let shown = project.show(&real);
+    let media = media_type(path).ok_or_else(|| format!("`{shown}` is not a picture the model can read"))?;
+    let size = fs::metadata(&real).map_err(|e| format!("could not read `{shown}`: {e}"))?.len();
+    if size > MAX_IMAGE_BYTES {
+        return Err(format!("`{shown}` is {} MB; pictures up to {} MB can be read", size >> 20, MAX_IMAGE_BYTES >> 20));
+    }
+    let bytes = fs::read(&real).map_err(|e| format!("could not read `{shown}`: {e}"))?;
+    let text = format!(
+        "`{shown}` is a picture ({} KB, {media}), attached for you to look at. If it doesn't reach you, \
+         this model or provider reads no images.",
+        bytes.len().div_ceil(1024)
+    );
+    let image = ToolImage { media_type: media.into(), data: STANDARD.encode(&bytes).into() };
+    Ok(ToolOutput { text, change: None, image: Some(image) })
 }
 
 pub fn run(project: &Project, pending: &Pending, args: Args, cancel: &CancellationToken) -> Result<String, String> {
@@ -286,5 +328,26 @@ mod tests {
     fn invalid_utf8_is_shown_not_refused() {
         let (_d, p) = project(&[("latin1", b"caf\xe9\n")]);
         assert_eq!(read(&p, "latin1", None, None).unwrap(), "     1\tcaf\u{fffd}\n");
+    }
+
+    #[test]
+    fn a_picture_comes_back_as_itself_for_the_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        std::fs::write(dir.path().join("shot.PNG"), png).unwrap();
+        let project = Project::open(dir.path()).unwrap();
+        let args: Args = serde_json::from_str(r#"{"path": "shot.PNG"}"#).unwrap();
+        assert_eq!(args.image(), Some("shot.PNG"));
+        let out = image(&project, "shot.PNG").unwrap();
+        let picture = out.image.unwrap();
+        assert_eq!(picture.media_type, "image/png");
+        assert_eq!(STANDARD.decode(picture.data.as_bytes()).unwrap(), png);
+        assert!(out.text.contains("attached for you to look at"), "{}", out.text);
+
+        let ranges: Args = serde_json::from_str(r#"{"ranges": [{"path": "shot.png"}]}"#).unwrap();
+        assert_eq!(ranges.image(), None, "a batch reads text");
+        let text: Args = serde_json::from_str(r#"{"path": "notes.md"}"#).unwrap();
+        assert_eq!(text.image(), None);
+        assert!(image(&project, "missing.png").is_err());
     }
 }

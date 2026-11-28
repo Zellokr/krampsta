@@ -2243,6 +2243,7 @@ dependencies = [
 name = "krampsta-tools"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "dirs",
  "grep-matcher",
  "grep-regex",

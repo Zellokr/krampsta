@@ -617,7 +617,11 @@ impl krampsta_agent::Toolbox for ProposesChange {
     fn run(&self, _: &str, _: &str, _: &krampsta_agent::Call<'_>) -> Result<krampsta_agent::ToolOutput, String> {
         let change =
             krampsta_core::FileChange { path: "notes.txt".into(), before: Some("one\n".into()), after: "two\n".into() };
-        Ok(krampsta_agent::ToolOutput { text: "Proposed a change to notes.txt.".into(), change: Some(change) })
+        Ok(krampsta_agent::ToolOutput {
+            text: "Proposed a change to notes.txt.".into(),
+            change: Some(change),
+            image: None,
+        })
     }
 }
 

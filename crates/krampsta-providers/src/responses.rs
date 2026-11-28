@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use krampsta_agent::{AgentEngine, AgentError, BoxFuture, RunContext, RunRequest, ToolSpec, replay};
-use krampsta_core::{Message, MessageRole, ToolCall, ToolCallId, Usage};
+use krampsta_core::{Message, MessageRole, ToolCall, ToolCallId, ToolResult, Usage};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -129,11 +129,14 @@ impl AgentEngine for ResponsesEngine {
                 let calls: Vec<ToolCall> = step.calls.into_iter().map(|c| c.into_call(number)).collect();
                 let results = steps::run_calls(&ctx, &calls).await?;
                 input.extend(step.items);
+                // Pictures can't go in a call's output: one user message after them carries them.
+                let pictures = images_message(&results);
                 input.extend(
                     results
                         .into_iter()
                         .map(|r| json!({"type": "function_call_output", "call_id": r.call_id.0, "output": r.output})),
                 );
+                input.extend(pictures);
             }
             Err(steps::too_many_steps())
         })
@@ -294,6 +297,24 @@ fn input(history: &[Message], mut instructions: String) -> Vec<Value> {
     input
 }
 
+/// Heads the user message that carries the tools' pictures (`images_message`): it ends no turn.
+const IMAGES_NOTE: &str = "[Krampsta: the pictures the tool calls above returned, in order.]";
+
+/// The user message with the pictures `results` returned, if any.
+fn images_message(results: &[ToolResult]) -> Option<Value> {
+    let pictures: Vec<Value> = results
+        .iter()
+        .filter_map(|r| r.image.as_ref())
+        .map(|i| json!({"type": "input_image", "image_url": format!("data:{};base64,{}", i.media_type, i.data)}))
+        .collect();
+    if pictures.is_empty() {
+        return None;
+    }
+    let mut content = vec![json!({"type": "input_text", "text": IMAGES_NOTE})];
+    content.extend(pictures);
+    Some(json!({"type": "message", "role": "user", "content": content}))
+}
+
 /// Trim only older conversation turns, never the active turn's reasoning, calls or results.
 fn trim_history(input: &mut Vec<Value>) {
     steps::trim_history(
@@ -301,6 +322,7 @@ fn trim_history(input: &mut Vec<Value>) {
         steps::HISTORY_BUDGET,
         |item| match item.get("role").and_then(Value::as_str) {
             Some("developer") => "system",
+            Some("user") if item["content"][0]["text"] == IMAGES_NOTE => "",
             Some("user") => "user",
             _ => "",
         },
@@ -509,6 +531,7 @@ mod tests {
             call_id: ToolCallId("read".into()),
             output: "hi".into(),
             is_error: false,
+            image: None,
         });
         let history = [Message::user(MessageId(1), "what's in a.txt?"), answered, Message::user(MessageId(3), "and?")];
         let items = input(&history, INSTRUCTIONS.into());
@@ -554,5 +577,26 @@ mod tests {
         );
         let plain = ModelShape { lite: false, effort: None, summary: false };
         assert_eq!(body("m", &history, &plain)["reasoning"], json!({}), "the model's own effort, no summary");
+    }
+
+    #[test]
+    fn pictures_go_in_one_user_message_that_ends_no_turn() {
+        let result = krampsta_core::ToolResult {
+            call_id: ToolCallId("c".into()),
+            output: "a picture".into(),
+            is_error: false,
+            image: Some(krampsta_core::ToolImage { media_type: "image/png".into(), data: "iVBOR".into() }),
+        };
+        let message = images_message(std::slice::from_ref(&result)).unwrap();
+        assert_eq!(message["content"][1], json!({"type": "input_image", "image_url": "data:image/png;base64,iVBOR"}));
+        let plain = krampsta_core::ToolResult { image: None, ..result };
+        assert_eq!(images_message(&[plain]), None);
+
+        let history =
+            [Message::user(MessageId(1), "x".repeat(steps::HISTORY_BUDGET)), Message::user(MessageId(2), "now")];
+        let mut items = input(&history, INSTRUCTIONS.into());
+        items.push(message);
+        trim_history(&mut items);
+        assert_eq!(items[1]["content"][0]["text"], "now", "the question stays: the pictures don't start a turn");
     }
 }

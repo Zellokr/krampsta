@@ -439,9 +439,13 @@ impl WireMessage<'_> {
 
     /// A tool's result, answering the call with its id.
     fn tool(result: ToolResult) -> Self {
+        let mut output = result.output;
+        if result.image.is_some() {
+            output.push_str("\n\n[The picture is not sent: this provider reads no images here.]");
+        }
         WireMessage {
             role: "tool",
-            content: Some(Cow::Owned(result.output)),
+            content: Some(Cow::Owned(output)),
             tool_calls: Vec::new(),
             tool_call_id: Some(result.call_id.0),
         }
@@ -637,6 +641,7 @@ mod tests {
             call_id: ToolCallId("read".into()),
             output: "hi".into(),
             is_error: false,
+            image: None,
         });
         message
     }
@@ -685,5 +690,19 @@ mod tests {
         let wire = wire_messages(&history);
         let roles: Vec<_> = wire.iter().map(|m| (m.role, m.content.as_deref().unwrap_or_default())).collect();
         assert_eq!(roles, [("system", "be brief"), ("user", "first"), ("user", "again"), ("assistant", "hi")]);
+    }
+
+    #[test]
+    fn a_picture_this_api_cant_take_is_said_not_sent() {
+        let result = ToolResult {
+            call_id: ToolCallId("c".into()),
+            output: "a picture".into(),
+            is_error: false,
+            image: Some(krampsta_core::ToolImage { media_type: "image/png".into(), data: "iVBOR".into() }),
+        };
+        let wire = WireMessage::tool(result);
+        let content = wire.content.as_deref().unwrap();
+        assert!(content.starts_with("a picture") && content.contains("not sent"), "{content}");
+        assert!(!content.contains("iVBOR"));
     }
 }

@@ -155,7 +155,12 @@ mod tests {
                 arguments: (*arguments).into(),
             });
             if let Some(output) = output {
-                message.tool_results.push(ToolResult { call_id, output: (*output).into(), is_error: false });
+                message.tool_results.push(ToolResult {
+                    call_id,
+                    output: (*output).into(),
+                    is_error: false,
+                    image: None,
+                });
             }
         }
         message

@@ -2,7 +2,7 @@
 //! as Markdown with its tool calls above.
 
 use krampsta_core::{Message, MessageRole, SessionId};
-use rune::{El, col, el, icon, row, text};
+use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, Markdown, Spinner};
 
 use crate::components::{code_copy, icons, reasoning, shimmer, summary, tool_card};
@@ -87,7 +87,20 @@ fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, 
         }
     } else {
         // Each word fades in as it comes out; a finished message mounts whole.
-        let mut body = Markdown::new(shown.to_owned()).streaming(streaming).reveal(theme::WORD_FADE).selectable(true);
+        let mut body = Markdown::new(shown.to_owned())
+            .streaming(streaming)
+            .reveal(theme::WORD_FADE)
+            .selectable(true)
+            .on_link_tx(move |s: &mut KrampstaApp, url: &str, tx: &mut Tx| s.open_link(session, url, tx));
+        // The project's images show inline (`md_media.rs`); a press opens the file.
+        if let Some(images) = s.markdown_images(session) {
+            body = body.images(images).image_frame(move |el, frame| {
+                let src = frame.src.to_owned();
+                el.role("button")
+                    .label(frame.alt.to_owned())
+                    .on_press(move |s: &mut KrampstaApp| s.open_project_file(session, &src))
+            });
+        }
         // A Copy button on each code block; only replies that have one pay for the kit's copy.
         if shown.contains("```") {
             let (id, kit) = (m.id, std::rc::Rc::new(k.clone()));

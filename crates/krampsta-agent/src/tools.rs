@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use krampsta_core::FileChange;
+use krampsta_core::{FileChange, ToolImage};
 use tokio_util::sync::CancellationToken;
 
 /// One tool, as a provider's tool-calling API describes it.
@@ -23,11 +23,13 @@ pub struct ToolSpec {
 pub struct ToolOutput {
     pub text: String,
     pub change: Option<FileChange>,
+    /// A picture for the model (see [`ToolImage`]).
+    pub image: Option<ToolImage>,
 }
 
 impl From<String> for ToolOutput {
     fn from(text: String) -> Self {
-        ToolOutput { text, change: None }
+        ToolOutput { text, change: None, image: None }
     }
 }
 

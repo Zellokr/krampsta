@@ -51,6 +51,25 @@ pub struct ToolResult {
     pub call_id: ToolCallId,
     pub output: String,
     pub is_error: bool,
+    /// An image for the model to look at (`read_file` of a picture). Sent with the result in
+    /// the run that made it; not saved with the history, nor sent again in later turns.
+    pub image: Option<ToolImage>,
+}
+
+/// An image a tool hands the model: its media type (`image/png`) and its bytes as base64.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ToolImage {
+    pub media_type: String,
+    pub data: std::sync::Arc<str>,
+}
+
+impl std::fmt::Debug for ToolImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolImage")
+            .field("media_type", &self.media_type)
+            .field("base64_bytes", &self.data.len())
+            .finish()
+    }
 }
 
 /// Tokens a provider counted: what it read (the prompt, history included) and what it wrote

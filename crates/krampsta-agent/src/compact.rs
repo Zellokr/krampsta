@@ -218,6 +218,7 @@ mod tests {
             call_id: ToolCallId("c".into()),
             output: "line\n".repeat(1000),
             is_error: false,
+            image: None,
         });
         let text = transcript(&history, MessageId(3));
         assert!(text.starts_with("User: question 0"), "{text}");

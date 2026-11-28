@@ -17,6 +17,7 @@ pub use event::AgentEvent;
 pub use event::AgentStatus;
 pub use event::RunEvent;
 pub use event::ToolCall;
+pub use event::ToolImage;
 pub use event::ToolResult;
 pub use event::Usage;
 pub use ids::IdGen;

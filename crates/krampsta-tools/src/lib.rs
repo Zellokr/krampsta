@@ -230,7 +230,13 @@ impl Toolbox for Workspace {
     fn run(&self, name: &str, arguments: &str, call: &Call<'_>) -> Result<ToolOutput, String> {
         let (project, pending, cancel) = (&self.project, &self.pending, call.cancel);
         match name {
-            "read_file" => read::run(project, pending, parse(arguments)?, cancel).map(ToolOutput::from),
+            "read_file" => {
+                let args: read::Args = parse(arguments)?;
+                match args.image() {
+                    Some(path) => read::image(project, path),
+                    None => read::run(project, pending, args, cancel).map(ToolOutput::from),
+                }
+            }
             "list_files" => list::run(project, pending, parse(arguments)?, cancel).map(ToolOutput::from),
             "search" => search::run(project, pending, parse(arguments)?, cancel).map(ToolOutput::from),
             "edit_file" => edit::run(project, pending, parse(arguments)?),
@@ -372,7 +378,8 @@ fn specs() -> Arc<[ToolSpec]> {
             "read_file",
             "Read numbered lines from the project. Pass path/offset/limit for one read, or ranges \
              for up to 32 reads in order, sharing one text budget. Batch results show actual lines, \
-             disk/proposal source and next_offset when there is more.",
+             disk/proposal source and next_offset when there is more. A png, jpeg, gif or webp file \
+             read alone (path) comes back as the picture itself, up to 5 MB, for models that see images.",
             json!({
                 "type": "object",
                 "properties": {

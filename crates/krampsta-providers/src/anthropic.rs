@@ -198,13 +198,16 @@ fn wire_tool(spec: &ToolSpec) -> Value {
 }
 
 /// A tool's result for the next request.
+/// A tool's result for the next request; a picture it returned goes inside it, before its text.
 fn tool_result(result: &ToolResult) -> Value {
-    json!({
-        "type": "tool_result",
-        "tool_use_id": result.call_id.0,
-        "content": result.output,
-        "is_error": result.is_error,
-    })
+    let content = match &result.image {
+        Some(image) => json!([
+            {"type": "image", "source": {"type": "base64", "media_type": image.media_type, "data": image.data.as_ref()}},
+            {"type": "text", "text": result.output},
+        ]),
+        None => json!(result.output),
+    };
+    json!({"type": "tool_result", "tool_use_id": result.call_id.0, "content": content, "is_error": result.is_error})
 }
 
 /// The system prompt (Krampsta's instructions, system messages and a summary) and the messages:
@@ -474,6 +477,7 @@ mod tests {
             call_id: ToolCallId("toolu_1".into()),
             output: "hi".into(),
             is_error: false,
+            image: None,
         });
         let history = [
             Message::user(MessageId(1), "forgotten"),
@@ -532,5 +536,21 @@ mod tests {
     fn the_key_is_never_printed() {
         let headers = headers("sk-ant-secret").unwrap();
         assert!(!format!("{headers:?}").contains("sk-ant-secret"));
+    }
+
+    #[test]
+    fn a_picture_goes_inside_its_tool_result() {
+        let result = krampsta_core::ToolResult {
+            call_id: ToolCallId("c".into()),
+            output: "a picture".into(),
+            is_error: false,
+            image: Some(krampsta_core::ToolImage { media_type: "image/png".into(), data: "iVBOR".into() }),
+        };
+        let block = tool_result(&result);
+        assert_eq!(
+            block["content"][0]["source"],
+            json!({"type": "base64", "media_type": "image/png", "data": "iVBOR"})
+        );
+        assert_eq!(block["content"][1], json!({"type": "text", "text": "a picture"}));
     }
 }

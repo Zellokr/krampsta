@@ -240,7 +240,7 @@ impl SavedMessage {
         message.tool_results = self
             .tool_results
             .into_iter()
-            .map(|r| ToolResult { call_id: ToolCallId(r.call_id), output: r.output, is_error: r.is_error })
+            .map(|r| ToolResult { call_id: ToolCallId(r.call_id), output: r.output, is_error: r.is_error, image: None })
             .collect();
         message
     }

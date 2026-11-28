@@ -62,6 +62,15 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   Landlock el comando corre sin sandbox, y `commands.log` lo apunta (`"sandbox"`). En Windows y
   macOS aún no hay sandbox. Los comandos no ven las claves de los proveedores de IA del
   entorno (`OPENAI_API_KEY` y similares), porque lo que escriben llega al modelo.
+- **Imágenes y enlaces en las respuestas**: una imagen que el agente enlaza (`![alt](ruta)`) y que
+  es un archivo del proyecto se ve en el chat (PNG, JPEG, GIF, WebP, BMP o SVG); pulsarla la abre
+  con la aplicación del sistema. Los enlaces `http`, `https` y `mailto` se abren en el navegador, y
+  los que apuntan a un archivo del proyecto, con su aplicación. Nada de fuera del proyecto se lee
+  ni se abre, y las imágenes de internet no se descargan.
+- **El agente ve imágenes**: `read_file` de un PNG, JPEG, GIF o WebP (hasta 5 MB) le pasa la imagen
+  misma al modelo. Con Claude va dentro del resultado; con ChatGPT, en un mensaje justo detrás. Los
+  servidores de Chat Completions (OpenAI con clave, locales) no la reciben, y el resultado lo dice.
+  La imagen no se guarda con el historial ni se reenvía en turnos siguientes.
 - **Volver atrás (checkpoints)**: el menú contextual de un mensaje tuyo tiene «Rewind to here…».
   Tras confirmar, la conversación vuelve a antes de ese mensaje, su texto vuelve al composer para
   retocarlo y reenviarlo, los cambios que esos turnos propusieron sin aceptar se rechazan y los

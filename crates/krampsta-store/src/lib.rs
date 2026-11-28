@@ -363,7 +363,7 @@ mod tests {
         s.apply(&AgentEvent::ToolCallStarted { run, call: call.clone() });
         s.apply(&AgentEvent::ToolCallFinished {
             run,
-            result: ToolResult { call_id: call.id, output: "src/\nCargo.toml".into(), is_error: false },
+            result: ToolResult { call_id: call.id, output: "src/\nCargo.toml".into(), is_error: false, image: None },
         });
         s.apply(&AgentEvent::TextDelta { run, text: "Two entries: `src/` and `Cargo.toml`.".into() });
         s.apply(&AgentEvent::Usage { run, usage: Usage { input: 120, output: 30 } });

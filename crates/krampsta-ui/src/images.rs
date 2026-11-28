@@ -68,6 +68,10 @@ enum Done {
 pub(crate) struct Images {
     worker: Option<Worker>,
     notify: Arc<OnceLock<Notifier>>,
+    /// Rune's cache for the images replies show (`md_media.rs`), made at setup.
+    pub(crate) cache: Option<std::rc::Rc<rune::ImageCache>>,
+    /// Images a headless scene waited for, held so they stay decoded.
+    pub(crate) held: Vec<rune::Image>,
 }
 
 struct Worker {

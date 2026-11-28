@@ -46,6 +46,7 @@ fn setup(s: &mut KrampstaApp, waker: Waker) {
     // The saved sessions are read off the UI thread and land in `poll`: the first frame never
     // waits on the disk.
     s.load_history(waker.clone());
+    s.set_image_cache(waker.clone());
     s.set_notifier(waker);
     // The selected provider's models load in the background while the window opens.
     s.ensure_models();
@@ -208,6 +209,7 @@ const SCENES: &[Scene] = &[
     ("summary", crate::scenes::summary),
     ("plan", crate::scenes::plan),
     ("rewind", crate::scenes::rewind),
+    ("reply-image", crate::scenes::reply_image),
     // Yolo mode on: the switch on and the warning under the field.
     ("yolo", |s| {
         scene_completed(s);
@@ -422,7 +424,7 @@ pub(crate) fn apply(s: &mut KrampstaApp, events: &[AgentEvent]) {
 fn tool(run: RunId) -> (AgentEvent, AgentEvent) {
     let id = ToolCallId("scene-call".into());
     let call = ToolCall { id: id.clone(), name: "list_files".into(), arguments: r#"{"path": "."}"#.into() };
-    let result = ToolResult { call_id: id, output: "Cargo.toml\ncrates/".into(), is_error: false };
+    let result = ToolResult { call_id: id, output: "Cargo.toml\ncrates/".into(), is_error: false, image: None };
     (AgentEvent::ToolCallStarted { run, call }, AgentEvent::ToolCallFinished { run, result })
 }
 
@@ -433,7 +435,7 @@ fn scene_edit(s: &mut KrampstaApp) {
     let arguments = r#"{"path": "src/net/backoff.rs"}"#.into();
     let call = ToolCall { id: id.clone(), name: "edit_file".into(), arguments };
     let output = "Proposed a change to src/net/backoff.rs for review.".into();
-    let result = ToolResult { call_id: id.clone(), output, is_error: false };
+    let result = ToolResult { call_id: id.clone(), output, is_error: false, image: None };
     let reply = "Each wait now spreads by ±20%, so clients that failed together retry apart.";
     apply(
         s,
@@ -471,6 +473,7 @@ fn scene_tools(s: &mut KrampstaApp) {
         call_id: ToolCallId(id.into()),
         output: output.into(),
         is_error,
+        image: None,
     };
     let read = call("scene-read", "read_file", r#"{"path": "src/checkout.rs"}"#);
     let bash = call("scene-bash", "bash", r#"{"command": "cargo test checkout"}"#);
