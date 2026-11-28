@@ -46,6 +46,10 @@ impl SandboxRules {
 
 /// How confined a command ran, for `commands.log`.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(dead_code, reason = "only Linux has a sandbox yet: elsewhere every command runs `Off`")
+)]
 pub enum Confinement {
     /// Every restriction asked for holds.
     Full,
