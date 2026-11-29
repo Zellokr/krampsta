@@ -55,7 +55,26 @@ fn is_web(url: &str) -> bool {
     ["http://", "https://", "mailto:"].iter().any(|scheme| url.trim().to_ascii_lowercase().starts_with(scheme))
 }
 
+/// The chat column's widest (`views/chat.rs`) and the padding on each side of it.
+const COLUMN: f32 = 820.0;
+const COLUMN_PADDING: f32 = 28.0;
+/// The width a diagram lays out for before the window has been measured (Rune's default).
+const DIAGRAM_DEFAULT: f32 = 680.0;
+
 impl KrampstaApp {
+    /// How wide the conversation's text runs: the window less its open side panes, halved for
+    /// two conversations side by side, less the padding, at most the column. Mermaid diagrams
+    /// lay out for it, so a wide one shrinks (or turns top-down) instead of being cut.
+    pub(crate) fn text_width(&self) -> f32 {
+        let Some(window) = self.window_width else { return DIAGRAM_DEFAULT };
+        let side = |open: bool, width: f32| if open { width } else { 0.0 };
+        let area = window
+            - side(self.sidebar.is_open(), self.sidebar.width())
+            - side(self.changes.is_open(), self.changes.width());
+        let area = if self.split.is_some() { area / 2.0 } else { area };
+        (area - 2.0 * COLUMN_PADDING).clamp(160.0, COLUMN)
+    }
+
     /// Makes the image cache, with the window's waker (at setup), unless a headless scene
     /// already made one to wait on its images.
     pub fn set_image_cache(&mut self, waker: Waker) {

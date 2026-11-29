@@ -105,3 +105,13 @@ pub fn reply_image(s: &mut KrampstaApp) {
         x.project = Some(root);
     }
 }
+
+/// A reply with a Mermaid diagram, drawn natively in the chat.
+pub fn mermaid(s: &mut KrampstaApp) {
+    let run = staged(s, "How does a run get from the composer to the provider?");
+    let reply = "A message goes through the host, which runs the engine on its own task:\n\n\
+                 ```mermaid\nflowchart LR\n  C[Composer] --> S[Session::submit]\n  S --> H[AgentHost::start]\n  \
+                 H --> E[AgentEngine::run]\n  E --> P[(Provider)]\n  E -- events --> U[UI pump]\n```\n\n\
+                 The UI only folds the events back in with `Session::apply`.";
+    apply(s, &[AgentEvent::TextDelta { run, text: reply.into() }, AgentEvent::Completed { run }]);
+}

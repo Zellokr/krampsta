@@ -136,7 +136,7 @@ pub struct KrampstaApp {
     /// Reads pasted and saved images off the UI thread.
     pub(crate) images: crate::images::Images,
     ids: IdGen,
-    window_width: Option<f32>,
+    pub(crate) window_width: Option<f32>,
     auto_hidden: AutoHidden,
     keep: Pane,
 }

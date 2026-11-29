@@ -3,6 +3,7 @@
 
 use krampsta_core::{Message, MessageRole, SessionId};
 use rune::{El, Tx, col, el, icon, row, text};
+use rune_kit::markdown::MarkdownStyle;
 use rune_kit::{Kit, Markdown, Spinner};
 
 use crate::components::{code_copy, icons, reasoning, shimmer, summary, tool_card};
@@ -87,7 +88,9 @@ fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, 
         }
     } else {
         // Each word fades in as it comes out; a finished message mounts whole.
+        let style = MarkdownStyle::from_kit(k).diagram_max_width(s.text_width());
         let mut body = Markdown::new(shown.to_owned())
+            .style(style)
             .streaming(streaming)
             .reveal(theme::WORD_FADE)
             .selectable(true)

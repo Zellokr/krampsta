@@ -62,6 +62,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   Landlock el comando corre sin sandbox, y `commands.log` lo apunta (`"sandbox"`). En Windows y
   macOS aún no hay sandbox. Los comandos no ven las claves de los proveedores de IA del
   entorno (`OPENAI_API_KEY` y similares), porque lo que escriben llega al modelo.
+- **Diagramas**: los bloques ```` ```mermaid ```` de las respuestas se dibujan en el chat (flujo,
+  secuencia, estados, clases, ER, gantt, C4… 17 tipos), de forma nativa y sin navegador. Un
+  diagrama ancho se reduce, o pasa a vertical, para caber en la columna.
 - **Imágenes y enlaces en las respuestas**: una imagen que el agente enlaza (`![alt](ruta)`) y que
   es un archivo del proyecto se ve en el chat (PNG, JPEG, GIF, WebP, BMP o SVG); pulsarla la abre
   con la aplicación del sistema. Los enlaces `http`, `https` y `mailto` se abren en el navegador, y

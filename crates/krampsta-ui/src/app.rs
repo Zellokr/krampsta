@@ -210,6 +210,7 @@ const SCENES: &[Scene] = &[
     ("plan", crate::scenes::plan),
     ("rewind", crate::scenes::rewind),
     ("reply-image", crate::scenes::reply_image),
+    ("mermaid", crate::scenes::mermaid),
     // Yolo mode on: the switch on and the warning under the field.
     ("yolo", |s| {
         scene_completed(s);

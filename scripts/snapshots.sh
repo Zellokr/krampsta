@@ -21,6 +21,8 @@ snap narrow 800x560 --scene completed --at 1.0
 snap split 1200x800 --scene split --at 1.0
 # The image decodes on Rune's workers: give it a moment.
 snap reply-image 1200x800 --scene reply-image --at 1.0
+# Diagrams lay out for the measured column width, known after the first layout.
+snap mermaid 1200x800 --scene mermaid --at 1.0
 # The MCP section sits low in Settings: a taller window shows the form whole.
 snap mcp-add 1200x1200 --scene mcp-add
 snap send-message 1200x800 --script scripts/send-message.json --at mark:end

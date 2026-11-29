@@ -30,7 +30,7 @@ krampsta-ui = { path = "crates/krampsta-ui" }
 # When bumping, change RUNE_REV everywhere in this file at once — including every entry in
 # [patch.crates-io] below — and re-read Rune's root Cargo.toml at the new revision. See README.md.
 rune = { git = "https://github.com/anomalyco/rune", rev = "c8424ac797a2a7097a3530607c9ecadef37deec6", features = ["native-file-dialog"] }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "c8424ac797a2a7097a3530607c9ecadef37deec6", features = ["markdown"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "c8424ac797a2a7097a3530607c9ecadef37deec6", features = ["markdown", "mermaid"] }
 # OpenCode's design language (tokens, Inter + IBM Plex Mono, icons) — the theme Rugents uses.
 rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "c8424ac797a2a7097a3530607c9ecadef37deec6" }
 
