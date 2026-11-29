@@ -113,7 +113,7 @@ pub async fn summarize(
     );
     let history =
         vec![Message::new(MessageId(0), MessageRole::System, SUMMARY_PROMPT), Message::user(MessageId(1), transcript)];
-    let request = RunRequest { session: ctx.session(), run: ctx.run(), history, effort: None };
+    let request = RunRequest { session: ctx.session(), run: ctx.run(), history, effort: None, project: None };
     // Its own task, as the run's: a panic in the engine is an error here, not a lost run.
     let result = match handle.spawn(engine.run(request, hidden)).await {
         Ok(result) => result,

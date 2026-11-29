@@ -90,7 +90,7 @@ fn history() -> Vec<Message> {
 fn run(engine: Arc<dyn AgentEngine>, bodies: &Receiver<Vec<u8>>, requests: usize) -> Vec<Vec<u8>> {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
     let (ctx, _events) = RunContext::detached(Some(Arc::new(Look)));
-    let request = RunRequest { session: SessionId(1), run: RunId(1), history: history(), effort: None };
+    let request = RunRequest { session: SessionId(1), run: RunId(1), history: history(), effort: None, project: None };
     runtime.block_on(engine.run(request, ctx)).unwrap();
     (0..requests).map(|_| bodies.recv_timeout(Duration::from_secs(5)).unwrap()).collect()
 }

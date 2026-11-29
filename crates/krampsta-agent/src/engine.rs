@@ -39,6 +39,8 @@ pub struct RunRequest {
     /// How hard a reasoning model should think; `None` leaves the model's default. Engines
     /// whose provider can't take it ignore it.
     pub effort: Option<Effort>,
+    /// The folder the session works in, if any (an ACP agent's working folder).
+    pub project: Option<std::path::PathBuf>,
 }
 
 /// How much a reasoning model thinks before answering, as the API spells it (`low`, `high`,
@@ -210,29 +212,11 @@ impl RunContext {
             Access::Deny(reason) => return Ok(Err(format!("Not allowed: {reason}"))),
             Access::Ask { what } => what,
         };
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        let key = (self.run, call.id.clone());
-        lock(&self.approvals).insert(key.clone(), tx);
-        self.emit(AgentEvent::ApprovalRequested {
-            run: self.run,
-            call: call.id.clone(),
-            tool: call.name.clone(),
-            what,
-        });
-        let answer = tokio::select! {
-            biased;
-            () = self.cancel.cancelled() => None,
-            answer = rx => answer.ok(),
-        };
-        lock(&self.approvals).remove(&key);
-        Ok(match answer {
-            None => return Err(AgentError::Cancelled),
-            Some(Decision::Deny) => {
-                Err("The user did not allow this. Ask them how to go on, or do it another way.".into())
-            }
-            Some(Decision::Once) => Ok(Approval::Once),
-            Some(Decision::Yolo) => Ok(Approval::Yolo),
-            Some(Decision::Always) => {
+        Ok(match self.ask(&call.id, &call.name, what).await? {
+            Decision::Deny => Err("The user did not allow this. Ask them how to go on, or do it another way.".into()),
+            Decision::Once => Ok(Approval::Once),
+            Decision::Yolo => Ok(Approval::Yolo),
+            Decision::Always => {
                 let (tools, name, arguments) = (tools.clone(), call.name.clone(), call.arguments.clone());
                 // Allowed either way; only the rule for next time may fail to save.
                 match tokio::task::spawn_blocking(move || tools.remember(&name, &arguments)).await {
@@ -243,6 +227,23 @@ impl RunContext {
                 Ok(Approval::Always)
             }
         })
+    }
+
+    /// Asks the user whether call `call` of tool `tool` may do `what` (the approval dialog; yolo
+    /// mode answers it alone), and waits, cancellably, for the answer. For an engine whose agent
+    /// asks itself (an ACP agent's permission requests); tools go through [`Self::run_tool`].
+    pub async fn ask(&self, call: &ToolCallId, tool: &str, what: String) -> Result<Decision, AgentError> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let key = (self.run, call.clone());
+        lock(&self.approvals).insert(key.clone(), tx);
+        self.emit(AgentEvent::ApprovalRequested { run: self.run, call: call.clone(), tool: tool.to_owned(), what });
+        let answer = tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => None,
+            answer = rx => answer.ok(),
+        };
+        lock(&self.approvals).remove(&key);
+        answer.ok_or(AgentError::Cancelled)
     }
 
     /// Ends a call's card when the run is cancelled under it.

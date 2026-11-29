@@ -406,8 +406,8 @@ impl KrampstaApp {
         if let Some(model) = &model {
             session.bill_to(&provider, model);
         }
-        let request =
-            RunRequest { session: id, run, history: session.messages.clone(), effort: self.engine.effort.clone() };
+        let (history, project) = (session.messages.clone(), session.project.clone());
+        let request = RunRequest { session: id, run, history, effort: self.engine.effort.clone(), project };
         self.sent_attachment(id, run, message, text);
         self.copied_code = None;
         self.view_mut(id).draft = TextEdit::new("");

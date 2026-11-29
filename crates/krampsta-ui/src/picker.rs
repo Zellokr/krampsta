@@ -302,8 +302,9 @@ pub fn group(kind: &ProviderKind) -> (u8, &'static str) {
     match kind {
         ProviderKind::Account(_) => (0, "Accounts"),
         ProviderKind::Cloud => (1, "API keys"),
-        ProviderKind::Local => (2, "Local"),
-        ProviderKind::Simulated => (3, "Testing"),
+        ProviderKind::Agent => (2, "Agents"),
+        ProviderKind::Local => (3, "Local"),
+        ProviderKind::Simulated => (4, "Testing"),
     }
 }
 

@@ -118,6 +118,7 @@ fn start(host: &mut AgentHost, prompt: &str) -> krampsta_core::RunId {
         run,
         history: vec![Message::user(MessageId(1), prompt)],
         effort: None,
+        project: None,
     })
     .unwrap();
     run

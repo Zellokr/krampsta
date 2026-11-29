@@ -113,6 +113,7 @@ fn reply(host: &mut AgentHost) -> Vec<AgentEvent> {
         run,
         history: vec![Message::user(MessageId(1), "hello")],
         effort: None,
+        project: None,
     })
     .unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);

@@ -59,6 +59,8 @@ pub enum ProviderKind {
     Cloud,
     /// Used through the user's own account (GitHub Copilot, a ChatGPT plan).
     Account(Account),
+    /// Another program's agent, spoken to over ACP (Claude Code, Gemini CLI…).
+    Agent,
     /// The simulated agent.
     Simulated,
 }

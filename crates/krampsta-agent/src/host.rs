@@ -530,6 +530,7 @@ mod tests {
             run: host.next_run_id(),
             history: vec![Message::user(MessageId(1), "hi")],
             effort: None,
+            project: None,
         }
     }
 
@@ -664,7 +665,7 @@ mod tests {
         let mut host = AgentHost::new(Arc::new(CallsATool));
         host.set_toolbox(Some(tools.clone()));
         let run = host.next_run_id();
-        host.start(RunRequest { session: SessionId(1), run, history: vec![], effort: None }).unwrap();
+        host.start(RunRequest { session: SessionId(1), run, history: vec![], effort: None, project: None }).unwrap();
         (host, run)
     }
 

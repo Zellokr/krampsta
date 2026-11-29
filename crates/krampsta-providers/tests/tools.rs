@@ -90,7 +90,7 @@ fn run(engine: Arc<dyn AgentEngine>) -> Vec<AgentEvent> {
     host.set_toolbox(Some(Arc::new(Echo)));
     let run = host.next_run_id();
     let history = vec![Message::user(MessageId(1), "check")];
-    host.start(RunRequest { session: SessionId(1), run, history, effort: None }).unwrap();
+    host.start(RunRequest { session: SessionId(1), run, history, effort: None, project: None }).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut events = Vec::new();
     while !events.last().is_some_and(AgentEvent::is_terminal) {

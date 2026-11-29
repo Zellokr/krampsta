@@ -1,0 +1,27 @@
+[package]
+name = "krampsta-acp"
+description = "Krampsta's ACP client: other programs' agents (Claude Code, Gemini CLI…) as providers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+krampsta-agent.workspace = true
+krampsta-core.workspace = true
+# The official Agent Client Protocol SDK (stable protocol v1): the agent runs as a subprocess,
+# JSON-RPC over its stdio. `stdio` only serves the fake agent the tests drive.
+agent-client-protocol = { version = "5.6", features = ["process", "stdio"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
+serde.workspace = true
+serde_json.workspace = true
+# Where agents.json lives (the user's config folder).
+dirs = "7"
+
+[[bin]]
+name = "krampsta-fake-acp"
+path = "src/bin/fake_acp.rs"
+test = false
+
+[lints]
+workspace = true

@@ -53,7 +53,8 @@ fn long_history() -> Vec<Message> {
 fn run(engine: Arc<Recorder>) -> Vec<AgentEvent> {
     let mut host = AgentHost::new(engine);
     let run = host.next_run_id();
-    host.start(RunRequest { session: SessionId(1), run, history: long_history(), effort: None }).unwrap();
+    host.start(RunRequest { session: SessionId(1), run, history: long_history(), effort: None, project: None })
+        .unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut events = Vec::new();
     while !events.last().is_some_and(AgentEvent::is_terminal) {

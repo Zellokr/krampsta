@@ -5,6 +5,7 @@ members = [
     "crates/krampsta-core",
     "crates/krampsta-agent",
     "crates/krampsta-mcp",
+    "crates/krampsta-acp",
     "crates/krampsta-providers",
     "crates/krampsta-store",
     "crates/krampsta-tools",
@@ -21,6 +22,7 @@ rust-version = "1.99.1"
 krampsta-core = { path = "crates/krampsta-core" }
 krampsta-agent = { path = "crates/krampsta-agent" }
 krampsta-mcp = { path = "crates/krampsta-mcp" }
+krampsta-acp = { path = "crates/krampsta-acp" }
 krampsta-providers = { path = "crates/krampsta-providers" }
 krampsta-store = { path = "crates/krampsta-store" }
 krampsta-tools = { path = "crates/krampsta-tools" }
