@@ -21,6 +21,8 @@ use krampsta_ui::KrampstaApp;
 use krampsta_ui::attention::WindowSlot;
 use krampsta_ui::prefs::Prefs;
 
+mod notify;
+
 /// Opens a folder as the project, its tools joined by the MCP servers'.
 struct Opener {
     mcp: Arc<McpServers>,
@@ -116,6 +118,9 @@ fn store(settings: Option<&Path>) -> Option<Arc<dyn SessionStore>> {
 }
 
 fn main() {
+    if !rune::is_headless() {
+        notify::register();
+    }
     rune::prewarm_gpu();
     // The window, once Rune makes it: the app flashes its taskbar button through it when a
     // session needs the person while it is behind.
@@ -125,7 +130,7 @@ fn main() {
         .chrome(krampsta_ui::chrome())
         .on_window(move |w: &rune::WindowHandle| *made.borrow_mut() = Some(w.clone()))
         .init(move || {
-            let mut app = KrampstaApp::new(catalog()).with_attention(Box::new(window));
+            let mut app = KrampstaApp::new(catalog()).with_attention(Box::new(notify::SystemAttention { window }));
             if rune::is_headless() {
                 // Stills show the same folder and defaults on every machine, and neither read nor
                 // add to this one's history, settings or MCP servers; the simulated agent needs no

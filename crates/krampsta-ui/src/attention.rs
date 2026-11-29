@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use krampsta_core::SessionId;
+use krampsta_core::{AgentStatus, SessionId};
 
 use crate::state::KrampstaApp;
 
@@ -19,6 +19,10 @@ pub trait WindowAttention {
     fn flash(&self, on: bool);
     /// A count on the button; 0 shows none. `description` is what a screen reader says.
     fn badge(&self, count: u32, description: &str);
+    /// A system notification (`krampsta-app` posts it with `rune-notify`); by default none.
+    fn notify(&self, title: &str, body: &str) {
+        let _ = (title, body);
+    }
 }
 
 /// The app's window, once Rune has made it (`App::on_window` fills it in).
@@ -85,7 +89,23 @@ impl KrampstaApp {
                 n => format!("{n} sessions need you"),
             };
             window.badge(u32::try_from(count).unwrap_or(u32::MAX), &description);
+            let (title, body) = self.attention_text(session);
+            window.notify(&title, &body);
         }
+    }
+
+    /// What a notification about `session` says: its title, and what it waits for or how its
+    /// run ended.
+    fn attention_text(&self, session: SessionId) -> (String, String) {
+        let Some(x) = self.session(session) else { return ("Krampsta".into(), "A session needs you.".into()) };
+        let asking = x.active_run().is_some_and(|run| self.approvals.iter().any(|a| a.run == run));
+        let body = match &x.status {
+            _ if asking => "Waiting for your permission.".to_owned(),
+            AgentStatus::Failed { error } => format!("Failed: {}", error.lines().next().unwrap_or_default()),
+            AgentStatus::Cancelled => "Stopped.".to_owned(),
+            _ => "Finished.".to_owned(),
+        };
+        (x.title.clone(), body)
     }
 }
 
@@ -107,6 +127,9 @@ mod tests {
         }
         fn badge(&self, count: u32, description: &str) {
             self.0.lock().unwrap().push(format!("badge {count} {description}"));
+        }
+        fn notify(&self, title: &str, body: &str) {
+            self.0.lock().unwrap().push(format!("notify {title}: {body}"));
         }
     }
 
@@ -136,12 +159,33 @@ mod tests {
             [
                 "flash true",
                 "badge 1 A session needs you",
+                "notify New session: Finished.",
                 "flash true",
                 "badge 2 2 sessions need you",
+                "notify Krampsta: A session needs you.",
                 "flash false",
                 "badge 0 ",
             ]
         );
         assert!(app.attention.waiting.is_empty());
+    }
+
+    #[test]
+    fn the_notification_says_what_the_session_waits_for_or_how_it_ended() {
+        let recorder = Recorder::default();
+        let mut app = app(&recorder);
+        let id = app.sessions[0].id;
+        let run = krampsta_core::RunId(1);
+        app.sessions[0].submit("Fix the build", run).unwrap();
+        app.ask(crate::approvals::Asking {
+            run,
+            call: krampsta_core::ToolCallId("c".into()),
+            tool: "run_command".into(),
+            what: "cargo build".into(),
+        });
+        assert_eq!(app.attention_text(id), ("Fix the build".into(), "Waiting for your permission.".into()));
+        app.approvals.clear();
+        app.sessions[0].apply(&krampsta_core::AgentEvent::Failed { run, error: "quota\nmore".into() });
+        assert_eq!(app.attention_text(id).1, "Failed: quota");
     }
 }

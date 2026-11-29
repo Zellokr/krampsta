@@ -72,7 +72,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Imágenes y enlaces en las respuestas**: una imagen que el agente enlaza (`![alt](ruta)`) y que
   es un archivo del proyecto se ve en el chat (PNG, JPEG, GIF, WebP, BMP o SVG); pulsarla la abre
   con la aplicación del sistema. Los enlaces `http`, `https` y `mailto` se abren en el navegador, y
-  los que apuntan a un archivo del proyecto, con su aplicación. Nada de fuera del proyecto se lee
+  los que apuntan a un archivo del proyecto, con su aplicación. Clic derecho en una imagen:
+  «Copy Image» y «Copy Image Address». Nada de fuera del proyecto se lee
   ni se abre, y las imágenes de internet no se descargan.
 - **El agente ve imágenes**: `read_file` de un PNG, JPEG, GIF o WebP (hasta 5 MB) le pasa la imagen
   misma al modelo. Con Claude va dentro del resultado; con ChatGPT, en un mensaje justo detrás. Los
@@ -120,7 +121,12 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   ```
 - **Aviso en segundo plano**: si una ejecución termina o un comando pide permiso con la ventana
   detrás, el botón de la barra de tareas parpadea y cuenta las sesiones que te esperan (en macOS,
-  el número sale en el Dock); al volver a la ventana se apaga.
+  el número sale en el Dock); al volver a la ventana se apaga. Además sale una notificación del
+  sistema con el título de la sesión y qué pasa («Finished.», «Waiting for your permission.»,
+  «Failed: …»); pulsarla trae la ventana. En Windows, Krampsta se registra para notificaciones en
+  tu usuario al arrancar (`HKEY_CURRENT_USER\Software\Classes\AppUserModelId\dev.krampsta.Krampsta`).
+- **Corrector ortográfico** en el composer: el del sistema marca una palabra mal escrita cuando el
+  cursor la deja, y su menú ofrece sugerencias.
 - **Responsive**: al estrechar la ventana se pliegan los paneles laterales (primero el de
   cambios, después la sidebar) y vuelven a abrirse al ensancharla.
 - Atajos: `Ctrl+N`/`⌘N` nueva sesión, `Ctrl+Shift+B`/`⇧⌘B` sidebar, `Ctrl+J`/`⌘J` cambios,

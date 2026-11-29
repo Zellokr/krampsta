@@ -2,7 +2,7 @@
 //! as Markdown with its tool calls above.
 
 use krampsta_core::{Message, MessageRole, SessionId};
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, ImageMenu, Tx, col, el, icon, row, text};
 use rune_kit::markdown::MarkdownStyle;
 use rune_kit::{Kit, Markdown, Spinner};
 
@@ -99,7 +99,9 @@ fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, 
         if let Some(images) = s.markdown_images(session) {
             body = body.images(images).image_frame(move |el, frame| {
                 let src = frame.src.to_owned();
-                el.role("button")
+                // Right-click: Copy Image and Copy Image Address, as a browser offers.
+                el.image_menu(ImageMenu::new(frame.image).address(frame.src))
+                    .role("button")
                     .label(frame.alt.to_owned())
                     .on_press(move |s: &mut KrampstaApp| s.open_project_file(session, &src))
             });

@@ -30,6 +30,8 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         .color(k.c.text_base)
         .caret(k.c.text_base, k.selection())
         .placeholder("Ask Krampsta to explore, explain or change your code…", k.c.text_faint)
+        // The system's spell checker marks a misspelled word once the caret leaves it.
+        .spellcheck(true)
         .on_input_paste(move |s: &mut KrampstaApp, clipboard, _| {
             let Some(image) = clipboard.image() else { return false };
             s.focus_session(session);

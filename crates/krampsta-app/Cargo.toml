@@ -18,6 +18,7 @@ krampsta-store.workspace = true
 krampsta-tools.workspace = true
 krampsta-ui.workspace = true
 rune.workspace = true
+rune-notify.workspace = true
 
 [features]
 default = []

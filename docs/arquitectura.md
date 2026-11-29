@@ -126,6 +126,9 @@ lee aquí la sección de lo que vayas a tocar.
     la imagen con `Image::wait`.
   - `costs.rs` (coste por sesión: tokens por modelo, `Session::by_model`, por los precios por
     millón que pone el usuario; sólo proveedores `Cloud`, sin precios de serie).
+  - `attention.rs` (también pide una notificación del sistema con `WindowAttention::notify`, que por
+    defecto no hace nada: la implementa `krampsta-app/src/notify.rs` con `rune-notify`, en un hilo
+    propio porque en Linux la primera llamada espera al bus de sesión; los tests nunca notifican).
   - `attention.rs` (con la ventana detrás, una ejecución que acaba o un permiso pedido hace
     parpadear el botón de la barra de tareas y lo cuenta, por `WindowAttention`; `main.rs` le da
     la ventana real con `App::on_window`; el foco llega por `on_window_focus` en la raíz de

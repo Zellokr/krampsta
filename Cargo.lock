@@ -2179,6 +2179,7 @@ dependencies = [
  "krampsta-tools",
  "krampsta-ui",
  "rune",
+ "rune-notify",
  "serde_json",
  "tempfile",
 ]
@@ -4071,6 +4072,22 @@ dependencies = [
 name = "rune-motion"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=c8424ac797a2a7097a3530607c9ecadef37deec6#c8424ac797a2a7097a3530607c9ecadef37deec6"
+
+[[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=c8424ac797a2a7097a3530607c9ecadef37deec6#c8424ac797a2a7097a3530607c9ecadef37deec6"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "block2 0.6.2",
+ "futures-lite",
+ "objc2 0.6.5",
+ "windows",
+ "windows-core",
+ "windows-registry",
+ "zbus",
+]
 
 [[package]]
 name = "rune-spell"
