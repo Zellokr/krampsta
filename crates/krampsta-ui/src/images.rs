@@ -54,8 +54,20 @@ pub(crate) struct SentImage {
 }
 
 enum Job {
-    Draft { session: SessionId, image: ClipboardImage },
-    Message { session: SessionId, message: MessageId, png: Arc<str> },
+    Draft {
+        session: SessionId,
+        image: ClipboardImage,
+    },
+    /// An image file dropped on the composer: read, and turned into a PNG if it isn't one.
+    DraftFile {
+        session: SessionId,
+        path: std::path::PathBuf,
+    },
+    Message {
+        session: SessionId,
+        message: MessageId,
+        png: Arc<str>,
+    },
 }
 
 enum Done {
@@ -106,6 +118,7 @@ fn spawn(notify: Arc<OnceLock<Notifier>>) -> std::io::Result<Worker> {
         for job in inbox {
             let result = match job {
                 Job::Draft { session, image } => Done::Draft { session, image: draft(&image) },
+                Job::DraftFile { session, path } => Done::Draft { session, image: draft_file(&path) },
                 Job::Message { session, message, png } => Done::Message { session, message, thumb: thumbnail(&png) },
             };
             if outbox.send(result).is_err() {
@@ -132,6 +145,34 @@ fn draft(image: &ClipboardImage) -> Result<DraftImage, &'static str> {
     check_size(image)?;
     let thumb = decode(image.png()).ok_or(UNREADABLE)?;
     Ok(DraftImage { png: STANDARD.encode(image.png()).into(), thumb })
+}
+
+/// An image file as a draft attachment: a PNG as it is, a JPEG re-encoded as PNG, within the
+/// same limits as a paste.
+fn draft_file(path: &std::path::Path) -> Result<DraftImage, &'static str> {
+    const UNREADABLE_FILE: &str = "The dropped image couldn't be read (PNG or JPEG only).";
+    let size = std::fs::metadata(path).map_err(|_| UNREADABLE_FILE)?.len();
+    if size > MAX_PNG_BYTES as u64 {
+        return Err(TOO_LARGE);
+    }
+    let bytes = std::fs::read(path).map_err(|_| UNREADABLE_FILE)?;
+    let png = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        bytes
+    } else {
+        let image =
+            image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg).map_err(|_| UNREADABLE_FILE)?;
+        if u64::from(image.width()) * u64::from(image.height()) > MAX_PIXELS {
+            return Err(TOO_LARGE);
+        }
+        let mut png = Vec::new();
+        image.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|_| UNREADABLE_FILE)?;
+        png
+    };
+    if png.len() > MAX_PNG_BYTES {
+        return Err(TOO_LARGE);
+    }
+    let thumb = decode(&png).ok_or(UNREADABLE_FILE)?;
+    Ok(DraftImage { png: STANDARD.encode(&png).into(), thumb })
 }
 
 /// A saved message's PNG (base64) as a thumbnail, within the same limits as a paste.
@@ -173,6 +214,17 @@ impl KrampstaApp {
             return;
         }
         match self.images.queue(Job::Draft { session, image }) {
+            Ok(()) => {
+                self.view_mut(session).attaching = true;
+                self.notice = None;
+            }
+            Err(e) => self.notice = Some(e.into()),
+        }
+    }
+
+    /// Attaches the image file at `path` to `session`'s draft once it is read, in the background.
+    pub(crate) fn attach_image_file(&mut self, session: SessionId, path: std::path::PathBuf) {
+        match self.images.queue(Job::DraftFile { session, path }) {
             Ok(()) => {
                 self.view_mut(session).attaching = true;
                 self.notice = None;
@@ -384,5 +436,18 @@ mod tests {
         let image = ClipboardImage::from_png(png(8, 8)).unwrap();
         let draft = draft(&image).unwrap();
         assert_eq!(STANDARD.decode(draft.png.as_bytes()).unwrap(), image.png());
+    }
+
+    #[test]
+    fn a_dropped_jpeg_becomes_a_png_attachment() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.jpg");
+        image::RgbImage::from_pixel(64, 48, image::Rgb([200, 40, 40])).save(&path).unwrap();
+        let attached = draft_file(&path).unwrap();
+        let png = STANDARD.decode(attached.png.as_bytes()).unwrap();
+        assert!(png.starts_with(b"\x89PNG"), "sent as PNG, as providers take it");
+        assert_eq!(attached.thumb.size(), (64, 48));
+        std::fs::write(dir.path().join("fake.jpg"), b"not a picture").unwrap();
+        assert!(draft_file(&dir.path().join("fake.jpg")).is_err());
     }
 }

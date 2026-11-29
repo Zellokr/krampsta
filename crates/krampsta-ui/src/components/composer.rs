@@ -49,6 +49,10 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         });
     let mut field = col()
         .role("textbox")
+        // Files dropped here: an image is attached, project files are mentioned (`drop.rs`).
+        .on_drop_files(move |s: &mut KrampstaApp, paths: &[std::path::PathBuf], _: &mut Tx| {
+            s.drop_files(session, paths)
+        })
         .w_full()
         .padding(8.0)
         .gap(8.0)

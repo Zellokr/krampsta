@@ -114,6 +114,9 @@ lee aquí la sección de lo que vayas a tocar.
     real del texto (`KrampstaApp::text_width`, en `md_media.rs`, de `window_width` y los paneles
     abiertos) como `diagram_max_width`, para que uno ancho se reduzca o pase a vertical en vez de
     cortarse.
+  - `drop.rs` (archivos soltados en el composer con `El::on_drop_files`: una imagen va al hilo de
+    imágenes, `Job::DraftFile`, que convierte un JPEG en PNG; un archivo del proyecto se menciona con
+    `mention_in_draft`, que comparte con la vista «Files»).
   - `md_media.rs` (lo que enlaza el Markdown de una respuesta: `Markdown::images` pide a la
     `ImageCache` de Rune, creada en `setup` y guardada en `Images::cache`, el archivo del proyecto
     que nombra la imagen, que Rune lee y decodifica en sus hilos; `on_link_tx` abre la web con

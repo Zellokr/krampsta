@@ -62,6 +62,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   Landlock el comando corre sin sandbox, y `commands.log` lo apunta (`"sandbox"`). En Windows y
   macOS aún no hay sandbox. Los comandos no ven las claves de los proveedores de IA del
   entorno (`OPENAI_API_KEY` y similares), porque lo que escriben llega al modelo.
+- **Soltar archivos en el composer**: arrastra desde el explorador. Una imagen PNG o JPEG se
+  adjunta como al pegarla (una por mensaje; un JPEG se envía como PNG). Un archivo del proyecto se
+  menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un
+  aviso, porque el agente no podría leerlo.
 - **Diagramas**: los bloques ```` ```mermaid ```` de las respuestas se dibujan en el chat (flujo,
   secuencia, estados, clases, ER, gantt, C4… 17 tipos), de forma nativa y sin navegador. Un
   diagrama ancho se reduce, o pasa a vertical, para caber en la columna.

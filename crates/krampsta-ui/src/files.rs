@@ -136,14 +136,7 @@ impl KrampstaApp {
             return;
         }
         let session = self.selected;
-        let draft = &mut self.view_mut(session).draft;
-        let (start, _) = draft.range();
-        let before = draft.text[..start].chars().next_back();
-        if before.is_some_and(|c| !c.is_whitespace()) {
-            draft.insert(" ");
-        }
-        draft.insert(path);
-        draft.insert(" ");
+        self.mention_in_draft(session, path);
         self.focus_composer(session);
     }
 }
