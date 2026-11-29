@@ -58,14 +58,23 @@ fn mcp() -> (Option<Arc<McpServers>>, Option<String>) {
 }
 
 fn catalog() -> Arc<dyn EngineCatalog> {
-    match krampsta_providers::Catalog::from_env() {
+    let providers: Arc<dyn EngineCatalog> = match krampsta_providers::Catalog::from_env() {
         Ok(catalog) => Arc::new(catalog),
         Err(e) => {
             // The pickers then offer only "Simulated", so the fallback is visible in the window.
             eprintln!("krampsta: {e}; using the simulated agent instead");
             Arc::new(MockCatalog::new(MockConfig::default()))
         }
+    };
+    // Stills show the same providers on every machine: no agents from this one's agents.json.
+    if rune::is_headless() {
+        return providers;
     }
+    let agents = krampsta_acp::AcpAgents::load();
+    if let Some(problem) = agents.problem() {
+        eprintln!("krampsta: {problem}");
+    }
+    Arc::new(krampsta_acp::WithAgents::new(providers, agents))
 }
 
 /// The project at start: the folder `krampsta <folder>` names, else the one open when Krampsta

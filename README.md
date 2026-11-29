@@ -100,6 +100,27 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   momento, sin revisión; siguen viéndose en el chat y en el panel de cambios, y se deshacen con
   git. Las reglas `deny` de `permissions.json` siguen ganando, y `commands.log` apunta «yolo mode»
   como quien lo permitió. Un aviso bajo el composer recuerda que está activo.
+- **Agentes de otros programas (ACP)**: Claude Code, Gemini CLI, Codex o cualquier agente que
+  hable el [Agent Client Protocol](https://agentclientprotocol.com) aparecen en los selectores,
+  en el grupo «Agents», si están en `agents.json` (en la carpeta de configuración, junto a
+  `mcp.json`). El agente corre como proceso propio en la carpeta del proyecto y usa sus propias
+  herramientas y su modelo; Krampsta muestra su respuesta, su razonamiento, cada herramienta como
+  tarjeta y su plan como la lista de pasos. Cuando pide permiso, sale el diálogo de siempre
+  («Allow once», «Always allow» o «Deny» pasan a la opción equivalente del agente; en modo yolo se
+  permite). Cada sesión tiene su agente vivo entre mensajes; si muere, el siguiente mensaje
+  arranca otro y le pasa la conversación. Las imágenes pegadas le llegan si las acepta.
+
+  ```json
+  {
+    "agents": {
+      "claude": { "name": "Claude Code", "command": "npx", "args": ["-y", "@zed-industries/claude-code-acp"] },
+      "gemini": { "name": "Gemini CLI", "command": "gemini", "args": ["--experimental-acp"] }
+    }
+  }
+  ```
+
+  `env` añade variables al proceso. Cada agente se autentica a su manera (su propio inicio de
+  sesión o su variable de clave); Krampsta no le pasa las suyas.
 - **Servidores MCP**: los de `mcp.json`, en la carpeta de configuración (`%APPDATA%\krampsta`
   en Windows), con el formato `mcpServers` de Claude Desktop, Claude Code o Cursor: un archivo
   de cualquiera de ellos sirve tal cual. Por stdio (`command`, `args`, `env`) o por HTTP
@@ -152,6 +173,7 @@ krampsta/
 │   ├── krampsta-providers/    motores reales: HTTP + SSE (reqwest) y OpenAI/compatibles
 │   │   └── tests/          servidor HTTP falso que reproduce streams grabados
 │   ├── krampsta-mcp/          cliente MCP (SDK `rmcp`): servidores por stdio y por HTTP
+│   ├── krampsta-acp/          cliente ACP: agentes de otros programas como motores
 │   ├── krampsta-store/        historial: cada sesión en un JSON, escrito en un hilo propio
 │   ├── krampsta-tools/        herramientas del agente: read_file, list_files, search, edit_file,
 │   │                       run_command, y las reglas de permisos
@@ -167,7 +189,9 @@ krampsta-app ──▶ krampsta-ui ─────────▶ krampsta-agent
 krampsta-app ──▶ krampsta-providers ──▶ krampsta-agent
 krampsta-app ──▶ krampsta-tools ──────▶ krampsta-agent
 krampsta-app ──▶ krampsta-store ──────▶ krampsta-agent
-       (krampsta-ui, krampsta-providers y krampsta-store también usan krampsta-core)
+krampsta-app ──▶ krampsta-mcp ────────▶ krampsta-agent
+krampsta-app ──▶ krampsta-acp ────────▶ krampsta-agent
+       (krampsta-ui, krampsta-providers, krampsta-store y krampsta-acp también usan krampsta-core)
           (Rune y rune-kit sólo en krampsta-ui y krampsta-app)
 ```
 
@@ -202,6 +226,10 @@ krampsta-app ──▶ krampsta-store ──────▶ krampsta-agent
   `tools` lista sus herramientas y `call` las llama, cancelable y con la respuesta recortada.
   `config` lee `mcp.json`; `McpServers` los conecta en segundo plano y `ToolSet` junta sus
   herramientas con las del proyecto en el registro del agente.
+- **krampsta-acp**: cliente del Agent Client Protocol (crate `agent-client-protocol`).
+  `AcpEngine` es un `AgentEngine` que arranca el agente de `agents.json` por stdio, una conexión
+  por sesión, y traduce sus `session/update` a eventos de Krampsta; `WithAgents` suma los agentes
+  al catálogo de la app como proveedores `acp:<id>`.
 - **krampsta-store**: `FileStore` implementa el `SessionStore` de `krampsta-agent`. Guarda cada
   sesión en `<carpeta de datos>/krampsta/sessions/<id>.json` (en Windows, `%APPDATA%`). La UI
   sólo encola; un hilo escribe, junta los guardados repetidos de una sesión y renombra un

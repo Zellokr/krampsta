@@ -11,6 +11,7 @@ name = "krampsta"
 path = "src/main.rs"
 
 [dependencies]
+krampsta-acp.workspace = true
 krampsta-agent.workspace = true
 krampsta-mcp.workspace = true
 krampsta-providers.workspace = true

@@ -309,10 +309,23 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
         );
     }),
     ("sidebar-hidden", |s| s.sidebar.toggle()),
-    // Signed in and on a real provider: the list shows its groups, the simulated agent hidden.
+    // Signed in and on a real provider: the list shows its groups (with the agents of
+    // `agents.json`), the simulated agent hidden.
     ("provider-picker", |s| {
         s.new_session();
         stage_accounts(s, true);
+        let agent = |id: &str, label: &str| Provider {
+            id: format!("acp:{id}"),
+            label: label.into(),
+            default_model: Some("agent".into()),
+            missing: None,
+            kind: ProviderKind::Agent,
+            reasoning_effort: false,
+            images: true,
+            api_key: None,
+        };
+        let at = s.engine.providers.len() - 1;
+        s.engine.providers.splice(at..at, [agent("claude", "Claude Code"), agent("gemini", "Gemini CLI")]);
         stage_local(s, Models::Ready(vec!["qwen3:4b".into()]));
         s.engine.selection.model = Some("qwen3:4b".into());
         s.engine.open = Some(Picker::ComposerProvider);

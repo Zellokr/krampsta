@@ -7,9 +7,11 @@
 //! session's project folder; its permission requests go through Krampsta's approval dialog
 //! (yolo mode answers them). [`AcpAgents`] lists the agents for the pickers.
 
+mod catalog;
 pub mod config;
 mod engine;
 pub mod translate;
 
+pub use catalog::{AcpAgents, MODEL, PREFIX, WithAgents};
 pub use config::AgentConfig;
 pub use engine::AcpEngine;

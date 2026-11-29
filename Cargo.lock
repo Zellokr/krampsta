@@ -2475,6 +2475,7 @@ dependencies = [
 name = "krampsta-app"
 version = "0.1.0"
 dependencies = [
+ "krampsta-acp",
  "krampsta-agent",
  "krampsta-core",
  "krampsta-mcp",

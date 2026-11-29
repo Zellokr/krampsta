@@ -62,6 +62,23 @@ lee aquí la sección de lo que vayas a tocar.
   proyecto más los servidores; una herramienta MCP sigue las reglas `tools` y, sin regla,
   pregunta). La app envuelve con `ToolSet` cada proyecto que abre. No depende de Rune; sólo de
   `krampsta-agent`.
+- `crates/krampsta-acp` — agentes de otros programas por ACP (crate `agent-client-protocol`,
+  protocolo v1). `config` (`agents.json`: `{"agents": {id: {name, command, args, env}}}`; sin
+  archivo, ninguno). `translate` (puro: `Translator` pasa cada `SessionUpdate` a texto,
+  razonamiento, tarjetas de herramienta —título como nombre, `raw_input` como argumentos, el
+  contenido o `raw_output` como resultado— y el plan a una tarjeta `update_plan`; `unfinished`
+  cierra con «Stopped.» las que quedaron abiertas). `engine` (`AcpEngine`: una conexión por
+  sesión, en una tarea del runtime del host, que hace `initialize` y `session/new` con la carpeta
+  del proyecto y luego un `session/prompt` por ejecución; el primer prompt de un agente nuevo
+  lleva la conversación previa con `compact::transcript`. Parar manda `session/cancel` y espera
+  `CANCEL_GRACE`; si el proceso muere, la ejecución falla con el motivo y la siguiente arranca
+  otro. Los permisos del agente van a `RunContext::ask`, el diálogo de siempre, y la decisión se
+  traduce a la opción por su `kind`). Los manejadores de la conexión corren dentro de su bucle de
+  despacho: lo que espera una respuesta va en `cx.spawn`, o se bloquea. `catalog` (`AcpAgents`,
+  un motor por agente para que cambiar de proveedor no corte sus sesiones, y `WithAgents`, que
+  envuelve el catálogo de la app). El binario `krampsta-fake-acp` es sólo para tests. Las
+  herramientas del agente no pasan por el `Toolbox` ni por `permissions.json`: las decide el
+  agente y pide permiso por ACP. Depende de `krampsta-agent` y `krampsta-core`.
 - `crates/krampsta-store` — historial en disco: `FileStore` (implementa `SessionStore` de
   `krampsta-agent`; un JSON por sesión, escrito por un hilo propio, de forma atómica; las imágenes
   de los mensajes, en `images/<sesión>-<mensaje>.png`, escritas una vez), `load` (lectura

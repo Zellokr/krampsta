@@ -15,11 +15,14 @@ usa.
 - `krampsta-providers` — motores reales (OpenAI, Responses/ChatGPT, Copilot) y `Catalog`.
 - `krampsta-tools` — las herramientas sobre la carpeta del proyecto (`Workspace`) y los permisos.
 - `krampsta-mcp` — servidores MCP y `ToolSet` (las herramientas del proyecto más las suyas).
+- `krampsta-acp` — agentes de otros programas (Claude Code, Gemini…) como motores, por ACP, y
+  `WithAgents`, que los suma al catálogo como proveedores `acp:<id>`.
 - `krampsta-store` — historial en disco. `krampsta-ui` — estado y vistas. `krampsta-app` — el binario.
 - Dependencias permitidas: `app → ui → agent → core`, `ui → core`, `app → providers → agent`,
   `providers → core`, `app → tools → agent`, `app → store → agent`, `store → core`,
-  `app → mcp → agent`. Sin ciclos. Sólo `ui` y `app` dependen de Rune; la UI nunca depende de
-  `providers`, `tools`, `store` ni `mcp` (los conoce por los contratos de `agent`).
+  `app → mcp → agent`, `app → acp → agent`, `acp → core`. Sin ciclos. Sólo `ui` y `app`
+  dependen de Rune; la UI nunca depende de `providers`, `tools`, `store`, `mcp` ni `acp` (los
+  conoce por los contratos de `agent`).
 
 ## Comandos (todos deben pasar antes de terminar)
 
