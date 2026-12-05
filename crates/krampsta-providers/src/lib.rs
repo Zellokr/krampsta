@@ -14,6 +14,7 @@ mod accounts;
 mod anthropic;
 mod catalog;
 pub mod chatgpt;
+mod context;
 pub mod copilot;
 pub mod http;
 mod openai;

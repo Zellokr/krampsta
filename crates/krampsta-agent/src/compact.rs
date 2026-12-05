@@ -164,6 +164,32 @@ pub async fn before_run(
     }
 }
 
+/// Sums up, in the middle of a run, what an engine was about to send and no longer fits the
+/// model's context: `transcript` is that conversation, its current turn's steps included. The
+/// summary goes in the history just before `before` (the run's prompt) and is returned, for the
+/// engine to carry on from it. A failed summary is reported and gives `None`: the engine goes on
+/// as it would have; only a cancellation stops the run.
+pub async fn during_run(
+    engine: Arc<dyn AgentEngine>,
+    ctx: &RunContext,
+    transcript: String,
+    before: MessageId,
+) -> Result<Option<String>, AgentError> {
+    let handle = tokio::runtime::Handle::current();
+    match summarize(engine, ctx, &handle, transcript).await {
+        Ok(summary) => {
+            ctx.emit(AgentEvent::Compacted { run: ctx.run(), summary: summary.clone(), before });
+            Ok(Some(summary))
+        }
+        Err(AgentError::Cancelled) => Err(AgentError::Cancelled),
+        Err(_) if ctx.cancellation().is_cancelled() => Err(AgentError::Cancelled),
+        Err(why) => {
+            eprintln!("krampsta: the run could not be summed up to fit the model's context ({why})");
+            Ok(None)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use krampsta_core::{RunId, ToolCall, ToolCallId, ToolResult};

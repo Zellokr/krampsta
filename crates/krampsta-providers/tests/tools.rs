@@ -28,13 +28,17 @@ fn serve(replies: Vec<String>) -> (String, Receiver<Value>) {
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
     let (tx, bodies) = channel();
     thread::spawn(move || {
-        for reply in replies {
+        let mut replies = replies.into_iter().peekable();
+        while replies.peek().is_some() {
             let (stream, _) = listener.accept().unwrap();
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut length = 0;
+            let mut lookup = false;
             loop {
                 let mut line = String::new();
                 reader.read_line(&mut line).unwrap();
+                // The engine asks a local server its context (`GET /props`): this one doesn't say.
+                lookup |= line.starts_with("GET ");
                 if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
                     length = v.trim().parse().unwrap();
                 }
@@ -42,6 +46,19 @@ fn serve(replies: Vec<String>) -> (String, Receiver<Value>) {
                     break;
                 }
             }
+            if lookup {
+                let mut out = stream;
+                out.write_all(
+                    b"HTTP/1.1 404 Not Found
+Content-Length: 0
+Connection: close
+
+",
+                )
+                .unwrap();
+                continue;
+            }
+            let reply = replies.next().unwrap();
             let mut body = vec![0; length];
             reader.read_exact(&mut body).unwrap();
             tx.send(serde_json::from_slice(&body).unwrap()).ok();

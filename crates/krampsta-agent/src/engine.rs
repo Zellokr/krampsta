@@ -23,6 +23,10 @@ pub enum AgentError {
     Cancelled,
     #[error("provider error: {0}")]
     Provider(String),
+    /// The request no longer fits the model's context window: `limit` tokens, when the
+    /// provider said so.
+    #[error("the conversation no longer fits the model's context: {detail}")]
+    ContextFull { detail: String, limit: Option<u64> },
     #[error("tool `{tool}` failed: {message}")]
     Tool { tool: String, message: String },
     #[error("the agent runtime could not start: {0}")]

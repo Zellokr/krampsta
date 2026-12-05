@@ -171,6 +171,21 @@ se avisa por stderr y la ejecución sigue sin él (los motores recortan); sólo 
 para. Un test que quiera ver el recorte de un motor con un historial largo llama al motor
 directamente (`RunContext::detached`), no al host.
 
+**Durante la ejecución** (`krampsta-providers/src/context.rs`, sólo el motor Chat Completions, el
+de llama.cpp, Ollama y LM Studio): `trim_history` nunca recorta el turno en curso, así que una
+ejecución larga con herramientas crece hasta que el servidor la rechaza. Con herramientas, el
+motor pregunta en el paso 0 la ventana del modelo a un servidor local (`GET /props`,
+`default_generation_settings.n_ctx`; nunca a uno remoto) y, antes de cada petición, estima sus
+tokens (`Fill`: los de entrada y salida que contó la anterior más lo añadido desde entonces, a 3
+bytes por token). Pasado el 80 % de la ventana, `openai/fit.rs` resume todo menos las
+instrucciones, el prompt y el último paso (si es pequeño y no es lo único hecho) con
+`compact::during_run`, que emite `Compacted` antes del prompt de la ejecución, y sigue con
+instrucciones + resumen + prompt + último paso. Si aun así el servidor responde que no cabe
+(`HttpError::ContextFull` → `AgentError::ContextFull`: `exceed_context_size_error` de llama.cpp,
+`context_length_exceeded` de OpenAI), resume y reintenta una vez; sin nada que resumir, el error
+queda. La petición del resumen no lleva herramientas, así que nunca se compacta a sí misma. Los
+servidores falsos de los tests contestan 404 a los `GET` (`tests/context.rs` lo prueba).
+
 ## Streaming
 
 El texto en streaming no se pinta según llega: `pace.rs` (`Pacer`) estima a qué ritmo llega y lo

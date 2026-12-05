@@ -8,10 +8,15 @@ use krampsta_agent::{AgentEngine, AgentError, BoxFuture, RunContext, RunRequest,
 use krampsta_core::{Message, MessageRole, ToolCall, ToolCallId, ToolResult, Usage};
 use serde::{Deserialize, Serialize};
 
-use crate::access::{Access, StaticAccess};
+use crate::access::{Access, Endpoint, StaticAccess};
+use crate::context::{self, Fill};
 use crate::http::{self, Flow, HttpError};
 use crate::sse::SseEvent;
 use crate::steps::{self, HISTORY_BUDGET, MAX_STEPS, Paragraphs};
+
+mod fit;
+
+use fit::{bytes, fit};
 
 pub const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
 
@@ -123,6 +128,13 @@ impl AgentEngine for OpenAiEngine {
                     WireMessage { role: "system", content: Some(Cow::Owned(instructions)), ..WireMessage::default() },
                 );
             }
+            // The run's prompt, where a summary made during the run goes. Only a run with tools
+            // grows past the context on its own (and a summary request, which has none, is
+            // never summed up in turn).
+            let prompt = request.history.iter().rev().find(|m| m.role == MessageRole::User).map(|m| m.id);
+            let prompt = prompt.filter(|_| !tools.is_empty());
+            let mut window = None;
+            let mut fill = Fill::default();
             let mut paragraphs = Paragraphs::default();
             for number in 0..MAX_STEPS {
                 let last = steps::is_last(number);
@@ -130,33 +142,36 @@ impl AgentEngine for OpenAiEngine {
                     steps::wrap_up(output.to_mut());
                 }
                 trim_history(&mut messages, HISTORY_BUDGET);
-                let endpoint = tokio::select! {
-                    biased;
-                    () = ctx.cancellation().cancelled() => return Err(AgentError::Cancelled),
-                    endpoint = self.access.endpoint() => endpoint?,
+                let endpoint = self.endpoint(&ctx).await?;
+                if number == 0 && prompt.is_some() {
+                    window = tokio::select! {
+                        biased;
+                        () = ctx.cancellation().cancelled() => return Err(AgentError::Cancelled),
+                        window = context::window(&self.client, &endpoint) => window,
+                    };
+                }
+                if let (Some(before), Some(limit)) = (prompt, window)
+                    && context::near_full(fill.tokens(bytes(&messages)), limit)
+                    && fit(&self, &ctx, &mut messages, before, window).await?
+                {
+                    fill.reset();
+                }
+                let sent = self.send(&ctx, endpoint, &messages, &tools, last, &mut paragraphs).await;
+                let mut step = match (sent, prompt) {
+                    // Too long after all (the estimate was short, or the window unknown): sum
+                    // up and try once more.
+                    (Err(AgentError::ContextFull { detail, limit }), Some(before)) => {
+                        window = limit.or(window);
+                        if !fit(&self, &ctx, &mut messages, before, window).await? {
+                            return Err(AgentError::ContextFull { detail, limit });
+                        }
+                        let endpoint = self.endpoint(&ctx).await?;
+                        self.send(&ctx, endpoint, &messages, &tools, last, &mut paragraphs).await?
+                    }
+                    (sent, _) => sent?,
                 };
-                let body = ChatRequest {
-                    model: &self.model,
-                    stream: true,
-                    stream_options: StreamOptions { include_usage: true },
-                    messages: &messages,
-                    tools: &tools,
-                    tool_choice: (last && !tools.is_empty()).then_some("none"),
-                };
-                let body = serde_json::to_vec(&body)
-                    .map_err(|e| AgentError::Provider(format!("could not encode the request: {e}")))?;
-                let req = self
-                    .client
-                    .post(endpoint.url("chat/completions"))
-                    .headers(endpoint.headers)
-                    .header("content-type", "application/json")
-                    .body(body);
-                let mut step = Step::default();
-                let result =
-                    http::stream_sse(req, &ctx, |event| on_event(&event, &ctx, &mut step, &mut paragraphs)).await;
-                // Tokens a request read are spent even when it fails or is stopped after the count.
-                ctx.usage(step.counted.usage());
-                result?;
+                let usage = step.counted.usage();
+                fill.counted(usage.input, usage.output);
 
                 let calls = step.calls(number);
                 if calls.is_empty() {
@@ -164,11 +179,56 @@ impl AgentEngine for OpenAiEngine {
                 }
                 paragraphs.next_step();
                 let results = steps::run_calls(&ctx, &calls).await?;
+                let added = messages.len();
                 messages.push(WireMessage::assistant(step.text, &calls));
                 messages.extend(results.into_iter().map(WireMessage::tool));
+                fill.added(bytes(&messages[added..]));
             }
             Err(steps::too_many_steps())
         })
+    }
+}
+
+impl OpenAiEngine {
+    async fn endpoint(&self, ctx: &RunContext) -> Result<Endpoint, AgentError> {
+        tokio::select! {
+            biased;
+            () = ctx.cancellation().cancelled() => Err(AgentError::Cancelled),
+            endpoint = self.access.endpoint() => endpoint,
+        }
+    }
+
+    /// One request: streams its reply to the UI and reports its tokens.
+    async fn send(
+        &self,
+        ctx: &RunContext,
+        endpoint: Endpoint,
+        messages: &[WireMessage<'_>],
+        tools: &[WireTool<'_>],
+        last: bool,
+        paragraphs: &mut Paragraphs,
+    ) -> Result<Step, AgentError> {
+        let body = ChatRequest {
+            model: &self.model,
+            stream: true,
+            stream_options: StreamOptions { include_usage: true },
+            messages,
+            tools,
+            tool_choice: (last && !tools.is_empty()).then_some("none"),
+        };
+        let body = serde_json::to_vec(&body)
+            .map_err(|e| AgentError::Provider(format!("could not encode the request: {e}")))?;
+        let req = self
+            .client
+            .post(endpoint.url("chat/completions"))
+            .headers(endpoint.headers)
+            .header("content-type", "application/json")
+            .body(body);
+        let mut step = Step::default();
+        let result = http::stream_sse(req, ctx, |event| on_event(&event, ctx, &mut step, paragraphs)).await;
+        // Tokens a request read are spent even when it fails or is stopped after the count.
+        ctx.usage(step.counted.usage());
+        result.map(|()| step)
     }
 }
 

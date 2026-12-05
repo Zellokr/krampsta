@@ -25,6 +25,9 @@ pub enum HttpError {
     RateLimited { detail: String },
     #[error("the provider answered HTTP {status}: {detail}")]
     Status { status: u16, detail: String },
+    /// The prompt is longer than the model's context window (`limit` tokens, when told).
+    #[error("the request is longer than the model's context (HTTP {status}): {detail}")]
+    ContextFull { status: u16, detail: String, limit: Option<u64> },
     #[error("could not reach {url}: {reason}")]
     Connect { url: String, reason: String },
     #[error("the provider stopped responding (no data for {} s)", READ_TIMEOUT.as_secs())]
@@ -37,7 +40,10 @@ pub enum HttpError {
 
 impl From<HttpError> for AgentError {
     fn from(e: HttpError) -> Self {
-        AgentError::Provider(e.to_string())
+        match e {
+            HttpError::ContextFull { detail, limit, .. } => AgentError::ContextFull { detail, limit },
+            other => AgentError::Provider(other.to_string()),
+        }
     }
 }
 
@@ -194,8 +200,33 @@ pub fn status_error(status: StatusCode, body: &str) -> HttpError {
     match status.as_u16() {
         401 | 403 => HttpError::Unauthorized { status: status.as_u16(), detail },
         429 => HttpError::RateLimited { detail },
+        code @ (400 | 413) if context_full(body, &detail) => {
+            HttpError::ContextFull { status: code, detail, limit: context_limit(body) }
+        }
         code => HttpError::Status { status: code, detail },
     }
+}
+
+/// Whether an error says the prompt is too long for the model: llama.cpp's
+/// `exceed_context_size_error`, OpenAI's `context_length_exceeded`, or their wording.
+fn context_full(body: &str, detail: &str) -> bool {
+    let json = serde_json::from_str::<serde_json::Value>(body).unwrap_or_default();
+    let error = &json["error"];
+    let tagged = [&error["type"], &error["code"]]
+        .into_iter()
+        .filter_map(serde_json::Value::as_str)
+        .any(|tag| matches!(tag, "exceed_context_size_error" | "context_length_exceeded"));
+    let detail = detail.to_ascii_lowercase();
+    tagged
+        || ["exceeds the available context size", "maximum context length", "context length exceeded"]
+            .iter()
+            .any(|words| detail.contains(words))
+}
+
+/// The context window an error names (llama.cpp sends it as `error.n_ctx`).
+fn context_limit(body: &str) -> Option<u64> {
+    let json = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    json["error"]["n_ctx"].as_u64().filter(|&n| n > 0)
 }
 
 /// The human part of an error body: `error.message` (OpenAI and most compatibles), `message`
@@ -244,6 +275,23 @@ mod tests {
         let e = status_error(StatusCode::UNAUTHORIZED, r#"{"error":{"message":"Incorrect API key provided"}}"#);
         assert_eq!(e, HttpError::Unauthorized { status: 401, detail: "Incorrect API key provided".into() });
         assert!(e.to_string().contains("rejected the credentials"));
+    }
+
+    #[test]
+    fn a_prompt_too_long_for_the_context_is_its_own_error() {
+        // As llama.cpp b12359 answered a 80k-token prompt with a 64k context.
+        let llama = r#"{"error":{"code":400,"message":"request (80024 tokens) exceeds the available context size (65536 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":80024,"n_ctx":65536}}"#;
+        let HttpError::ContextFull { limit, detail, .. } = status_error(StatusCode::BAD_REQUEST, llama) else {
+            panic!()
+        };
+        assert_eq!(limit, Some(65536));
+        assert!(detail.starts_with("request (80024 tokens)"));
+        let openai = r#"{"error":{"message":"This model's maximum context length is 128000 tokens.","code":"context_length_exceeded"}}"#;
+        assert!(matches!(status_error(StatusCode::BAD_REQUEST, openai), HttpError::ContextFull { limit: None, .. }));
+        let other = r#"{"error":{"message":"bad tool schema"}}"#;
+        assert!(matches!(status_error(StatusCode::BAD_REQUEST, other), HttpError::Status { .. }));
+        let e: AgentError = status_error(StatusCode::BAD_REQUEST, llama).into();
+        assert!(matches!(e, AgentError::ContextFull { limit: Some(65536), .. }));
     }
 
     #[test]
