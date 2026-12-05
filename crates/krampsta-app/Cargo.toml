@@ -33,3 +33,6 @@ workspace = true
 krampsta-core.workspace = true
 serde_json.workspace = true
 tempfile = "3"
+
+[build-dependencies]
+embed-resource = "3.0.12"
