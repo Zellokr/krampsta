@@ -122,6 +122,8 @@ pub struct KrampstaApp {
     pub(crate) asks: u64,
     /// Projects whose sessions the user folded away in the sidebar (None: "No project").
     pub collapsed_groups: HashSet<Option<PathBuf>>,
+    /// The names and colours picked for workspaces, by folder (`looks.rs`).
+    pub looks: std::collections::BTreeMap<PathBuf, crate::looks::Look>,
     /// The folder being opened in the background, if one is.
     pub opening_project: Option<PathBuf>,
     /// Folders open when the app last closed, opening again off screen (`workspaces.rs`).
@@ -318,6 +320,7 @@ impl KrampstaApp {
             parked: Vec::new(),
             asks: 0,
             collapsed_groups: HashSet::new(),
+            looks: std::collections::BTreeMap::new(),
             opening_project: None,
             reopening: HashSet::new(),
             closed: Vec::new(),
@@ -426,7 +429,7 @@ impl KrampstaApp {
     pub fn select(&mut self, id: SessionId) {
         // A rename left open keeps its name when another session is chosen (as a click elsewhere
         // would); a click on its own row, inside the field, leaves it open.
-        if self.renaming.session.is_some_and(|r| r != id) {
+        if self.renaming.target.as_ref().is_some_and(|r| *r != crate::rename::Renamed::Session(id)) {
             self.commit_rename();
         }
         if self.session(id).is_some() {

@@ -16,6 +16,7 @@ use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, Sidebar, Sidebar
 
 use crate::components::{icons, menus};
 use crate::keys;
+use crate::looks::Tone;
 use crate::projects::Group;
 use crate::state::{KrampstaApp, Screen};
 use crate::theme;
@@ -111,7 +112,7 @@ fn heading(k: &Kit) -> El {
 /// A folder still opening: its name, and that it is on its way.
 fn opening(path: &Path, k: &Kit) -> El {
     SidebarRow::new(project_name(path))
-        .avatar(badge(&project_name(path), k))
+        .avatar(badge(&project_name(path), Tone::of_name(&project_name(path)), k))
         .detail("Opening…")
         .status(RowStatus::Busy)
         .build(k)
@@ -136,14 +137,25 @@ fn workspace(s: &KrampstaApp, g: Group<'_>, k: &Kit, layer: &mut Vec<El>) -> El 
 
     let mut heading = SidebarRow::new(g.name.clone()).badge(g.sessions.len().to_string()).selected(g.shown);
     heading = match g.root {
-        Some(_) => heading.avatar(badge(&g.name, k)),
+        Some(root) => heading.avatar(badge(&g.name, s.workspace_tone(root), k)),
         None => heading.icon(&icons::SESSION),
     };
     if let Some(status) = group_status(s, &g) {
         heading = heading.status(status);
     }
+    if let Some(edit) = g.root.and_then(|r| s.renaming_workspace(r)) {
+        heading = heading.renaming(
+            edit,
+            |s: &mut KrampstaApp| &mut s.renaming.edit,
+            |s: &mut KrampstaApp, _: &mut Tx| s.commit_rename(),
+            |s: &mut KrampstaApp, _: &mut Tx| s.cancel_rename(),
+        );
+    }
     if let Some(folder) = root.clone() {
         heading = heading.on_select(move |s: &mut KrampstaApp, _: &mut Tx| s.open_project(folder.clone()));
+    }
+    if let Some(folder) = root.clone().filter(|_| g.open) {
+        heading = heading.on_double_click(move |s: &mut KrampstaApp, _: &mut Tx| s.start_workspace_rename(&folder));
     }
     if let Some(folder) = root.clone().filter(|_| g.open) {
         let add = IconButton::new(&icons::PLUS)
@@ -181,12 +193,9 @@ fn workspace(s: &KrampstaApp, g: Group<'_>, k: &Kit, layer: &mut Vec<El>) -> El 
     block
 }
 
-/// A project's badge: its initials on a colour its name picks, from the theme's tones so it
-/// reads in light and dark.
-fn badge(name: &str, k: &Kit) -> El {
-    let tones = [&k.c.info, &k.c.success, &k.c.warning, &k.c.danger];
-    let pick = name.bytes().fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(usize::from(b))) % (tones.len() + 1);
-    let (fill, ink) = tones.get(pick).map_or((k.c.layer_03, k.c.text_base), |t| (t.bg, t.fg));
+/// A project's badge: its initials on `tone` (picked in its menu, or by its name; `looks.rs`).
+pub(crate) fn badge(name: &str, tone: Tone, k: &Kit) -> El {
+    let (fill, ink) = tone_colors(tone, k);
     row()
         .size(16.0, 16.0)
         .radius(4.0)
@@ -268,6 +277,17 @@ fn brand(k: &Kit) -> El {
             .child(text("Krampsta").font(k.ty.ui_medium).color(k.c.text_base))
             .child(text("Native AI Coding Agent").font(k.ty.small).color(k.c.text_faint).truncate()),
     )
+}
+
+/// A tone's fill and ink, from the theme's tones so they read in light and dark.
+pub(crate) fn tone_colors(tone: Tone, k: &Kit) -> (rune::Color, rune::Color) {
+    match tone {
+        Tone::Blue => (k.c.info.bg, k.c.info.fg),
+        Tone::Green => (k.c.success.bg, k.c.success.fg),
+        Tone::Yellow => (k.c.warning.bg, k.c.warning.fg),
+        Tone::Red => (k.c.danger.bg, k.c.danger.fg),
+        Tone::Gray => (k.c.layer_03, k.c.text_base),
+    }
 }
 
 #[cfg(test)]

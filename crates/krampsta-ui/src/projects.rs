@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use krampsta_agent::{OpenedProject, ProjectOpened, ProjectOpener, project_name};
+use krampsta_agent::{OpenedProject, ProjectOpened, ProjectOpener};
 use krampsta_core::Session;
 use rune::{FileDialogOptions, Tx};
 
@@ -62,7 +62,7 @@ impl KrampstaApp {
             .open_projects()
             .map(|p| Group {
                 root: Some(p.root.as_path()),
-                name: p.name.clone(),
+                name: self.workspace_name(&p.root),
                 open: true,
                 shown: open == Some(p.root.as_path()),
                 sessions: Vec::new(),
@@ -75,7 +75,7 @@ impl KrampstaApp {
                 Some(group) => group.sessions.push(session),
                 None => groups.push(Group {
                     root,
-                    name: root.map_or_else(|| "No project".to_owned(), project_name),
+                    name: root.map_or_else(|| "No project".to_owned(), |r| self.workspace_name(r)),
                     open: false,
                     shown: false,
                     sessions: vec![session],

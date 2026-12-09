@@ -41,6 +41,8 @@ pub struct Prefs {
     pub collapsed: Vec<Option<PathBuf>>,
     /// What billed models cost.
     pub prices: Vec<SavedPrice>,
+    /// The names and colours picked for workspaces, by folder (`looks.rs`).
+    pub looks: BTreeMap<PathBuf, crate::looks::Look>,
 }
 
 /// A model's price as the settings file keeps it (dollars per million tokens).
@@ -98,6 +100,7 @@ impl KrampstaApp {
             self.rebuild_engine();
         }
         self.collapsed_groups = prefs.collapsed.iter().cloned().collect();
+        self.looks = prefs.looks.clone();
         // The workspaces open at close come back off screen, the one on screen then too when
         // the app was started in another folder.
         let roots: Vec<PathBuf> = prefs.workspaces.iter().chain(&prefs.project).cloned().collect();
@@ -137,6 +140,7 @@ impl KrampstaApp {
                     output: price.output,
                 })
                 .collect(),
+            looks: self.looks.clone(),
         }
     }
 
@@ -155,6 +159,7 @@ impl KrampstaApp {
             && p.workspaces.iter().map(PathBuf::as_path).eq(self.parked_roots())
             && p.collapsed.len() == self.collapsed_groups.len()
             && p.collapsed.iter().all(|g| self.collapsed_groups.contains(g))
+            && p.looks == self.looks
             // `saved` always comes from `prefs_now`, in the map's (sorted) order.
             && p.prices.len() == self.prices.len()
             && p.prices.iter().zip(&self.prices).all(|(saved, ((provider, model), price))| {

@@ -137,7 +137,10 @@ lee aquí la sección de lo que vayas a tocar.
   - `search.rs` (buscar sesiones por título y mensajes desde la sidebar; las coincidencias se
     calculan al escribir y en momentos concretos, `sessions_changed`, nunca por frame; `groups`
     las filtra), `rename.rs` (renombrar una sesión en su fila, `SidebarRow::renaming`: Enter
-    guarda, Escape cancela, y uno a medias se guarda al elegir otra sesión), `palette.rs` (la
+    guarda, Escape cancela, y uno a medias se guarda al elegir otra sesión; `Renamed` dice si es una
+    sesión o un workspace), `looks.rs` (nombre y color de cada workspace, `Look` por carpeta en
+    `KrampstaApp::looks` y en `Prefs::looks`; `workspace_name` y `workspace_tone` dan lo que muestra
+    la sidebar; el submenú «Color» guarda si está abierto en `OpenMenu::sub`), `palette.rs` (la
     paleta de comandos, `Ctrl+K`: comandos y sesiones filtrados por palabras al escribir, como
     mucho `MAX_SHOWN` filas; su diálogo es `views/palette.rs`), `menus.rs` (menús contextuales y
     borrar sesiones; el de un workspace abre una sesión en él o lo cierra, `close_workspace`, que

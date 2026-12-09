@@ -21,7 +21,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   proyecto es una fila (chevron para plegar, insignia con sus iniciales, nombre, cuántas sesiones
   tiene y un spinner o punto si un agente suyo trabaja o espera permiso) con sus sesiones debajo
   sobre una guía, la activa marcada. Un workspace abierto lleva «+» para una sesión nueva en él y
-  un menú (clic derecho) para cerrarlo: las sesiones que se crean ahí sí trabajan en ese repo.
+  un menú (clic derecho) para renombrarlo, cambiar el color de su insignia o cerrarlo: las
+  sesiones que se crean ahí sí trabajan en ese repo. El nombre y el color elegidos (doble clic en
+  la fila también lo renombra) se guardan en los ajustes por carpeta; sin elegir, el nombre es el
+  de la carpeta y el color sale de él. Sirve para distinguir worktrees que se llaman igual.
   Pulsar un proyecto no abierto abre su carpeta. Abajo,
   *Settings*. Doble clic en una sesión
   (o «Rename» en su menú) la renombra en el sitio: Enter guarda, Escape cancela. El campo de

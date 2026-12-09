@@ -6,10 +6,11 @@ use std::path::Path;
 
 use krampsta_core::{Message, MessageRole, Session};
 use rune::{El, Tx, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, MenuItem, context_menu};
+use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, MenuEntry, MenuItem, context_menu};
 
 use crate::components::icons;
 use crate::keys;
+use crate::looks::Tone;
 use crate::menus::{Confirm, MenuTarget};
 use crate::state::KrampstaApp;
 
@@ -42,12 +43,35 @@ pub fn session(s: &KrampstaApp, x: &Session, trigger: El, k: &Kit, layer: &mut V
 pub fn workspace(s: &KrampstaApp, root: &Path, trigger: El, k: &Kit, layer: &mut Vec<El>) -> El {
     let target = MenuTarget::Workspace(keys::root_hash(root));
     let trigger = trigger.on_secondary_press(move |s: &mut KrampstaApp, at, _: &mut Tx| s.open_menu(target, at));
-    let (new_root, close_root) = (root.to_owned(), root.to_owned());
+    let (new_root, close_root, rename_root) = (root.to_owned(), root.to_owned(), root.to_owned());
+    let picked = s.picked_tone(root);
+    let name = s.workspace_name(root);
+    // The colours, each with its swatch; "Automatic" is the one the name picks.
+    let mut colors =
+        vec![MenuEntry::item(color_item("Automatic", Tone::of_name(&name), picked.is_none(), root, None, k))];
+    colors.extend(
+        Tone::ALL.into_iter().map(|t| MenuEntry::item(color_item(t.label(), t, picked == Some(t), root, Some(t), k))),
+    );
     context_menu(keys::workspace_menu(root), trigger, s.menu_at(target))
         .item(MenuItem::new("New session").icon(&icons::PLUS).on_select(move |s: &mut KrampstaApp| {
             s.close_menu();
             s.new_session_in(&new_root);
         }))
+        .item(
+            MenuItem::new("Rename")
+                .icon(&icons::PENCIL)
+                .on_select(move |s: &mut KrampstaApp| s.start_workspace_rename(&rename_root)),
+        )
+        .item(
+            MenuItem::new("Color")
+                .lead(swatch(s.workspace_tone(root), k))
+                .submenu(colors, s.menu.is_some_and(|m| m.target == target && m.sub))
+                .on_submenu(move |s: &mut KrampstaApp, open| {
+                    if let Some(m) = s.menu.as_mut().filter(|m| m.target == target) {
+                        m.sub = open;
+                    }
+                }),
+        )
         .separator()
         .item(
             MenuItem::new("Close workspace")
@@ -144,4 +168,19 @@ pub fn delete_dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
     let go = |s: &mut KrampstaApp| s.confirm_delete();
     let ok = ("Delete", ButtonVariant::Danger, keys::DELETE_SESSION_CONFIRM, go as fn(&mut KrampstaApp));
     confirm_dialog(k, layer, (keys::DELETE_SESSION, "Delete this session?", what), ok, keys::DELETE_SESSION_CANCEL);
+}
+
+/// A colour in a workspace's "Color" submenu: its swatch, and a mark on the one picked.
+fn color_item(label: &str, shown: Tone, on: bool, root: &Path, tone: Option<Tone>, k: &Kit) -> MenuItem {
+    let root = root.to_owned();
+    MenuItem::new(label)
+        .lead(swatch(shown, k))
+        .checked(on)
+        .on_select(move |s: &mut KrampstaApp| s.set_workspace_tone(&root, tone))
+}
+
+/// A small square of `tone`, as the workspace's badge shows it.
+fn swatch(tone: Tone, k: &Kit) -> El {
+    let (fill, ink) = crate::views::sidebar::tone_colors(tone, k);
+    rune::el().size(12.0, 12.0).radius(3.0).fill(fill).border(1.0, ink).a11y_hidden()
 }

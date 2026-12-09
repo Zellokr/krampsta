@@ -30,11 +30,13 @@ pub enum Confirm {
 pub struct OpenMenu {
     pub target: MenuTarget,
     pub at: PointerPress,
+    /// Its submenu is open (a workspace's "Color").
+    pub sub: bool,
 }
 
 impl KrampstaApp {
     pub fn open_menu(&mut self, target: MenuTarget, at: PointerPress) {
-        self.menu = Some(OpenMenu { target, at });
+        self.menu = Some(OpenMenu { target, at, sub: false });
     }
 
     pub fn close_menu(&mut self) {
@@ -81,7 +83,7 @@ impl KrampstaApp {
         if self.sessions[index].status.is_running() {
             return;
         }
-        if self.renaming.session == Some(id) {
+        if self.renaming.target == Some(crate::rename::Renamed::Session(id)) {
             self.cancel_rename();
         }
         let removed = self.sessions.remove(index);

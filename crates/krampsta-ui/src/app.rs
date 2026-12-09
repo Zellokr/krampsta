@@ -326,6 +326,18 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
         s.engine.open = Some(Picker::ComposerModel);
     }),
     ("projects", scene_projects),
+    // rune renamed and coloured from its menu; krampsta's menu open on "Color".
+    ("workspace-look", |s| {
+        scene_projects(s);
+        let rune = std::path::Path::new("/Users/you/code/rune");
+        s.set_workspace_name(rune, "rune · scroll fixes");
+        s.set_workspace_tone(rune, Some(crate::looks::Tone::Red));
+        let root = crate::sample::project().root;
+        s.open_menu(MenuTarget::Workspace(keys::root_hash(&root)), PointerPress { x: 150.0, y: 224.0 });
+        if let Some(menu) = s.menu.as_mut() {
+            menu.sub = true;
+        }
+    }),
     ("edit", scene_edit),
     // A message that carries a screenshot, and another attached to the draft.
     ("image", crate::images::scene),
