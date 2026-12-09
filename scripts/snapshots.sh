@@ -27,6 +27,8 @@ snap mermaid 1200x800 --scene mermaid --at 1.0
 snap diagram 1200x800 --scene diagram --at 1.0
 # The MCP section sits low in Settings: a taller window shows the form whole.
 snap mcp-add 1200x1200 --scene mcp-add
+# Usage sits low in Settings too.
+snap usage 1200x1400 --scene usage
 # Read far up a long conversation: the button back to the latest messages.
 snap jump-latest 1200x800 --scene long --script scripts/jump-latest.json --at mark:end
 snap send-message 1200x800 --script scripts/send-message.json --at mark:end

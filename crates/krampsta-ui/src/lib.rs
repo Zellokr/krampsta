@@ -45,6 +45,7 @@ pub mod search;
 pub mod servers;
 pub mod session_view;
 pub mod state;
+pub mod stats;
 pub mod tabs;
 pub mod theme;
 pub mod views;

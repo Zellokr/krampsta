@@ -40,6 +40,17 @@ pub enum Cost {
     Unpriced,
 }
 
+impl Cost {
+    /// Both costs together: unpriced if either is, free only if both are.
+    pub fn plus(self, other: Cost) -> Cost {
+        match (self, other) {
+            (Cost::Unpriced, _) | (_, Cost::Unpriced) => Cost::Unpriced,
+            (Cost::Free, c) | (c, Cost::Free) => c,
+            (Cost::Known(a), Cost::Known(b)) => Cost::Known(a + b),
+        }
+    }
+}
+
 /// The settings fields for one model's price.
 #[derive(Debug)]
 pub struct PriceField {

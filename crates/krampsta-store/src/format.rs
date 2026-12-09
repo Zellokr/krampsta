@@ -5,8 +5,8 @@
 //! running command's output) is never written.
 
 use krampsta_core::{
-    AgentStatus, FileWrite, Message, MessageId, MessageRole, ModelUsage, RunId, Session, SessionId, ToolCall,
-    ToolCallId, ToolResult, Usage,
+    AgentStatus, Day, DayUsage, FileWrite, Message, MessageId, MessageRole, ModelUsage, RunId, Session, SessionId,
+    ToolCall, ToolCallId, ToolResult, Usage,
 };
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +30,9 @@ pub struct SavedSession {
     /// The same tokens by model; absent in sessions saved before it was kept.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub by_model: Vec<SavedModelUsage>,
+    /// The same tokens by day (and model); absent in sessions saved before it was kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_day: Vec<SavedDayUsage>,
     pub messages: Vec<SavedMessage>,
     /// The files Krampsta wrote for the session, for a rewind; absent when none (and in
     /// sessions saved before checkpoints).
@@ -52,6 +55,26 @@ pub struct SavedModelUsage {
     pub model: String,
     pub input: u64,
     pub output: u64,
+}
+
+/// Tokens used on a day, `day` as `2026-12-09`; `provider` and `model` absent when billed to none.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SavedDayUsage {
+    pub day: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub input: u64,
+    pub output: u64,
+}
+
+/// `2026-12-09` as a day; anything else is `None`.
+fn parse_day(text: &str) -> Option<Day> {
+    let mut parts = text.splitn(3, '-').map(str::parse::<u32>);
+    let (Some(Ok(y)), Some(Ok(m)), Some(Ok(d))) = (parts.next(), parts.next(), parts.next()) else { return None };
+    let day = Day::from_ymd(i32::try_from(y).ok()?, m, d);
+    (day.ymd() == (i32::try_from(y).ok()?, m, d)).then_some(day)
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -147,6 +170,17 @@ impl SavedSession {
                     output: m.usage.output,
                 })
                 .collect(),
+            by_day: s
+                .by_day
+                .iter()
+                .map(|d| SavedDayUsage {
+                    day: d.day.to_string(),
+                    provider: d.model.as_ref().map(|(p, _)| p.clone()),
+                    model: d.model.as_ref().map(|(_, m)| m.clone()),
+                    input: d.usage.input,
+                    output: d.usage.output,
+                })
+                .collect(),
             messages: s.messages.iter().map(|m| SavedMessage::from_message(s.id, m)).collect(),
             writes: s
                 .writes()
@@ -189,6 +223,15 @@ impl SavedSession {
                 provider: m.provider,
                 model: m.model,
                 usage: Usage { input: m.input, output: m.output },
+            })
+            .collect();
+        // A day that doesn't read (edited by hand) is dropped: its tokens still count in the totals.
+        session.by_day = self
+            .by_day
+            .into_iter()
+            .filter_map(|d| {
+                let model = d.provider.zip(d.model);
+                Some(DayUsage { day: parse_day(&d.day)?, model, usage: Usage { input: d.input, output: d.output } })
             })
             .collect();
         session
@@ -256,5 +299,19 @@ impl SavedMessage {
             .map(|r| ToolResult { call_id: ToolCallId(r.call_id), output: r.output, is_error: r.is_error, image: None })
             .collect();
         message
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_day_reads_back_and_a_wrong_one_does_not() {
+        assert_eq!(parse_day("2026-12-09"), Some(Day::from_ymd(2026, 12, 9)));
+        assert_eq!(parse_day(&Day::from_ymd(2024, 2, 29).to_string()), Some(Day::from_ymd(2024, 2, 29)));
+        for wrong in ["", "2026-12", "2026-13-01", "2026-02-30", "yesterday", "2026-12-09-1"] {
+            assert_eq!(parse_day(wrong), None, "{wrong}");
+        }
     }
 }

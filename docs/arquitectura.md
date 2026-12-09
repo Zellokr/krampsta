@@ -153,6 +153,9 @@ lee aquí la sección de lo que vayas a tocar.
     la imagen con `Image::wait`.
   - `costs.rs` (coste por sesión: tokens por modelo, `Session::by_model`, por los precios por
     millón que pone el usuario; sólo proveedores `Cloud`, sin precios de serie).
+  - `stats.rs` (uso de todas las sesiones por día y por proyecto, para Settings › Usage,
+    `views/usage.rs`: cada ejecución se fecha al empezar con `Session::date_run` y sus tokens van a
+    `Session::by_day`, por día y modelo; el día es el local, con `chrono`, o el que fija una escena).
   - `attention.rs` (también pide una notificación del sistema con `WindowAttention::notify`, que por
     defecto no hace nada: la implementa `krampsta-app/src/notify.rs` con `rune-notify`, en un hilo
     propio porque en Linux la primera llamada espera al bus de sesión; los tests nunca notifican).

@@ -27,6 +27,9 @@ pub const STOP: &str = "krampsta-stop";
 pub const STATUS: &str = "krampsta-agent-status";
 /// The session's token count in the toolbar.
 pub const USAGE: &str = "krampsta-usage";
+/// The usage lists in settings (`views/usage.rs`).
+pub const USAGE_BY_DAY: &str = "krampsta-usage-by-day";
+pub const USAGE_BY_PROJECT: &str = "krampsta-usage-by-project";
 pub const RUN_ERROR: &str = "krampsta-run-error";
 /// The shimmering "working" lines: before the reply starts, and while it has no text yet.
 pub const STARTING: &str = "krampsta-starting";

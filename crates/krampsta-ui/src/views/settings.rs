@@ -69,6 +69,9 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<
             .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap())
             .children(s.price_fields.iter().enumerate().map(|(i, f)| price(s, k, i, f)));
     }
+    if let Some(usage) = crate::views::usage::settings(s, k) {
+        column = column.child(usage.mt(12.0));
+    }
     if s.account_providers().next().is_some() {
         let cards = row().w_full().gap(CARD_GAP).flex_wrap().children(s.account_providers().map(|p| account(k, p)));
         column = column.child(section(k, "Accounts").mt(12.0)).child(cards);

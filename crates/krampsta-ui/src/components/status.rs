@@ -47,7 +47,7 @@ pub fn usage(usage: Usage, cost: Cost, k: &Kit) -> Option<El> {
 }
 
 /// A count as a toolbar shows it: exact below a thousand, then `12.3k` and `1.2M`.
-fn compact(n: u64) -> String {
+pub(crate) fn compact(n: u64) -> String {
     // Shown, not computed with: the precision a float loses past 2^53 tokens is irrelevant.
     #[expect(clippy::cast_precision_loss, reason = "a display approximation")]
     let x = n as f64;

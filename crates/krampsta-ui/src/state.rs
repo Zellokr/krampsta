@@ -128,6 +128,8 @@ pub struct KrampstaApp {
     pub(crate) reopening: HashSet<PathBuf>,
     /// The tabs and workspaces closed, newest last (`reopen.rs`).
     pub(crate) closed: Vec<crate::reopen::Closed>,
+    /// What day it is, when fixed (scenes, tests); else the clock says (`stats.rs`).
+    pub(crate) today: Option<krampsta_core::Day>,
     /// What each billed model costs, as the user set it (provider, model).
     pub prices: BTreeMap<(String, String), Price>,
     /// The price fields the settings show, prepared as they open.
@@ -314,6 +316,7 @@ impl KrampstaApp {
             opening_project: None,
             reopening: HashSet::new(),
             closed: Vec::new(),
+            today: None,
             prices: BTreeMap::new(),
             price_fields: Vec::new(),
             price_scratch: TextEdit::new(""),
@@ -460,6 +463,7 @@ impl KrampstaApp {
             return Err(SendError::OtherProject(name));
         }
         let Selection { provider, model } = self.engine.selection.clone();
+        let today = self.today();
         let image = match source {
             Source::Draft => self.check_attachment(id).map_err(SendError::Engine)?,
             Source::Queue => None,
@@ -470,6 +474,8 @@ impl KrampstaApp {
         if let Some(model) = model.as_ref().filter(|_| !command) {
             session.bill_to(&provider, model);
         }
+        // And on the day it starts, for the usage by day.
+        session.date_run(today);
         let request =
             RunRequest { session: id, run, history: session.messages.clone(), effort: self.engine.effort.clone() };
         if source == Source::Draft {

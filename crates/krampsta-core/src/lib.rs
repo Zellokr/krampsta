@@ -6,6 +6,7 @@
 
 mod change;
 mod checkpoint;
+mod day;
 mod event;
 mod ids;
 mod message;
@@ -13,6 +14,7 @@ mod session;
 
 pub use change::{FileChange, splice_lines};
 pub use checkpoint::{FileWrite, Restore, Rewound};
+pub use day::{Day, DayUsage};
 pub use event::AgentEvent;
 pub use event::AgentStatus;
 pub use event::RunEvent;

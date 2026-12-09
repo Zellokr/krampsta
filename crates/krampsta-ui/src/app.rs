@@ -374,6 +374,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     }),
     ("cost", scene_cost),
     ("prices", scene_prices),
+    ("usage", scene_usage),
     // Settings with an MCP server in each state: connected with its tools, connecting, failed, off.
     // The right panel's "Files" view: the project's tree, filtered by nothing, with proposed files marked.
     // A session's row turned into a field, being renamed.
@@ -626,6 +627,47 @@ fn scene_prices(s: &mut KrampstaApp) {
     s.engine.problem = None;
     s.engine.models.insert("openai".into(), Models::Ready(vec!["gpt-5.1".into(), "gpt-5.1-mini".into()]));
     s.prices.insert(("openai".into(), "gpt-5.1".into()), crate::costs::Price { input: 1.25, output: 10.0 });
+    s.open_settings();
+}
+
+/// Settings after a week of work in two projects and a session with no folder: the usage by
+/// day and by project, with a priced model, one with no price yet and an account (free here).
+fn scene_usage(s: &mut KrampstaApp) {
+    use krampsta_core::{Day, Session, SessionId};
+    stage_saved_key(s);
+    s.engine.selection = Selection { provider: "openai".into(), model: Some("gpt-5.1".into()) };
+    s.engine.problem = None;
+    s.engine.models.insert("openai".into(), Models::Ready(vec!["gpt-5.1".into(), "gpt-5.1-mini".into()]));
+    s.prices.insert(("openai".into(), "gpt-5.1".into()), crate::costs::Price { input: 1.25, output: 10.0 });
+    let today = Day::from_ymd(2026, 12, 9);
+    s.set_today(Some(today));
+    // (days back, project, model, tokens in, tokens out)
+    let runs = [
+        (0, Some("krampsta"), Some("gpt-5.1"), 412_300, 18_240),
+        (0, Some("rune"), Some("gpt-5.1-mini"), 96_120, 4_310),
+        (1, Some("krampsta"), Some("gpt-5.1"), 288_900, 12_005),
+        (1, None, None, 14_200, 1_880),
+        (2, Some("rune"), Some("gpt-5.1"), 151_400, 7_920),
+        (4, Some("krampsta"), Some("gpt-5.1"), 530_750, 26_400),
+        (5, Some("krampsta"), None, 62_000, 3_100),
+        (6, Some("rune"), Some("gpt-5.1"), 75_300, 2_950),
+        (40, Some("krampsta"), Some("gpt-5.1"), 1_200_000, 48_000),
+    ];
+    let base = s.sessions.iter().map(|x| x.id.0).max().unwrap_or(0) + 1;
+    for (i, (back, project, model, input, output)) in (0u64..).zip(runs) {
+        let mut x = Session::with_title(SessionId(base + i), "Earlier work");
+        x.project = project.map(|p| std::path::PathBuf::from(format!("/code/{p}")));
+        let run = RunId(base + i);
+        if x.submit("Keep going", run).is_ok() {
+            if let Some(m) = model {
+                x.bill_to("openai", m);
+            }
+            x.date_run(today.plus(-back));
+            x.apply(&AgentEvent::Usage { run, usage: Usage { input, output } });
+            x.apply(&AgentEvent::Completed { run });
+        }
+        s.sessions.push(x);
+    }
     s.open_settings();
 }
 

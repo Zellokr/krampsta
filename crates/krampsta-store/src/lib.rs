@@ -357,6 +357,7 @@ mod tests {
         s.record_write(FileWrite { turn, path: "a.rs".into(), before: Some("old".into()), after: "new".into() });
         s.submit("List the files", run).unwrap();
         s.bill_to("openai", "gpt-test");
+        s.date_run(krampsta_core::Day::from_ymd(2026, 12, 9));
         s.apply(&AgentEvent::Started { run });
         s.apply(&AgentEvent::ReasoningDelta { run, text: "Looking".into() });
         // Text before the call: where it came in the text is saved too.

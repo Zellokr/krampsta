@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::{AgentEvent, AgentStatus, Message, MessageId, MessageRole, RunId, SessionId, Usage};
+use crate::{AgentEvent, AgentStatus, Day, DayUsage, Message, MessageId, MessageRole, RunId, SessionId, Usage};
 
 /// The title a session has until its first message names it.
 pub const UNTITLED: &str = "New session";
@@ -35,6 +35,9 @@ pub struct Session {
     /// The same tokens by the model that used them (what a price applies to). Runs that
     /// weren't billed to a model ([`Session::bill_to`]) count only in `usage`.
     pub by_model: Vec<ModelUsage>,
+    /// The same tokens by the day they were used, and the model if billed to one. Runs with no
+    /// day ([`Session::date_run`]) count only in `usage` and `by_model`.
+    pub by_day: Vec<DayUsage>,
     /// The files Krampsta wrote for this session, oldest first ([`crate::FileWrite`]).
     pub(crate) writes: Vec<crate::FileWrite>,
     /// The run whose events this session accepts. Events from any other run are stale
@@ -42,6 +45,8 @@ pub struct Session {
     active_run: Option<RunId>,
     /// Which model the active run's tokens are counted against.
     billed: Option<(String, String)>,
+    /// The day the active run's tokens are counted on.
+    run_day: Option<Day>,
     next_message: u64,
 }
 
@@ -66,11 +71,13 @@ impl Session {
             status: AgentStatus::Idle,
             usage: Usage::default(),
             by_model: Vec::new(),
+            by_day: Vec::new(),
             writes: Vec::new(),
             project: None,
             yolo: false,
             active_run: None,
             billed: None,
+            run_day: None,
             next_message: 1,
         }
     }
@@ -88,11 +95,13 @@ impl Session {
             status,
             usage,
             by_model: Vec::new(),
+            by_day: Vec::new(),
             writes: Vec::new(),
             project: None,
             yolo: false,
             active_run: None,
             billed: None,
+            run_day: None,
             next_message,
         }
     }
@@ -109,8 +118,22 @@ impl Session {
         }
     }
 
+    /// Counts the active run's tokens on `day`, where the user is (call it right after
+    /// [`submit`](Self::submit)). The run's end forgets it.
+    pub fn date_run(&mut self, day: Day) {
+        if self.active_run.is_some() {
+            self.run_day = Some(day);
+        }
+    }
+
     fn add_usage(&mut self, usage: Usage) {
         self.usage += usage;
+        if let Some(day) = self.run_day {
+            match self.by_day.iter_mut().find(|d| d.day == day && d.model == self.billed) {
+                Some(entry) => entry.usage += usage,
+                None => self.by_day.push(DayUsage { day, model: self.billed.clone(), usage }),
+            }
+        }
         let Some((provider, model)) = &self.billed else { return };
         match self.by_model.iter_mut().find(|m| m.provider == *provider && m.model == *model) {
             Some(entry) => entry.usage += usage,
@@ -211,6 +234,7 @@ impl Session {
         self.status = status;
         self.active_run = None;
         self.billed = None;
+        self.run_day = None;
         // A run that ended before writing (or thinking) anything leaves no empty bubble behind.
         self.messages.retain(|m| {
             !(m.role == MessageRole::Assistant
@@ -414,6 +438,35 @@ mod tests {
         s.apply(&AgentEvent::Completed { run: RunId(4) });
         s.bill_to("openai", "gpt-c");
         assert!(s.billed.is_none());
+    }
+
+    #[test]
+    fn usage_is_also_counted_on_the_day_each_run_was_dated_and_its_model() {
+        let (mon, tue) = (Day::from_ymd(2026, 12, 7), Day::from_ymd(2026, 12, 8));
+        let mut s = session();
+        s.submit("one", RunId(1)).unwrap();
+        s.bill_to("openai", "gpt-a");
+        s.date_run(mon);
+        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage { input: 100, output: 10 } });
+        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage { input: 20, output: 2 } });
+        s.apply(&AgentEvent::Completed { run: RunId(1) });
+        s.submit("two", RunId(2)).unwrap();
+        s.date_run(tue);
+        s.apply(&AgentEvent::Usage { run: RunId(2), usage: Usage { input: 5, output: 5 } });
+        s.apply(&AgentEvent::Completed { run: RunId(2) });
+        // No day: counts in the total only.
+        s.submit("three", RunId(3)).unwrap();
+        s.apply(&AgentEvent::Usage { run: RunId(3), usage: Usage { input: 1, output: 1 } });
+
+        let a = Some(("openai".to_owned(), "gpt-a".to_owned()));
+        assert_eq!(
+            s.by_day,
+            [
+                DayUsage { day: mon, model: a, usage: Usage { input: 120, output: 12 } },
+                DayUsage { day: tue, model: None, usage: Usage { input: 5, output: 5 } },
+            ]
+        );
+        assert_eq!(s.usage, Usage { input: 126, output: 18 });
     }
 
     #[test]
