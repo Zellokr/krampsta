@@ -40,4 +40,9 @@ impl KrampstaApp {
     pub fn diagram_zoom(&self) -> Option<(f32, bool)> {
         self.diagram.source.as_ref().map(|_| (self.diagram.zoom.scale(), self.diagram.zoom.fitted()))
     }
+
+    /// The open viewer's pan, in points (tests).
+    pub fn diagram_pan(&self) -> Option<[f32; 2]> {
+        self.diagram.source.as_ref().map(|_| self.diagram.zoom.resolved().1)
+    }
 }

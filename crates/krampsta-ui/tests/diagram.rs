@@ -5,7 +5,7 @@
 
 use krampsta_ui::{KrampstaApp, app, keys, spec};
 use rune::runtime::ElementInfo;
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime, WheelEvent};
 
 const SIZE: (f32, f32) = (1200.0, 800.0);
 
@@ -97,4 +97,37 @@ fn a_press_on_the_diagram_itself_opens_it_too() {
         .expect("the diagram in the reply");
     click(&mut rt, &card);
     assert!(element(&rt, keys::DIAGRAM_CANVAS).is_some(), "a press on it opens the viewer");
+}
+
+/// How far `act` moves the open viewer sideways.
+fn moves_x(rt: &mut Runtime<KrampstaApp>, act: impl FnOnce(&mut Runtime<KrampstaApp>)) -> f32 {
+    let before = rt.state.diagram_pan().unwrap()[0];
+    act(rt);
+    settle(rt);
+    rt.state.diagram_pan().unwrap()[0] - before
+}
+
+#[test]
+fn shift_wheel_and_the_arrows_move_the_viewer_sideways() {
+    let mut rt = scene("diagram");
+    click(&mut rt, keys::DIAGRAM_CANVAS);
+    // Zoomed in, it overflows the pane both ways.
+    for _ in 0..3 {
+        rt.key(KeyEvent { key: Key::Text("+".into()), mods: Mods::default() });
+    }
+    settle(&mut rt);
+    let (x, y) = rt.find(keys::DIAGRAM_CANVAS).unwrap();
+    // A trackpad's sideways swipe: what rune-kit's canvas does on its own.
+    let right = moves_x(&mut rt, |rt| rt.wheel_event(WheelEvent::new(40.0, 0.0).at(x, y)));
+    assert!(right.abs() > 1.0, "a sideways wheel moves it: {right}");
+    let shift = Mods { shift: true, ..Mods::default() };
+    let shifted = moves_x(&mut rt, |rt| rt.wheel_event(WheelEvent::new(0.0, 40.0).at(x, y).mods(shift)));
+    assert!(
+        shifted.signum() == right.signum() && shifted.abs() > 1.0,
+        "Shift+wheel down moves it the same way: {shifted}"
+    );
+    let arrow = moves_x(&mut rt, |rt| rt.key(KeyEvent { key: Key::Right, mods: Mods::default() }));
+    assert!(arrow.signum() == right.signum() && arrow.abs() > 1.0, "Right moves it the same way: {arrow}");
+    let back = moves_x(&mut rt, |rt| rt.key(KeyEvent { key: Key::Left, mods: Mods::default() }));
+    assert!(back.signum() == -right.signum(), "Left moves it back: {back}");
 }
