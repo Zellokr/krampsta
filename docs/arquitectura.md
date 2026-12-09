@@ -287,7 +287,10 @@ configuración del usuario):
   `steps::run_calls`, y sus tarjetas terminan en el orden en que acaben (los resultados vuelven
   al modelo en orden). El bucle (pedir → herramientas → resultados → pedir) vive en cada motor,
   porque el formato es de cada API. Los turnos anteriores llevan sus llamadas respondidas (de
-  `Message::tool_calls`/`tool_results`), cada una seguida de su resultado y después el texto;
+  `Message::tool_calls`/`tool_results`) en el orden en que pasaron (`replay::turn`, con
+  `Message::parts`): el texto escrito antes de cada llamada va con ella, luego su resultado, y
+  al final lo último que escribió (un mensaje guardado sin `tool_text_at` manda primero las
+  llamadas y luego todo el texto);
   `krampsta_agent::replay` las recorta por antigüedad: los últimos `RECENT_TURNS` turnos, hasta
   `RECENT_OUTPUT_MAX` por resultado y `RECENT_TURN_MAX` por turno; los anteriores, una línea y
   sin argumentos largos; pasados `FORGET_AFTER`, sólo el texto. Una llamada sin resultado (se

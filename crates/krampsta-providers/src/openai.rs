@@ -348,8 +348,9 @@ fn on_event(
     Ok(Flow::Continue)
 }
 
-/// The conversation as the API expects it. An earlier turn goes as the calls it made, each
-/// answered by its result (shortened for the turn's age, [`replay`]), then its text; empty
+/// The conversation as the API expects it. An earlier turn goes in the order it happened
+/// ([`replay::turn`]): each call with the text written before it, answered by its result
+/// (shortened for the turn's age), and then what it wrote last; empty
 /// assistant turns (a run that failed before doing anything) are left out. A summary goes as a
 /// system message, and what it covers doesn't go.
 fn wire_messages(history: &[Message]) -> Vec<WireMessage<'_>> {
@@ -368,7 +369,17 @@ fn wire_messages(history: &[Message]) -> Vec<WireMessage<'_>> {
                 continue;
             }
             MessageRole::Assistant if replay::has_content(message, age) => {
-                for replayed in replay::calls(message, age) {
+                // In the order it happened; what it wrote before a call goes with the call, as
+                // the API writes a step: one assistant message with its words and the call.
+                let mut said = None;
+                for step in replay::turn(message, age) {
+                    let replayed = match step {
+                        replay::Step::Text(text) => {
+                            said = Some(text);
+                            continue;
+                        }
+                        replay::Step::Call(replayed) => replayed,
+                    };
                     let call = WireCall {
                         id: replayed.call.id.0.clone(),
                         kind: "function",
@@ -377,7 +388,12 @@ fn wire_messages(history: &[Message]) -> Vec<WireMessage<'_>> {
                             arguments: replayed.arguments.into_owned(),
                         },
                     };
-                    wire.push(WireMessage { role: "assistant", tool_calls: vec![call], ..WireMessage::default() });
+                    wire.push(WireMessage {
+                        role: "assistant",
+                        content: said.take(),
+                        tool_calls: vec![call],
+                        ..WireMessage::default()
+                    });
                     wire.push(WireMessage {
                         role: "tool",
                         content: Some(replayed.output),
@@ -385,10 +401,10 @@ fn wire_messages(history: &[Message]) -> Vec<WireMessage<'_>> {
                         ..WireMessage::default()
                     });
                 }
-                if message.content.is_empty() {
-                    continue;
+                if let Some(text) = said {
+                    wire.push(WireMessage { role: "assistant", content: Some(text), ..WireMessage::default() });
                 }
-                "assistant"
+                continue;
             }
             MessageRole::Assistant | MessageRole::Tool => continue,
         };
@@ -731,6 +747,27 @@ mod tests {
             ]
         );
         assert_eq!(wire[1].tool_calls[0].function.arguments, r#"{"path":"a.txt"}"#);
+    }
+
+    #[test]
+    fn text_written_before_a_call_goes_with_it_and_the_rest_after() {
+        let mut turn = turn_with_tools(2);
+        turn.content = "Let me read it.It says hi.".into();
+        // Both calls came after the first sentence; the stopped one never goes.
+        turn.tool_text_at = vec!["Let me read it.".len(); 2];
+        let history = vec![Message::user(MessageId(1), "what's in a.txt?"), turn];
+        let wire = wire_messages(&history);
+        let shape: Vec<_> =
+            wire.iter().map(|m| (m.role, m.content.as_deref(), m.tool_calls.first().map(|c| c.id.as_str()))).collect();
+        assert_eq!(
+            shape,
+            [
+                ("user", Some("what's in a.txt?"), None),
+                ("assistant", Some("Let me read it."), Some("read")),
+                ("tool", Some("hi"), None),
+                ("assistant", Some("It says hi."), None),
+            ]
+        );
     }
 
     #[test]

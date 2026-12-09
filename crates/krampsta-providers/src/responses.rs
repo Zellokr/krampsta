@@ -236,9 +236,9 @@ fn reasoning(shape: &ModelShape) -> serde_json::Map<String, Value> {
 }
 
 /// The conversation as input items: the run's `instructions` (plus any system messages) as a
-/// leading developer message, then each earlier turn: the calls it made, each followed by its
-/// result (shortened for the turn's age, [`replay`]), and its text. A summary joins the
-/// instructions, and what it covers doesn't go.
+/// leading developer message, then each earlier turn as items in the order they happened
+/// ([`replay::turn`]): its text, each call followed by its result (shortened for the turn's age),
+/// and more text. A summary joins the instructions, and what it covers doesn't go.
 fn input(history: &[Message], mut instructions: String) -> Vec<Value> {
     let mut conversation = Vec::new();
     let from = replay::start(history);
@@ -268,23 +268,27 @@ fn input(history: &[Message], mut instructions: String) -> Vec<Value> {
                 conversation.push(json!({"type": "message", "role": "user", "content": content}));
             }
             MessageRole::Assistant => {
-                for replayed in replay::calls(m, age) {
-                    let id = &replayed.call.id.0;
-                    conversation.push(json!({
-                        "type": "function_call",
-                        "call_id": id,
-                        "name": replayed.call.name,
-                        "arguments": replayed.arguments,
-                    }));
-                    conversation
-                        .push(json!({"type": "function_call_output", "call_id": id, "output": replayed.output}));
-                }
-                if !m.content.is_empty() {
-                    conversation.push(json!({
-                        "type": "message",
-                        "role": "assistant",
-                        "content": [{"type": "output_text", "text": m.content}],
-                    }));
+                // Items in the order they happened: text, calls with their outputs, text…
+                for step in replay::turn(m, age) {
+                    match step {
+                        replay::Step::Text(text) => conversation.push(json!({
+                            "type": "message",
+                            "role": "assistant",
+                            "content": [{"type": "output_text", "text": text}],
+                        })),
+                        replay::Step::Call(replayed) => {
+                            let id = &replayed.call.id.0;
+                            conversation.push(json!({
+                                "type": "function_call",
+                                "call_id": id,
+                                "name": replayed.call.name,
+                                "arguments": replayed.arguments,
+                            }));
+                            conversation.push(
+                                json!({"type": "function_call_output", "call_id": id, "output": replayed.output}),
+                            );
+                        }
+                    }
                 }
             }
             MessageRole::Tool => {}
@@ -543,6 +547,29 @@ mod tests {
         assert_eq!(items[4]["content"][0]["text"], "It says hi.");
         assert_eq!(items[5]["content"][0]["text"], "and?");
         assert_eq!(items.len(), 6, "the stopped call, with no result, is left out");
+    }
+
+    #[test]
+    fn earlier_turns_send_their_items_in_the_order_they_happened() {
+        let mut answered = Message::assistant(MessageId(2), RunId(1));
+        answered.content = "Let me read it.It says hi.".into();
+        answered.tool_calls.push(ToolCall {
+            id: ToolCallId("read".into()),
+            name: "read_file".into(),
+            arguments: "{}".into(),
+        });
+        answered.tool_text_at.push("Let me read it.".len());
+        answered.tool_results.push(krampsta_core::ToolResult {
+            call_id: ToolCallId("read".into()),
+            output: "hi".into(),
+            is_error: false,
+            image: None,
+        });
+        let items = input(&[Message::user(MessageId(1), "what's in a.txt?"), answered], INSTRUCTIONS.into());
+        let kinds: Vec<&str> = items[2..].iter().map(|i| i["type"].as_str().unwrap()).collect();
+        assert_eq!(kinds, ["message", "function_call", "function_call_output", "message"]);
+        assert_eq!(items[2]["content"][0]["text"], "Let me read it.");
+        assert_eq!(items[5]["content"][0]["text"], "It says hi.");
     }
 
     #[test]

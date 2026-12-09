@@ -1,8 +1,9 @@
 //! Earlier turns' tool traffic as it goes back to the model.
 //!
 //! A turn's calls and results live in its assistant message ([`Message::tool_calls`],
-//! [`Message::tool_results`]). Sending them again lets the model build on what it already read
-//! instead of reading it all again; how much of each goes back depends on the turn's age: the
+//! [`Message::tool_results`]); [`turn`] puts them back between its text, in the order they came.
+//! Sending them again lets the model build on what it already read instead of reading it all
+//! again; how much of each goes back depends on the turn's age: the
 //! last [`RECENT_TURNS`] turns keep up to [`RECENT_OUTPUT_MAX`] bytes of each result, older ones
 //! a line or so ([`OLD_OUTPUT_MAX`]), which says what was looked at and that it can be looked
 //! at again, and turns older than [`FORGET_AFTER`] only their text. A recent turn spends at most
@@ -15,7 +16,7 @@
 
 use std::borrow::Cow;
 
-use krampsta_core::{Message, MessageRole, ToolCall};
+use krampsta_core::{Message, MessageRole, Part, ToolCall};
 
 /// Soft byte budget for what one request sends, not a tokenizer or a model context limit.
 pub const HISTORY_BUDGET: usize = 128 * 1024;
@@ -104,6 +105,38 @@ pub fn calls(message: &Message, age: usize) -> impl Iterator<Item = Replayed<'_>
     })
 }
 
+/// One step of an earlier turn as it goes back: what the model wrote, or a call it made.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Step<'a> {
+    Text(Cow<'a, str>),
+    Call(Replayed<'a>),
+}
+
+/// An earlier assistant turn in the order it happened: its text cut where each call came
+/// ([`Message::parts`]), with the calls that go back ([`calls`]) between. Text with no call left
+/// between it (calls too old, or stopped) goes as one; blank text not at all. A message that
+/// doesn't know where its calls came sends them first, as it shows them.
+pub fn turn(message: &Message, age: usize) -> Vec<Step<'_>> {
+    let mut replayed = calls(message, age).peekable();
+    let mut steps: Vec<Step<'_>> = Vec::new();
+    for part in message.parts(message.content.len()) {
+        match part {
+            Part::Text(text) => match steps.last_mut() {
+                Some(Step::Text(before)) => before.to_mut().push_str(text),
+                _ => steps.push(Step::Text(Cow::Borrowed(text))),
+            },
+            Part::Calls(group) => {
+                for call in group {
+                    if let Some(r) = replayed.next_if(|r| r.call.id == call.id) {
+                        steps.push(Step::Call(r));
+                    }
+                }
+            }
+        }
+    }
+    steps
+}
+
 /// Whether an earlier assistant message, `age` turns back, has anything to send again.
 pub fn has_content(message: &Message, age: usize) -> bool {
     !message.content.is_empty()
@@ -186,6 +219,40 @@ mod tests {
         assert!(has_content(&message, 1));
         assert!(!has_content(&answered(2, &[("x", "{}", None)]), 1));
         assert!(!has_content(&message, FORGET_AFTER + 1), "too old: only text, and it has none");
+    }
+
+    /// "Reading.", call a, "Stopped one.", call b (never answered), "Done.".
+    fn written_between_calls() -> Message {
+        let mut message = answered(1, &[("a", "{}", Some("one")), ("b", "{}", None)]);
+        message.content = "Reading.Stopped one.Done.".into();
+        message.tool_text_at = vec![8, 20];
+        message
+    }
+
+    fn shape<'a>(steps: &'a [Step<'a>]) -> Vec<&'a str> {
+        steps
+            .iter()
+            .map(|s| match s {
+                Step::Text(text) => text.as_ref(),
+                Step::Call(r) => r.call.id.0.as_str(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_turn_goes_back_in_the_order_it_happened() {
+        let message = written_between_calls();
+        // b was never answered, so the text on either side of it goes as one.
+        assert_eq!(shape(&turn(&message, 1)), ["Reading.", "a", "Stopped one.Done."]);
+        // Too old to send calls: only its text, whole.
+        assert_eq!(shape(&turn(&message, FORGET_AFTER + 1)), ["Reading.Stopped one.Done."]);
+    }
+
+    #[test]
+    fn a_turn_saved_without_places_sends_its_calls_first() {
+        let mut message = written_between_calls();
+        message.tool_text_at.clear();
+        assert_eq!(shape(&turn(&message, 1)), ["a", "Reading.Stopped one.Done."]);
     }
 
     #[test]

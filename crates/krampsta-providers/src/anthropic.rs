@@ -211,7 +211,8 @@ fn tool_result(result: &ToolResult) -> Value {
 }
 
 /// The system prompt (Krampsta's instructions, system messages and a summary) and the messages:
-/// each earlier turn as its answered calls, each with its result, and then its text.
+/// each earlier turn in the order it happened (`replay::turn`): each answered call in one step
+/// with the text written before it, then its result, and then what it wrote last.
 fn conversation(history: &[Message], mut system: String) -> (String, Vec<Value>) {
     let mut messages = Vec::with_capacity(history.len());
     let from = replay::start(history);
@@ -244,20 +245,30 @@ fn conversation(history: &[Message], mut system: String) -> (String, Vec<Value>)
                 messages.push(json!({"role": "user", "content": content}));
             }
             MessageRole::Assistant => {
-                for r in replay::calls(m, age) {
+                // In the order it happened: the text written before a call goes in the same
+                // assistant message as its `tool_use`, as the API writes a step.
+                let mut said = None;
+                for step in replay::turn(m, age) {
+                    let r = match step {
+                        replay::Step::Text(text) => {
+                            said = Some(text);
+                            continue;
+                        }
+                        replay::Step::Call(r) => r,
+                    };
                     let input: Value = serde_json::from_str(&r.arguments).unwrap_or_else(|_| json!({}));
                     let id = &r.call.id.0;
-                    messages.push(json!({
-                        "role": "assistant",
-                        "content": [{"type": "tool_use", "id": id, "name": r.call.name, "input": input}],
-                    }));
+                    let mut content: Vec<Value> =
+                        said.take().map(|t| json!({"type": "text", "text": t})).into_iter().collect();
+                    content.push(json!({"type": "tool_use", "id": id, "name": r.call.name, "input": input}));
+                    messages.push(json!({"role": "assistant", "content": content}));
                     messages.push(json!({
                         "role": "user",
                         "content": [{"type": "tool_result", "tool_use_id": id, "content": r.output}],
                     }));
                 }
-                if !m.content.is_empty() {
-                    messages.push(json!({"role": "assistant", "content": [{"type": "text", "text": m.content}]}));
+                if let Some(text) = said {
+                    messages.push(json!({"role": "assistant", "content": [{"type": "text", "text": text}]}));
                 }
             }
             MessageRole::Tool => {}
@@ -502,6 +513,30 @@ mod tests {
         );
         assert_eq!(messages[1]["content"][0]["input"], json!({"path": "a.txt"}));
         assert!(!messages.iter().any(|m| m.to_string().contains("forgotten")), "the summary stands for it");
+    }
+
+    #[test]
+    fn text_written_before_a_call_goes_in_its_step() {
+        let mut answered = Message::assistant(MessageId(2), RunId(1));
+        answered.content = "Let me read it.It says hi.".into();
+        answered.tool_calls.push(ToolCall {
+            id: ToolCallId("toolu_1".into()),
+            name: "read_file".into(),
+            arguments: "{}".into(),
+        });
+        answered.tool_text_at.push("Let me read it.".len());
+        answered.tool_results.push(ToolResult {
+            call_id: ToolCallId("toolu_1".into()),
+            output: "hi".into(),
+            is_error: false,
+            image: None,
+        });
+        let (_, messages) = conversation(&[Message::user(MessageId(1), "what's in a.txt?"), answered], String::new());
+        assert_eq!(messages[1]["content"][0], json!({"type": "text", "text": "Let me read it."}));
+        assert_eq!(messages[1]["content"][1]["type"], "tool_use");
+        assert_eq!(role(&messages[2]), "tool");
+        assert_eq!(messages[3]["content"], json!([{"type": "text", "text": "It says hi."}]));
+        assert_eq!(messages.len(), 4);
     }
 
     #[test]
