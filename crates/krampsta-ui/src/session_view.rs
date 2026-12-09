@@ -6,7 +6,10 @@ use std::collections::HashMap;
 
 use krampsta_core::{MessageId, SessionId};
 use rune::TextEdit;
+use rune_kit::ZoomPan;
+use rune_kit::zoom_pan::ZoomPanGeom;
 
+use crate::components::diagram_open::DiagramId;
 use crate::images::{DraftImage, MessageImage, SentImage};
 use crate::pace::Pace;
 use crate::state::KrampstaApp;
@@ -35,6 +38,8 @@ pub struct SessionView {
     /// Its transcript is read more than a screen above the latest messages: the button that
     /// goes back down shows.
     pub(crate) far_up: bool,
+    /// Where each diagram in its replies was moved and zoomed to (`diagram_open.rs`).
+    pub(crate) diagrams: HashMap<DiagramId, ZoomPan>,
 }
 
 impl Default for SessionView {
@@ -50,6 +55,7 @@ impl Default for SessionView {
             stop_armed: None,
             recall: None,
             far_up: false,
+            diagrams: HashMap::new(),
         }
     }
 }
@@ -80,6 +86,28 @@ impl KrampstaApp {
 
     pub(crate) fn view_mut(&mut self, session: SessionId) -> &mut SessionView {
         self.views.entry(session).or_default()
+    }
+
+    /// How a diagram in `session`'s replies was moved and zoomed, once it was.
+    pub(crate) fn inline_diagram(&self, session: SessionId, id: DiagramId) -> Option<&ZoomPan> {
+        self.views.get(&session).and_then(|v| v.diagrams.get(&id))
+    }
+
+    /// That view, made on the first gesture already measured as its canvas is (`geom`).
+    pub(crate) fn inline_diagram_mut(&mut self, session: SessionId, id: DiagramId, geom: ZoomPanGeom) -> &mut ZoomPan {
+        self.view_mut(session).diagrams.entry(id).or_insert_with(|| {
+            let zoom = ZoomPan::default();
+            zoom.measure(geom);
+            zoom
+        })
+    }
+
+    /// The pans of the selected session's diagrams that were moved, in points (tests).
+    pub fn inline_diagram_pans(&self) -> Vec<[f32; 2]> {
+        self.views
+            .get(&self.selected)
+            .map(|v| v.diagrams.values().map(|z| z.resolved().1).collect())
+            .unwrap_or_default()
     }
 
     pub(crate) fn pace_of(&self, session: SessionId) -> Option<Pace> {

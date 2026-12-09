@@ -99,10 +99,12 @@ fn part(s: &KrampstaApp, session: SessionId, m: &Message, p: &Part<'_>, index: u
             col().w_full().gap(8.0).children(cards)
         }
         Part::Text(shown) => {
-            // A diagram wider than the column shrinks until it fits whole (by default it stops at 75%
-            // and cuts its sides); the viewer shows it at full size.
+            // A diagram still arriving, too wide for the column, shrinks until it fits whole.
             let style = MarkdownStyle::from_kit(k).diagram_max_width(s.text_width()).diagram_min_scale(0.0);
             // Each word fades in as it comes out; a finished message mounts whole.
+            // Once written whole, its diagrams are canvases to move around (`diagram_open.rs`).
+            let inline = (!streaming && shown.contains("```mermaid"))
+                .then(|| diagram_open::canvases(s, session, m.id, index, shown, &style));
             let mut body = Markdown::new((*shown).to_owned())
                 .style(style)
                 .streaming(streaming)
@@ -126,10 +128,11 @@ fn part(s: &KrampstaApp, session: SessionId, m: &Message, p: &Part<'_>, index: u
                 let copied = s.copied_code.filter(|c| c.message == id && c.part == index).map(|c| c.block);
                 body = body.code_frame(move |card, c| code_copy::frame(card, c, id, index, copied, &kit));
             }
-            // An Open button on each diagram: the viewer shows it larger, to pan and zoom.
+            // Each diagram with an Open button for the viewer, and its canvas once written.
             if shown.contains("```mermaid") {
                 let (id, kit) = (m.id, std::rc::Rc::new(k.clone()));
-                body = body.diagram_frame(move |card, d| diagram_open::frame(card, d, id, index, &kit));
+                body =
+                    body.diagram_frame(move |card, d| diagram_open::frame(card, d, id, index, inline.as_ref(), &kit));
             }
             // Its own key: the stretches before it never shift what it has revealed.
             col().key(keys::message_part(m.id, index)).w_full().child(body.build(k))

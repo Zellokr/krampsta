@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-//! The diagram viewer: a reply's diagram opens larger from its Open button, zooms and pans
-//! there, and closes with Escape.
+//! Diagrams: one in a reply moves in place; its Open button shows it larger in the viewer,
+//! which zooms and pans and closes with Escape.
 
 use krampsta_ui::{KrampstaApp, app, keys, spec};
 use rune::runtime::ElementInfo;
@@ -87,16 +87,51 @@ fn the_viewer_zooms_with_its_keys_and_fits_again() {
 }
 
 #[test]
-fn a_press_on_the_diagram_itself_opens_it_too() {
-    let mut rt = scene("mermaid");
+fn a_diagram_in_the_reply_moves_where_it_is_without_opening() {
+    let mut rt = scene("diagram");
+    rt.update(|s, _| s.close_diagram());
+    settle(&mut rt);
     let card = rt
         .elements()
         .into_iter()
         .filter_map(|e| e.key)
         .find(|k| k.starts_with("krampsta-diagram-card-"))
         .expect("the diagram in the reply");
-    click(&mut rt, &card);
-    assert!(element(&rt, keys::DIAGRAM_CANVAS).is_some(), "a press on it opens the viewer");
+    let (x, y) = rt.find(&card).unwrap();
+    let pan = |rt: &Runtime<KrampstaApp>| rt.state.inline_diagram_pans().first().copied();
+    // A plain wheel scrolls the transcript, never the diagram.
+    rt.wheel_event(WheelEvent::new(0.0, -40.0).at(x, y));
+    settle(&mut rt);
+    assert_eq!(pan(&rt), None, "a plain wheel leaves the diagram alone");
+    let (x, y) = rt.find(&card).unwrap();
+    let shift = Mods { shift: true, ..Mods::default() };
+    rt.wheel_event(WheelEvent::new(0.0, 40.0).at(x, y).mods(shift));
+    settle(&mut rt);
+    let first = pan(&rt).expect("Shift+wheel moves it");
+    rt.wheel_event(WheelEvent::new(0.0, 40.0).at(x, y).mods(shift));
+    settle(&mut rt);
+    let wheeled = pan(&rt).unwrap()[0] - first[0];
+    assert!(wheeled.abs() > 1.0, "Shift+wheel keeps moving it sideways: {wheeled}");
+    // A drag carries it along with the pointer.
+    let before = pan(&rt).unwrap();
+    rt.pointer_down(x, y);
+    for i in 1..=10 {
+        rt.pointer_move(x + wheeled.signum() * 12.0 * i as f32, y);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(x + wheeled.signum() * 120.0, y);
+    settle(&mut rt);
+    let dragged = pan(&rt).unwrap()[0] - before[0];
+    assert!((dragged - wheeled.signum() * 120.0).abs() < 2.0, "a drag carries it 120 pt: {dragged}");
+    assert!(element(&rt, keys::DIAGRAM).is_none(), "moving it does not open the viewer");
+    let before = pan(&rt).unwrap();
+    rt.key(KeyEvent { key: Key::Right, mods: Mods::default() });
+    settle(&mut rt);
+    let arrow = pan(&rt).unwrap()[0] - before[0];
+    assert!(
+        arrow.signum() == wheeled.signum() && arrow.abs() > 1.0,
+        "Right moves it as Shift+wheel down does: {arrow}"
+    );
 }
 
 /// How far `act` moves the open viewer sideways.
