@@ -14,6 +14,7 @@
 //! This crate knows nothing about the UI framework.
 
 mod catalog;
+pub mod command;
 pub mod compact;
 mod engine;
 mod host;

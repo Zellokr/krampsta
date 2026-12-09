@@ -402,6 +402,24 @@ impl AgentHost {
     /// tools). Its events (beginning with `Started`, ending with one terminal event) arrive
     /// through [`drain`](Self::drain).
     pub fn start(&mut self, request: RunRequest, tools: Option<Arc<dyn Toolbox>>) -> Result<RunId, AgentError> {
+        let engine = self.engine.clone();
+        self.launch(request, tools, engine, true)
+    }
+
+    /// Starts a run of the command the user typed in the request's last message (`!cargo test`,
+    /// `command.rs`), with no model: framed and drained like [`Self::start`]'s.
+    pub fn start_command(&mut self, request: RunRequest, tools: Option<Arc<dyn Toolbox>>) -> Result<RunId, AgentError> {
+        self.launch(request, tools, Arc::new(crate::command::UserCommand), false)
+    }
+
+    /// `compact`: a long conversation is summed up first, which only a model's run needs.
+    fn launch(
+        &mut self,
+        request: RunRequest,
+        tools: Option<Arc<dyn Toolbox>>,
+        engine: Arc<dyn AgentEngine>,
+        compact: bool,
+    ) -> Result<RunId, AgentError> {
         let run = request.run;
         let cancel = CancellationToken::new();
         let ctx = RunContext::new(
@@ -413,13 +431,17 @@ impl AgentHost {
             tools,
             self.approvals.clone(),
         );
-        let engine = self.engine.clone();
         let runtime = self.runtime()?;
         let handle = runtime.handle().clone();
         runtime.spawn(async move {
             ctx.emit(AgentEvent::Started { run });
             // A long conversation is summed up first (`compact.rs`).
-            let result = match crate::compact::before_run(engine.clone(), request, &ctx, &handle).await {
+            let prepared = if compact {
+                crate::compact::before_run(engine.clone(), request, &ctx, &handle).await
+            } else {
+                Ok(request)
+            };
+            let result = match prepared {
                 // The engine runs as its own task so a panic inside it still ends the run.
                 Ok(request) => match handle.spawn(engine.run(request, ctx.clone())).await {
                     Ok(result) => result,

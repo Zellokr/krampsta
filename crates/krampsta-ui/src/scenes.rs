@@ -107,7 +107,32 @@ pub fn interleaved(s: &mut KrampstaApp) {
     );
 }
 
-/// A long conversation summed up before the last run, its summary open.
+/// A command the user ran themselves (`!cargo test config`): their message as a command, and its
+/// card open, with no reply from the agent over it.
+pub fn user_command(s: &mut KrampstaApp) {
+    let run = staged(s, "!cargo test config");
+    let id = ToolCallId("scene-user-command".into());
+    let call = ToolCall {
+        id: id.clone(),
+        name: krampsta_agent::command::TOOL.into(),
+        arguments: serde_json::json!({ "command": "cargo test config" }).to_string(),
+    };
+    let output = "running 4 tests\ntest config::loads_defaults ... ok\ntest config::reads_the_file ... ok\n\
+                  test config::timeout_from_env ... FAILED\ntest config::rejects_bad_toml ... ok\n\n\
+                  test result: FAILED. 3 passed; 1 failed\n\nexit code 101";
+    let result = ToolResult { call_id: id.clone(), output: output.into(), is_error: true, image: None };
+    apply(
+        s,
+        &[
+            AgentEvent::ToolCallStarted { run, call },
+            AgentEvent::ToolCallFinished { run, result },
+            AgentEvent::Completed { run },
+        ],
+    );
+    s.open_tools.insert(id);
+}
+
+/// A long conversation summed up before the last run), its summary open.
 pub fn summary(s: &mut KrampstaApp) {
     s.new_session();
     let Some(x) = s.sessions.first_mut() else { return };

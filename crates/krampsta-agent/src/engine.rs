@@ -166,10 +166,21 @@ impl RunContext {
     /// shows its result, which goes back to the model. `Err` only when the run is cancelled
     /// (the card then shows it was stopped).
     pub async fn run_tool(&self, call: ToolCall) -> Result<ToolResult, AgentError> {
+        self.call_tool(call, false).await
+    }
+
+    /// [`Self::run_tool`] for a call the user made themselves (`command.rs`): typing it was their
+    /// decision, so it asks nothing, but a rule that denies it still wins.
+    pub async fn run_users_tool(&self, call: ToolCall) -> Result<ToolResult, AgentError> {
+        self.call_tool(call, true).await
+    }
+
+    async fn call_tool(&self, call: ToolCall, users: bool) -> Result<ToolResult, AgentError> {
         self.tool_started(call.clone());
         let outcome = match self.tools.clone() {
+            None if users => Err("no project folder is open: open one to run commands in it".into()),
             None => Err(format!("there is no tool named `{}`", call.name)),
-            Some(tools) => match self.permit(&tools, &call).await {
+            Some(tools) => match self.permit(&tools, &call, users).await {
                 Err(AgentError::Cancelled) => return Err(self.stopped(call)),
                 Err(e) => Err(e.to_string()),
                 Ok(Err(refused)) => Err(refused),
@@ -208,10 +219,16 @@ impl RunContext {
 
     /// Whether `call` may run: by a rule, or by the user, who is asked and waited for. The inner
     /// `Err` is why not (for the model); the outer one only means the run was cancelled.
-    async fn permit(&self, tools: &Arc<dyn Toolbox>, call: &ToolCall) -> Result<Result<Approval, String>, AgentError> {
+    async fn permit(
+        &self,
+        tools: &Arc<dyn Toolbox>,
+        call: &ToolCall,
+        users: bool,
+    ) -> Result<Result<Approval, String>, AgentError> {
         let what = match tools.check(&call.name, &call.arguments) {
             Access::Allow(approval) => return Ok(Ok(approval)),
             Access::Deny(reason) => return Ok(Err(format!("Not allowed: {reason}"))),
+            Access::Ask { .. } if users => return Ok(Ok(Approval::Once)),
             Access::Ask { what } => what,
         };
         let (tx, rx) = tokio::sync::oneshot::channel();

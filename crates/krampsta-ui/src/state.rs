@@ -446,7 +446,9 @@ impl KrampstaApp {
     /// Starts a run in `id` with `text`: the composer's (with its image, and the composer empties)
     /// or the queue's (`queue.rs`; the draft and the focus stay as they are).
     pub(crate) fn start_run(&mut self, id: SessionId, text: &str, source: Source) -> Result<RunId, SendError> {
-        if let Some(problem) = &self.engine.problem {
+        // `!cargo test` runs that command, with no model (`krampsta_agent::command`).
+        let command = krampsta_agent::command::parse(text).is_some();
+        if let Some(problem) = self.engine.problem.as_ref().filter(|_| !command) {
             return Err(SendError::Engine(problem.clone()));
         }
         let run = self.agent.next_run_id();
@@ -461,7 +463,7 @@ impl KrampstaApp {
         let session = self.session_mut(id).ok_or(SessionError::EmptyMessage)?;
         let message = session.submit_with_image(text, image, run)?;
         // Its tokens are counted against the model it runs with, for what it costs.
-        if let Some(model) = &model {
+        if let Some(model) = model.as_ref().filter(|_| !command) {
             session.bill_to(&provider, model);
         }
         let request =
@@ -475,7 +477,7 @@ impl KrampstaApp {
         self.notice = None;
         // Its own workspace's tools, on screen or not.
         let tools = self.tools_for(self.root_of(id).as_deref());
-        let started = self.agent.start(request, tools);
+        let started = if command { self.agent.start_command(request, tools) } else { self.agent.start(request, tools) };
         if let Err(e) = &started {
             if let Some(s) = self.session_mut(id) {
                 s.apply(&AgentEvent::Failed { run, error: e.to_string() });

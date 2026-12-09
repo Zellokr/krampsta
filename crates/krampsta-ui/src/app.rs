@@ -216,6 +216,7 @@ const SCENES: &[Scene] = &[
     ("long", crate::scenes::long),
     ("diagram", crate::scenes::diagram),
     ("interleaved", crate::scenes::interleaved),
+    ("user-command", crate::scenes::user_command),
     ("queued", crate::scenes::queued),
     ("stop-armed", crate::scenes::stop_armed),
     ("rewind", crate::scenes::rewind),

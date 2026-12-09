@@ -2,6 +2,7 @@
 //! results back to the model, again — until a reply asks for none.
 
 use futures_util::future::try_join_all;
+use krampsta_agent::command::NOTE as COMMAND_NOTE;
 use krampsta_agent::{AgentError, RunContext};
 use krampsta_core::{ToolCall, ToolCallId, ToolResult};
 
@@ -22,12 +23,18 @@ pub fn instructions(ctx: &RunContext) -> String {
     let tools = !ctx.tool_specs().is_empty();
     let guidance = if tools { ctx.guidance() } else { None };
     let mut out = String::with_capacity(
-        crate::responses::INSTRUCTIONS.len() + TOOLS_HINT.len() + 4 + guidance.as_deref().map_or(0, str::len),
+        crate::responses::INSTRUCTIONS.len()
+            + TOOLS_HINT.len()
+            + COMMAND_NOTE.len()
+            + 6
+            + guidance.as_deref().map_or(0, str::len),
     );
     out.push_str(crate::responses::INSTRUCTIONS);
     if tools {
         out.push(' ');
         out.push_str(TOOLS_HINT);
+        out.push(' ');
+        out.push_str(COMMAND_NOTE);
     }
     if let Some(guidance) = guidance {
         out.push_str("\n\n");

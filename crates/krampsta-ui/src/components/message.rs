@@ -12,11 +12,12 @@ use crate::keys;
 use crate::state::KrampstaApp;
 use crate::theme;
 
-/// `streaming`: the message's run is still writing it.
-pub fn view(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, k: &Kit) -> El {
+/// `streaming`: the message's run is still writing it. `by_user`: it holds a command the user
+/// ran themselves (`!cargo test`), not the agent's reply.
+pub fn view(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, by_user: bool, k: &Kit) -> El {
     let body = match m.role {
         MessageRole::User => user(s, session, m, k),
-        MessageRole::Assistant => assistant(s, session, m, streaming, k),
+        MessageRole::Assistant => assistant(s, session, m, streaming, by_user, k),
         MessageRole::Summary => summary::view(m, s.open_reasoning.contains(&m.id), k),
         MessageRole::System | MessageRole::Tool => {
             text(m.content.clone()).font(k.ty.small).color(k.c.text_faint).wrap().selectable(true)
@@ -36,7 +37,9 @@ fn user(s: &KrampstaApp, session: SessionId, m: &Message, k: &Kit) -> El {
         .fill(k.c.layer_02)
         .border(1.0, k.c.border_weak);
     if !m.content.is_empty() {
-        bubble = bubble.child(text(m.content.clone()).font(k.ty.body).color(k.c.text_base).wrap().selectable(true));
+        // A command the user runs (`!cargo test`) reads as one.
+        let font = if krampsta_agent::command::parse(&m.content).is_some() { k.ty.mono } else { k.ty.body };
+        bubble = bubble.child(text(m.content.clone()).font(font).color(k.c.text_base).wrap().selectable(true));
     }
     if m.image_png.is_some() {
         // Decoded off the UI thread (`images.rs`); until then, a line says so.
@@ -61,13 +64,18 @@ fn user(s: &KrampstaApp, session: SessionId, m: &Message, k: &Kit) -> El {
     row().role("group").label("You").w_full().justify_end().child(bubble)
 }
 
-fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, k: &Kit) -> El {
+fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, by_user: bool, k: &Kit) -> El {
     let header = row()
         .gap(8.0)
         .items_center()
         .child(icon(&icons::KRAMPSTA, 16.0).color(theme::accent(k.dark)))
         .child(text(MessageRole::Assistant.label()).font(k.ty.ui_medium).color(k.c.text_base));
-    let mut out = col().role("group").label("Krampsta").w_full().gap(10.0).child(header);
+    // The user's own command: its card alone, without the agent's name over it.
+    let mut out = if by_user {
+        col().role("group").label("Your command").w_full().gap(10.0)
+    } else {
+        col().role("group").label("Krampsta").w_full().gap(10.0).child(header)
+    };
     if !m.reasoning.is_empty() {
         out = out.child(reasoning::view(m, streaming, s.open_reasoning.contains(&m.id), k));
     }

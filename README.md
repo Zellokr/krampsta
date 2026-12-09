@@ -72,6 +72,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   Landlock el comando corre sin sandbox, y `commands.log` lo apunta (`"sandbox"`). En Windows y
   macOS aún no hay sandbox. Los comandos no ven las claves de los proveedores de IA del
   entorno (`OPENAI_API_KEY` y similares), porque lo que escriben llega al modelo.
+- **`!comando`**: un mensaje que empieza por `!` (`!cargo test`) ejecuta ese comando en la carpeta del
+  proyecto, sin modelo y sin pedir permiso (escribirlo ya es tu decisión; una regla `deny` sigue
+  mandando). Su salida sale en una tarjeta como las del agente, se para con Escape dos veces y se
+  queda en la conversación: el agente la ve en el turno siguiente, sabiendo que el comando fue tuyo.
 - **Escribir mientras el agente trabaja**: Enter con una sesión en marcha deja el mensaje en cola,
   encima del composer (su × lo quita). Cuando la ejecución termina bien, la cola sale sola como el
   mensaje siguiente (varios, separados por una línea en blanco); si falla o la paras, vuelve al

@@ -85,9 +85,13 @@ fn transcript(s: &KrampstaApp, session: &Session, k: &Kit, layer: &mut Vec<El>) 
         .max_w(COLUMN)
         .gap(24.0)
         .growth(GrowthSpec { spring: rune::GROWTH, edge: rune::edge::WORD_FADE })
-        .children(session.messages.iter().map(|m| {
+        .children(session.messages.iter().enumerate().map(|(i, m)| {
             let streaming = Some(m.id) == streaming_id;
-            let view = message::view(s, session.id, m, streaming, k);
+            // A reply to a `!command` is that command's output, not the agent's.
+            let asked = session.messages[..i].iter().rev().find(|p| p.role == MessageRole::User);
+            let by_user = m.role == MessageRole::Assistant
+                && asked.is_some_and(|p| krampsta_agent::command::parse(&p.content).is_some());
+            let view = message::view(s, session.id, m, streaming, by_user, k);
             let row = menus::message(s, session, m, view, k, layer);
             if streaming { row.streaming(true) } else { row.arrives_whole() }
         }));
