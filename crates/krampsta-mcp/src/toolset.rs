@@ -102,6 +102,10 @@ impl Toolbox for ToolSet {
         self.local.as_ref().ok_or_else(no_folder)?.add_worktree(branch)
     }
 
+    fn remove_worktree(&self, delete_branch: bool) -> Result<Option<String>, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.remove_worktree(delete_branch)
+    }
+
     fn commit_context(&self) -> Result<String, String> {
         self.local.as_ref().ok_or_else(no_folder)?.commit_context()
     }

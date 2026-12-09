@@ -14,6 +14,8 @@ pub enum GitAsk {
     Switch(String),
     /// A worktree for this new branch.
     Worktree(String),
+    /// Removing the worktree the project folder is in; `true`: its branch too, if merged.
+    RemoveWorktree(bool),
     /// A commit of everything that differs in the project folder, with this message.
     Commit(String),
 }
@@ -26,6 +28,8 @@ pub enum GitDone {
     Switched(String),
     /// The worktree's project folder.
     Worktree(PathBuf),
+    /// The worktree is gone; a note when something stayed (its branch, unmerged).
+    WorktreeRemoved(Option<String>),
     /// The new commit's short hash and subject.
     Committed(String),
     /// A commit message the engine proposed ([`AgentHost::propose_commit_message`]).
@@ -56,6 +60,7 @@ impl AgentHost {
                 GitAsk::Branches => tools.branches().map(GitDone::Branches),
                 GitAsk::Switch(branch) => tools.switch_branch(&branch).map(|()| GitDone::Switched(branch)),
                 GitAsk::Worktree(branch) => tools.add_worktree(&branch).map(GitDone::Worktree),
+                GitAsk::RemoveWorktree(branch) => tools.remove_worktree(branch).map(GitDone::WorktreeRemoved),
                 GitAsk::Commit(message) => tools.commit(&message).map(GitDone::Committed),
             });
             let result = job.await.unwrap_or_else(|e| Err(format!("Git stopped abnormally: {e}")));

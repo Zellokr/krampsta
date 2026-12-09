@@ -41,6 +41,9 @@ impl Toolbox for FakeGit {
     fn add_worktree(&self, branch: &str) -> Result<PathBuf, String> {
         Ok(PathBuf::from(format!("/code/app.worktrees/{branch}")))
     }
+    fn remove_worktree(&self, delete_branch: bool) -> Result<Option<String>, String> {
+        Ok((!delete_branch).then(|| "kept".to_owned()))
+    }
 }
 
 struct Opens;
@@ -89,4 +92,14 @@ fn branches_switch_and_a_worktree_opens_with_its_own_session() {
     assert!(app.is_open(Path::new("/code/app")), "the first workspace stays open");
     let session = app.current().unwrap();
     assert_eq!(session.project.as_deref(), Some(folder), "the new session works in the worktree");
+
+    // Its menu offers to remove it; the folder goes and its workspace closes.
+    assert!(KrampstaApp::is_worktree_folder(folder));
+    assert!(!KrampstaApp::is_worktree_folder(Path::new("/code/app")));
+    app.ask_remove_worktree(folder);
+    assert_eq!(app.worktree_to_remove(), Some((folder.to_path_buf(), true)), "the branch too, by default");
+    app.confirm_remove_worktree();
+    pump_until(&mut app, |a| !a.is_open(folder));
+    assert_eq!(app.notice, None);
+    assert!(app.is_open(Path::new("/code/app")), "the repository's own workspace stays");
 }

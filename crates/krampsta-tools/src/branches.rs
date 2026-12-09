@@ -56,6 +56,42 @@ pub fn add_worktree(project: &Project, branch: &str) -> Result<PathBuf, String> 
     Ok(if prefix.is_empty() { dir } else { dir.join(prefix) })
 }
 
+/// Removes the worktree the project folder is in: its folder (Git refuses while it holds changes
+/// not committed, so nothing is lost) and, with `delete_branch`, its branch if it is merged. A
+/// note for the user when something stays (the branch, unmerged).
+pub fn remove_worktree(project: &Project, delete_branch: bool) -> Result<Option<String>, String> {
+    let root = project.root();
+    let own = PathBuf::from(text(git(root, &["rev-parse", "--absolute-git-dir"])?).trim());
+    let common = PathBuf::from(text(git(root, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?).trim());
+    if own == common {
+        return Err("This folder isn't a worktree: it is the repository itself".into());
+    }
+    // The repository's own checkout, where Git can remove this one from.
+    let main = common.parent().ok_or("The repository has no folder around it")?.to_path_buf();
+    let top = text(git(root, &["rev-parse", "--show-toplevel"])?).trim().to_owned();
+    let branch = git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok().map(|b| text(b).trim().to_owned());
+    git(&main, &["worktree", "remove", &top]).map_err(|why| {
+        if why.contains("modified or untracked") {
+            "The worktree has changes that aren't committed: commit or discard them first".to_owned()
+        } else {
+            why
+        }
+    })?;
+    // Its `<repository>.worktrees` folder goes too once empty.
+    if let Some(parent) = Path::new(&top).parent()
+        && parent.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".worktrees"))
+    {
+        let _ = std::fs::remove_dir(parent);
+    }
+    let Some(branch) = branch.filter(|_| delete_branch) else { return Ok(None) };
+    Ok(match git(&main, &["branch", "-d", &branch]) {
+        Ok(_) => None,
+        Err(_) => {
+            Some(format!("The worktree is gone; its branch {branch} stays, since it has commits not merged yet."))
+        }
+    })
+}
+
 /// `<parent>/<repository>.worktrees/<branch, `/` as `-`>`.
 fn folder_for(top: &Path, branch: &str) -> Option<PathBuf> {
     let name = top.file_name()?.to_string_lossy();
@@ -120,5 +156,28 @@ mod tests {
         assert!(add_worktree(&project, "feature/login").unwrap_err().contains("exists already"));
         assert!(add_worktree(&project, "bad name").unwrap_err().contains("isn't a name"));
         assert!(add_worktree(&project, "-x").is_err());
+    }
+
+    #[test]
+    fn a_worktree_is_removed_with_its_branch_unless_it_holds_work() {
+        let (dir, root) = repo();
+        let main = Project::open(root.join("app")).unwrap();
+        assert!(remove_worktree(&main, true).unwrap_err().contains("isn't a worktree"));
+
+        let made = add_worktree(&main, "done").unwrap();
+        let worktree = Project::open(&made).unwrap();
+        std::fs::write(made.join("new.rs"), "").unwrap();
+        assert!(remove_worktree(&worktree, true).unwrap_err().contains("aren't committed"), "nothing is lost");
+        std::fs::remove_file(made.join("new.rs")).unwrap();
+        assert_eq!(remove_worktree(&worktree, true).unwrap(), None);
+        assert!(!dir.path().join("repo.worktrees").exists(), "the folder and the empty one around it go");
+        assert!(!names(&main).iter().any(|(n, _, _)| n == "done"), "merged: the branch goes");
+
+        let made = add_worktree(&main, "work").unwrap();
+        let worktree = Project::open(&made).unwrap();
+        run(&made, &["commit", "-q", "--allow-empty", "-m", "work"]);
+        let note = remove_worktree(&worktree, true).unwrap().unwrap();
+        assert!(note.contains("work stays"), "{note}");
+        assert!(names(&main).iter().any(|(n, _, _)| n == "work"), "unmerged: the branch stays");
     }
 }

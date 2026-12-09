@@ -199,6 +199,14 @@ pub trait Toolbox: Send + Sync + 'static {
         Err("no project folder is open".into())
     }
 
+    /// Removes the worktree the project folder is in (Git refuses while it holds changes not
+    /// committed) and, with `delete_branch`, its branch if merged; a note when something stays.
+    /// Blocking, as `repo_diff`.
+    fn remove_worktree(&self, delete_branch: bool) -> Result<Option<String>, String> {
+        let _ = delete_branch;
+        Err("no project folder is open".into())
+    }
+
     /// What the agent reads to propose a commit message: the project's uncommitted changes as a
     /// unified diff (capped), the new files' names and the last commits' subjects. Blocking, as
     /// `repo_diff`.

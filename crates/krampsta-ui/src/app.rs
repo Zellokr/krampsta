@@ -100,6 +100,7 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>) -> El {
     sign_in::dialog(s, k, &mut layer);
     menus::delete_dialog(s, k, &mut layer);
     menus::rewind_dialog(s, k, &mut layer);
+    menus::remove_worktree_dialog(s, k, &mut layer);
     crate::approvals::dialog(s, k, &mut layer);
     crate::views::palette::dialog(s, k, &mut layer);
     crate::views::diagram::dialog(s, cx, k, &mut layer);
@@ -327,6 +328,14 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     }),
     ("projects", scene_projects),
     // rune renamed and coloured from its menu; krampsta's menu open on "Color".
+    // A worktree open as its own workspace, and the question before removing it.
+    ("remove-worktree", |s| {
+        scene_projects(s);
+        let folder: std::path::PathBuf = "/Users/you/code/krampsta.worktrees/feature-login".into();
+        let info = crate::projects::ProjectInfo { root: folder.clone(), name: "feature-login".into() };
+        s.parked.push(crate::workspaces::Workspace { project: Some(info), ..Default::default() });
+        s.ask_remove_worktree(&folder);
+    }),
     ("workspace-look", |s| {
         scene_projects(s);
         let rune = std::path::Path::new("/Users/you/code/rune");

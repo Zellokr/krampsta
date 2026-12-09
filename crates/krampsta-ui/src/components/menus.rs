@@ -6,7 +6,7 @@ use std::path::Path;
 
 use krampsta_core::{Message, MessageRole, Session};
 use rune::{El, Tx, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, MenuEntry, MenuItem, context_menu};
+use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, MenuEntry, MenuItem, Switch, context_menu};
 
 use crate::components::icons;
 use crate::keys;
@@ -52,7 +52,7 @@ pub fn workspace(s: &KrampstaApp, root: &Path, trigger: El, k: &Kit, layer: &mut
     colors.extend(
         Tone::ALL.into_iter().map(|t| MenuEntry::item(color_item(t.label(), t, picked == Some(t), root, Some(t), k))),
     );
-    context_menu(keys::workspace_menu(root), trigger, s.menu_at(target))
+    let menu = context_menu(keys::workspace_menu(root), trigger, s.menu_at(target))
         .item(MenuItem::new("New session").icon(&icons::PLUS).on_select(move |s: &mut KrampstaApp| {
             s.close_menu();
             s.new_session_in(&new_root);
@@ -72,19 +72,32 @@ pub fn workspace(s: &KrampstaApp, root: &Path, trigger: El, k: &Kit, layer: &mut
                     }
                 }),
         )
-        .separator()
-        .item(
-            MenuItem::new("Close workspace")
-                .icon(&icons::XMARK)
-                // What runs or waits there needs its folder.
-                .disabled(s.workspace_busy(root).is_some())
-                .on_select(move |s: &mut KrampstaApp| {
-                    s.close_menu();
-                    s.close_workspace(&close_root);
-                }),
+        .separator();
+    // A worktree Krampsta made can go, folder and branch.
+    let menu = if KrampstaApp::is_worktree_folder(root) {
+        let remove_root = root.to_owned();
+        menu.item(
+            MenuItem::new("Remove worktree…")
+                .icon(&icons::TRASH)
+                .danger(true)
+                .disabled(s.workspace_busy(root).is_some() || s.worktree.removing.is_some())
+                .on_select(move |s: &mut KrampstaApp| s.ask_remove_worktree(&remove_root)),
         )
-        .on_close(|s: &mut KrampstaApp| s.close_menu())
-        .build(k, layer)
+    } else {
+        menu
+    };
+    menu.item(
+        MenuItem::new("Close workspace")
+            .icon(&icons::XMARK)
+            // What runs or waits there needs its folder.
+            .disabled(s.workspace_busy(root).is_some())
+            .on_select(move |s: &mut KrampstaApp| {
+                s.close_menu();
+                s.close_workspace(&close_root);
+            }),
+    )
+    .on_close(|s: &mut KrampstaApp| s.close_menu())
+    .build(k, layer)
 }
 
 /// `trigger` (a message of `x`) with its menu: copy its text and, on the user's own messages,
@@ -125,7 +138,7 @@ pub fn rewind_dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
     );
     let go = |s: &mut KrampstaApp| s.confirm_rewind();
     let ok = ("Rewind", ButtonVariant::Contrast, keys::REWIND_CONFIRM, go as fn(&mut KrampstaApp));
-    confirm_dialog(k, layer, (keys::REWIND, "Rewind to this message?", what), ok, keys::REWIND_CANCEL);
+    confirm_dialog(k, layer, (keys::REWIND, "Rewind to this message?", what), ok, keys::REWIND_CANCEL, None);
 }
 
 /// A confirmation: its key, title and text; the button that goes ahead (label, look, key,
@@ -136,6 +149,7 @@ fn confirm_dialog(
     (key, title, what): (&str, &str, String),
     (label, look, ok_key, ok): (&str, ButtonVariant, &str, fn(&mut KrampstaApp)),
     cancel_key: &str,
+    extra: Option<El>,
 ) {
     let cancel = Button::new("Cancel")
         .variant(ButtonVariant::Neutral)
@@ -150,6 +164,7 @@ fn confirm_dialog(
         .px(16.0)
         .pb(18.0)
         .child(text(what).font(k.ty.ui).color(k.c.text_muted).wrap())
+        .children(extra)
         .child(row().w_full().gap(8.0).justify_end().child(cancel).child(go));
     Dialog::new(key, title)
         .open(true)
@@ -167,7 +182,33 @@ pub fn delete_dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
     let what = format!("“{}” and its messages will be gone. This can't be undone.", x.title);
     let go = |s: &mut KrampstaApp| s.confirm_delete();
     let ok = ("Delete", ButtonVariant::Danger, keys::DELETE_SESSION_CONFIRM, go as fn(&mut KrampstaApp));
-    confirm_dialog(k, layer, (keys::DELETE_SESSION, "Delete this session?", what), ok, keys::DELETE_SESSION_CANCEL);
+    confirm_dialog(
+        k,
+        layer,
+        (keys::DELETE_SESSION, "Delete this session?", what),
+        ok,
+        keys::DELETE_SESSION_CANCEL,
+        None,
+    );
+}
+
+/// Asks before removing a worktree: its folder goes, and its branch too if the switch says so.
+pub fn remove_worktree_dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
+    let Some((root, branch)) = s.worktree_to_remove() else { return };
+    let what = format!(
+        "Deletes the folder {} and closes its workspace; its sessions stay in the list. Git refuses \
+         while it holds changes that aren't committed.",
+        crate::projects::display_path(&root)
+    );
+    let switch = Switch::new(branch)
+        .label("Delete its branch too, if it is merged")
+        .on_toggle(|s: &mut KrampstaApp| s.toggle_remove_branch())
+        .build(k)
+        .key(keys::REMOVE_WORKTREE_BRANCH);
+    let go = |s: &mut KrampstaApp| s.confirm_remove_worktree();
+    let ok = ("Remove", ButtonVariant::Danger, keys::REMOVE_WORKTREE_CONFIRM, go as fn(&mut KrampstaApp));
+    let head = (keys::REMOVE_WORKTREE, "Remove this worktree?", what);
+    confirm_dialog(k, layer, head, ok, keys::REMOVE_WORKTREE_CANCEL, Some(switch));
 }
 
 /// A colour in a workspace's "Color" submenu: its swatch, and a mark on the one picked.

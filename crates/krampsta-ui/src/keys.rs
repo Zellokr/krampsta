@@ -387,3 +387,9 @@ pub const GIT_COMMIT_MESSAGE: &str = "krampsta-git-commit-message";
 pub const GIT_COMMIT_WRITE: &str = "krampsta-git-commit-write";
 pub const GIT_COMMIT: &str = "krampsta-git-commit";
 pub const GIT_COMMIT_DONE: &str = "krampsta-git-commit-done";
+
+/// The confirmation for removing a worktree, its switch for the branch, and its buttons.
+pub const REMOVE_WORKTREE: &str = "krampsta-remove-worktree";
+pub const REMOVE_WORKTREE_BRANCH: &str = "krampsta-remove-worktree-branch";
+pub const REMOVE_WORKTREE_CONFIRM: &str = "krampsta-remove-worktree-confirm";
+pub const REMOVE_WORKTREE_CANCEL: &str = "krampsta-remove-worktree-cancel";

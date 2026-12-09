@@ -50,7 +50,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   y la saca, desde la actual, en una carpeta propia junto al repositorio
   (`<repositorio>.worktrees/<rama>`), que se abre como otro workspace con una sesión nueva: dos
   agentes trabajan a la vez sin pisarse los archivos. Una rama que ya está en otro worktree no
-  sale en el selector (Git no deja sacarla dos veces). Debajo, mientras hay algo que confirmar, el mensaje del
+  sale en el selector (Git no deja sacarla dos veces). El menú del workspace de un worktree hecho así ofrece **«Remove
+  worktree…»**: tras confirmar, borra su carpeta (Git se niega si tiene cambios sin confirmar, así
+  que no se pierde nada) y, si lo dejas marcado, su rama cuando ya está fusionada; si no lo está, la
+  rama se queda y lo dice. El workspace se cierra y sus sesiones siguen en la lista. Debajo, mientras hay algo que confirmar, el mensaje del
   **commit**: «Write message» hace que el agente lo escriba a partir del diff (con el modelo elegido
   en el composer y el estilo de los últimos commits; pulsarlo otra vez lo para), y **Commit**
   (`Ctrl+Enter` / `⌘Return` en el campo) confirma todo lo que difiere en la carpeta del proyecto,

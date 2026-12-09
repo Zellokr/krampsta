@@ -327,6 +327,10 @@ impl Toolbox for Workspace {
         branches::add_worktree(&self.project, branch)
     }
 
+    fn remove_worktree(&self, delete_branch: bool) -> Result<Option<String>, String> {
+        branches::remove_worktree(&self.project, delete_branch)
+    }
+
     fn commit_context(&self) -> Result<String, String> {
         commit::context(&self.project)
     }

@@ -23,6 +23,9 @@ pub enum Confirm {
     Delete(SessionId),
     /// Taking `session` back to before its message `message`.
     Rewind { session: SessionId, message: MessageId },
+    /// Removing an open workspace's worktree (by its folder's [`root_hash`](crate::keys::root_hash)),
+    /// and its branch too if `branch`.
+    RemoveWorktree { root: u64, branch: bool },
 }
 
 /// An open context menu: what for, and the press it opens at.

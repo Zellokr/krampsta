@@ -118,7 +118,11 @@ lee aquí la sección de lo que vayas a tocar.
     `disk_changed`), `git.rs` (la vista «Git»: el diff de `Toolbox::repo_diff` por
     `AgentHost::diff_repo`; caduca con la lista de archivos), `branches.rs` (sobre ese diff: la rama, un
     selector para cambiarla y «Worktree», que crea un worktree con una rama nueva junto al
-    repositorio y lo abre como workspace con una sesión nueva. Git corre en las herramientas
+    repositorio y lo abre como workspace con una sesión nueva. «Remove worktree…», en el menú de un workspace
+    dentro de una carpeta `*.worktrees` (`is_worktree_folder`), pide confirmación
+    (`Confirm::RemoveWorktree`) y llama a `Toolbox::remove_worktree`, que comprueba que es un
+    worktree, lo quita desde el repositorio principal sin `--force` y borra la rama con `branch -d`;
+    al volver, `worktree_removed` cierra el workspace y olvida su `Look`. Git corre en las herramientas
     (`Toolbox::branches`, `switch_branch`, `add_worktree`, en `krampsta-tools/src/branches.rs`)
     por `AgentHost::git` (`host/git.rs`) y vuelve por `pump`; las ramas viven en el `RepoView`
     de cada workspace), `commit.rs` (bajo la barra de ramas: el mensaje, que escribe el agente con

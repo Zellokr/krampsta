@@ -4,12 +4,13 @@
 //! same files. Git runs in the tools, off the UI thread (`AgentHost::git`); what it answers
 //! lands in `pump`. The view is `views/git.rs`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use krampsta_agent::{Branch, GitAnswer, GitAsk, GitDone};
 use rune::TextEdit;
 
 use crate::files::Listing;
+use crate::menus::Confirm;
 use crate::state::KrampstaApp;
 
 /// A workspace's branches (it keeps them in its `RepoView`).
@@ -41,6 +42,8 @@ pub struct WorktreeForm {
     pub making: Option<(u64, String)>,
     /// The folder to start a session in once it opens as a workspace.
     pub(crate) session_in: Option<PathBuf>,
+    /// The worktree Git is removing: the request's number and its workspace's folder.
+    pub(crate) removing: Option<(u64, PathBuf)>,
 }
 
 impl KrampstaApp {
@@ -117,6 +120,11 @@ impl KrampstaApp {
     pub(crate) fn land_git(&mut self, answers: Vec<GitAnswer>) -> bool {
         let mut changed = false;
         for GitAnswer { ask, result } in answers {
+            if self.worktree.removing.as_ref().is_some_and(|(asked, _)| *asked == ask) {
+                self.worktree_removed(result);
+                changed = true;
+                continue;
+            }
             if self.land_commit(ask, &result) {
                 changed = true;
                 continue;
@@ -153,12 +161,76 @@ impl KrampstaApp {
                     self.disk_changed();
                     self.refresh_branches();
                 }
-                Ok(GitDone::Worktree(_) | GitDone::Committed(_) | GitDone::Message(_)) => {}
+                Ok(
+                    GitDone::Worktree(_) | GitDone::Committed(_) | GitDone::Message(_) | GitDone::WorktreeRemoved(_),
+                ) => {}
                 Err(why) if self.repo.branches.switching.take().is_some() => self.notice = Some(why),
                 Err(why) => self.repo.branches.listing = Listing::Failed(why),
             }
         }
         changed
+    }
+
+    /// Whether the workspace at `root` is a worktree Krampsta made (in a `<repository>.worktrees`
+    /// folder): its menu offers to remove it. The tools check it really is one before removing.
+    pub fn is_worktree_folder(root: &Path) -> bool {
+        root.ancestors().skip(1).any(|a| a.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".worktrees")))
+    }
+
+    /// Asks before removing the worktree at `root`, its branch too by default.
+    pub fn ask_remove_worktree(&mut self, root: &Path) {
+        self.menu = None;
+        self.confirm = Some(Confirm::RemoveWorktree { root: crate::keys::root_hash(root), branch: true });
+    }
+
+    /// The worktree the confirmation is about, if its workspace is still open.
+    pub fn worktree_to_remove(&self) -> Option<(PathBuf, bool)> {
+        let Some(Confirm::RemoveWorktree { root, branch }) = self.confirm else { return None };
+        let folder = self.open_projects().map(|p| &p.root).find(|r| crate::keys::root_hash(r) == root)?;
+        Some((folder.clone(), branch))
+    }
+
+    /// Whether the confirmation removes the branch too.
+    pub fn toggle_remove_branch(&mut self) {
+        if let Some(Confirm::RemoveWorktree { branch, .. }) = &mut self.confirm {
+            *branch = !*branch;
+        }
+    }
+
+    /// Removes the worktree the confirmation is about, unless what runs or waits there needs it.
+    pub fn confirm_remove_worktree(&mut self) {
+        let Some((root, branch)) = self.worktree_to_remove() else { return };
+        self.confirm = None;
+        if let Some(why) = self.workspace_busy(&root) {
+            self.notice = Some(why.replace("before closing it", "before removing it"));
+            return;
+        }
+        if self.worktree.removing.is_some() {
+            return;
+        }
+        let ask = self.next_ask();
+        self.worktree.removing = Some((ask, root.clone()));
+        if let Err(e) = self.agent.git(self.tools_for(Some(&root)), ask, GitAsk::RemoveWorktree(branch)) {
+            self.worktree.removing = None;
+            self.notice = Some(e.to_string());
+        }
+    }
+
+    /// Git removed the worktree (or refused): its workspace closes, and its name and colour go.
+    fn worktree_removed(&mut self, result: Result<GitDone, String>) {
+        let Some((_, root)) = self.worktree.removing.take() else { return };
+        match result {
+            Ok(GitDone::WorktreeRemoved(note)) => {
+                self.close_workspace(&root);
+                self.looks.remove(&root);
+                self.notice = note;
+                // The repository's other workspaces list one branch fewer.
+                self.repo.branches.listing = Listing::Stale;
+                self.repo_changed();
+            }
+            Ok(_) => {}
+            Err(why) => self.notice = Some(why),
+        }
     }
 
     /// `land_projects`: a folder opened on screen. A worktree just made starts its session.
