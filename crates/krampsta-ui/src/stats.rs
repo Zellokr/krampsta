@@ -64,7 +64,7 @@ impl KrampstaApp {
         match &used.model {
             Some((provider, model)) if self.is_billed(provider) => match self.price(provider, model) {
                 Some(price) => Cost::Known(price.of(used.usage)),
-                None => Cost::Unpriced,
+                None => Cost::Unpriced(0.0),
             },
             _ => Cost::Free,
         }
@@ -218,7 +218,7 @@ mod tests {
         ];
         let projects = app.usage_by_project();
         let labels: Vec<(&str, Cost)> = projects.iter().map(|r| (r.label.as_str(), r.cost)).collect();
-        assert_eq!(labels, [("api", Cost::Unpriced), ("web", Cost::Free), ("No folder", Cost::Free)]);
+        assert_eq!(labels, [("api", Cost::Unpriced(1.0)), ("web", Cost::Free), ("No folder", Cost::Free)]);
         assert_eq!(projects[0].usage, Usage { input: 1_000_005, output: 5 }, "old days count too");
     }
 }

@@ -63,7 +63,7 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<
     }
     if !s.price_fields.is_empty() {
         let note = "US dollars per million tokens, as your provider charges them. A session shows its cost \
-                    beside its tokens once every model it used has a price.";
+                    beside its tokens; a model with no price is left out of it, and the cost says so.";
         column = column
             .child(section(k, "Prices").mt(12.0))
             .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap())

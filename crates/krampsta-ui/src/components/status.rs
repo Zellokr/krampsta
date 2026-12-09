@@ -4,7 +4,7 @@ use krampsta_core::{AgentStatus, Usage};
 use rune::{El, el, row, text};
 use rune_kit::{Kit, Spinner};
 
-use crate::costs::{Cost, format_cost};
+use crate::costs::Cost;
 use crate::keys;
 use crate::theme;
 
@@ -38,8 +38,8 @@ pub fn usage(usage: Usage, cost: Cost, k: &Kit) -> Option<El> {
     }
     let mut shown = format!("{} in · {} out", compact(usage.input), compact(usage.output));
     let mut spoken = format!("Tokens used: {} input, {} output", usage.input, usage.output);
-    if let Cost::Known(usd) = cost {
-        let cost = format_cost(usd);
+    // Nothing to say while no price is known at all: the tokens say it.
+    if let Some(cost) = cost.shown().filter(|_| !matches!(cost, Cost::Unpriced(usd) if usd <= 0.0)) {
         shown = format!("{shown} · {cost}");
         spoken = format!("{spoken}; cost {cost}");
     }

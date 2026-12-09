@@ -60,11 +60,7 @@ fn card(k: &Kit, key: &str, title: &str, rows: &[UsageRow], total: Option<&Usage
 fn line(k: &Kit, r: &UsageRow, total: bool) -> El {
     let (font, color) = if total { (k.ty.small_medium, k.c.text_base) } else { (k.ty.small, k.c.text_muted) };
     let tokens = format!("{} in · {} out", compact(r.usage.input), compact(r.usage.output));
-    let cost = match r.cost {
-        Cost::Known(usd) => format_cost(usd),
-        Cost::Unpriced => "no price".to_owned(),
-        Cost::Free => "—".to_owned(),
-    };
+    let cost = r.cost.shown().unwrap_or_else(|| "—".to_owned());
     let spoken = format!(
         "{}: {} input tokens, {} output; {}",
         r.label,
@@ -72,7 +68,8 @@ fn line(k: &Kit, r: &UsageRow, total: bool) -> El {
         r.usage.output,
         match r.cost {
             Cost::Known(usd) => format!("cost {}", format_cost(usd)),
-            Cost::Unpriced => "a model it used has no price".to_owned(),
+            Cost::Unpriced(usd) if usd > 0.0 => format!("cost {} and a model with no price", format_cost(usd)),
+            Cost::Unpriced(_) => "a model it used has no price".to_owned(),
             Cost::Free => "no cost".to_owned(),
         }
     );
@@ -84,5 +81,6 @@ fn line(k: &Kit, r: &UsageRow, total: bool) -> El {
         .child(text(r.label.clone()).font(font).color(color).shrink().truncate())
         .child(row().grow(1.0))
         .child(text(tokens).font(font).color(color))
-        .child(row().w(72.0).justify_end().child(text(cost).font(font).color(color)))
+        // Wide enough for "$12.30 + no price", so the columns line up.
+        .child(row().w(124.0).justify_end().child(text(cost).font(font).color(color)))
 }

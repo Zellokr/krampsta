@@ -36,17 +36,28 @@ pub enum Cost {
     Free,
     /// In US dollars.
     Known(f64),
-    /// A billed model it used has no price yet.
-    Unpriced,
+    /// A billed model it used has no price yet; what the priced ones cost, in US dollars.
+    Unpriced(f64),
 }
 
 impl Cost {
     /// Both costs together: unpriced if either is, free only if both are.
     pub fn plus(self, other: Cost) -> Cost {
         match (self, other) {
-            (Cost::Unpriced, _) | (_, Cost::Unpriced) => Cost::Unpriced,
             (Cost::Free, c) | (c, Cost::Free) => c,
             (Cost::Known(a), Cost::Known(b)) => Cost::Known(a + b),
+            (Cost::Unpriced(a) | Cost::Known(a), Cost::Unpriced(b) | Cost::Known(b)) => Cost::Unpriced(a + b),
+        }
+    }
+
+    /// As a cost column shows it: `$0.42`, `$1.80 + no price` (the part with a price, when
+    /// there is one) or `no price`; nothing when it's free.
+    pub fn shown(self) -> Option<String> {
+        match self {
+            Cost::Free => None,
+            Cost::Known(usd) => Some(format_cost(usd)),
+            Cost::Unpriced(usd) if usd > 0.0 => Some(format!("{} + no price", format_cost(usd))),
+            Cost::Unpriced(_) => Some("no price".to_owned()),
         }
     }
 }
@@ -103,14 +114,19 @@ impl KrampstaApp {
     pub fn cost(&self, session: &Session) -> Cost {
         let mut total = 0.0;
         let mut billed = false;
+        let mut priced = true;
         for used in session.by_model.iter().filter(|m| self.is_billed(&m.provider)) {
             billed = true;
             match self.price(&used.provider, &used.model) {
                 Some(price) => total += price.of(used.usage),
-                None => return Cost::Unpriced,
+                None => priced = false,
             }
         }
-        if billed { Cost::Known(total) } else { Cost::Free }
+        match (billed, priced) {
+            (false, _) => Cost::Free,
+            (true, true) => Cost::Known(total),
+            (true, false) => Cost::Unpriced(total),
+        }
     }
 
     /// Shows the settings, with a price field for every billed model in use: the ones sessions
@@ -206,9 +222,20 @@ mod tests {
         s.by_model = vec![used("ollama", "llama", 5_000_000, 5_000_000)];
         assert_eq!(app.cost(&s), Cost::Free, "local models cost nothing");
         s.by_model.push(used("openai", "gpt-a", 2_000_000, 500_000));
-        assert_eq!(app.cost(&s), Cost::Unpriced);
+        assert_eq!(app.cost(&s), Cost::Unpriced(0.0));
         app.prices.insert(("openai".into(), "gpt-a".into()), Price { input: 2.0, output: 8.0 });
         assert_eq!(app.cost(&s), Cost::Known(8.0), "2M in at $2 + 0.5M out at $8");
+        s.by_model.push(used("openai", "gpt-b", 1_000_000, 0));
+        assert_eq!(app.cost(&s), Cost::Unpriced(8.0), "the priced part stays known");
+    }
+
+    #[test]
+    fn an_unpriced_cost_keeps_and_shows_the_part_with_a_price() {
+        assert_eq!(Cost::Known(1.5).plus(Cost::Unpriced(0.25)), Cost::Unpriced(1.75));
+        assert_eq!(Cost::Unpriced(0.0).plus(Cost::Free), Cost::Unpriced(0.0));
+        assert_eq!(Cost::Unpriced(1.8).shown().as_deref(), Some("$1.80 + no price"));
+        assert_eq!(Cost::Unpriced(0.0).shown().as_deref(), Some("no price"));
+        assert_eq!(Cost::Free.shown(), None);
     }
 
     #[test]
