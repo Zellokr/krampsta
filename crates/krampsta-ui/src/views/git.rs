@@ -2,9 +2,12 @@
 //! read-only diff (rune-kit's `DiffView`), with the files only named (binary or too big) under it.
 //! What it does lives in `git.rs`.
 
-use rune::{El, col, row, text};
+use rune::{El, Tx, col, el, row, text};
 use rune_kit::diff::DiffView;
-use rune_kit::{IconButton, IconButtonVariant, Kit};
+use rune_kit::{
+    Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Select, SelectAppearance,
+    TextInput,
+};
 
 use crate::components::empty::Empty;
 use crate::components::icons;
@@ -44,7 +47,13 @@ pub fn refresh(k: &Kit) -> El {
         .key(keys::GIT_REFRESH)
 }
 
-pub fn body(s: &KrampstaApp, k: &Kit) -> El {
+pub fn body(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
+    let bar = branch_bar(s, k, layer);
+    col().w_full().grow(1.0).min_h(0.0).children(bar).child(diff(s, k))
+}
+
+/// What differs from the last commit, or why nothing shows.
+fn diff(s: &KrampstaApp, k: &Kit) -> El {
     let repo = &s.repo;
     let state = |title: &str, description: &str| {
         let empty = Empty::new(&icons::REVIEW, title).description(description).build(k);
@@ -92,4 +101,79 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> El {
         );
     }
     part
+}
+
+/// Over the diff: the branch checked out, as a picker to check out another, and "Worktree",
+/// which opens a field for a new branch to work on in a folder of its own. Nothing while the
+/// repository can't be read (the body says why).
+fn branch_bar(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
+    let branches = &s.repo.branches;
+    if matches!(branches.listing, Listing::Failed(_)) || matches!(s.repo.listing, Listing::Failed(_)) {
+        return None;
+    }
+    // A branch checked out in another worktree can't be checked out here too.
+    let options: Vec<&str> = branches.all.iter().filter(|b| !b.elsewhere).map(|b| b.name.as_str()).collect();
+    let current = branches.switching.as_deref().or(branches.current());
+    let placeholder = match branches.listing {
+        Listing::Ready => "Detached HEAD",
+        _ => "Reading branches…",
+    };
+    let picker = Select::new(keys::GIT_BRANCH, &options)
+        .appearance(SelectAppearance::Field)
+        .placement(Placement::BottomStart)
+        .icon(&icons::BRANCH)
+        .label("Branch")
+        .placeholder(placeholder)
+        .current(current)
+        .open(branches.picking)
+        .on_toggle(|s: &mut KrampstaApp| s.toggle_branch_picker())
+        .on_close(|s: &mut KrampstaApp| s.repo.branches.picking = false)
+        .on_choose(|s: &mut KrampstaApp, branch: &str, _: &mut Tx| s.switch_branch(branch))
+        .build(k, layer);
+    let open = s.worktree.name.is_some();
+    let worktree = Button::new("Worktree")
+        .icon(&icons::WORKTREE)
+        .variant(if open { ButtonVariant::Neutral } else { ButtonVariant::GhostMuted })
+        .control_size(ControlSize::Small)
+        .help("Work on a new branch in a folder of its own, with its own session")
+        .on_press(|s: &mut KrampstaApp| s.toggle_worktree_form())
+        .build(k)
+        .key(keys::GIT_WORKTREE);
+    let mut bar = col().w_full().px(12.0).py(8.0).gap(8.0).child(
+        row().w_full().gap(8.0).items_center().child(picker.shrink().min_w(0.0)).child(row().grow(1.0)).child(worktree),
+    );
+    if let Some(name) = &s.worktree.name {
+        let making = s.worktree.making.is_some();
+        let field = TextInput::new(name)
+            .placeholder("new-branch-name")
+            .label("The new branch's name")
+            .width(None)
+            .on_edit(|s: &mut KrampstaApp| s.worktree_name())
+            .on_submit(|s: &mut KrampstaApp, _: &mut Tx| s.create_worktree())
+            .on_key(|s: &mut KrampstaApp, ev, _: &mut Tx| {
+                let escape = ev.key == rune::Key::Escape;
+                if escape {
+                    s.toggle_worktree_form();
+                }
+                escape
+            })
+            .build(k)
+            .key(keys::GIT_WORKTREE_NAME);
+        let create = Button::new(if making { "Creating…" } else { "Create" })
+            .variant(if making { ButtonVariant::Loading } else { ButtonVariant::Submit })
+            .control_size(ControlSize::Small)
+            .disabled(making || name.text.trim().is_empty())
+            .on_press(|s: &mut KrampstaApp| s.create_worktree())
+            .build(k)
+            .key(keys::GIT_WORKTREE_CREATE);
+        let from = current.map_or_else(|| "what is checked out".to_owned(), |b| b.to_owned());
+        let note = format!(
+            "A new branch from {from}, checked out beside the repository, opens with a session of its own: \
+             its agent never touches this folder's files."
+        );
+        bar = bar
+            .child(row().w_full().gap(8.0).items_center().child(col().grow(1.0).min_w(0.0).child(field)).child(create))
+            .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap());
+    }
+    Some(bar.child(el().w_full().h(1.0).fill(k.c.border_weak).mt(0.0)))
 }

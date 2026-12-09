@@ -90,6 +90,18 @@ impl Toolbox for ToolSet {
         }
     }
 
+    fn branches(&self) -> Result<Vec<krampsta_agent::Branch>, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.branches()
+    }
+
+    fn switch_branch(&self, branch: &str) -> Result<(), String> {
+        self.local.as_ref().ok_or_else(no_folder)?.switch_branch(branch)
+    }
+
+    fn add_worktree(&self, branch: &str) -> Result<std::path::PathBuf, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.add_worktree(branch)
+    }
+
     fn files(&self) -> Result<ProjectFiles, String> {
         match &self.local {
             Some(local) => local.files(),
@@ -109,4 +121,9 @@ impl Toolbox for ToolSet {
             local.set_pending(path, content);
         }
     }
+}
+
+/// Why a call that needs the project folder can't run without one.
+fn no_folder() -> String {
+    "no project folder is open".into()
 }

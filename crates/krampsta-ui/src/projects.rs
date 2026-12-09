@@ -183,8 +183,12 @@ impl KrampstaApp {
                 // Opened twice meanwhile (another path to the same folder): it only comes on screen.
                 Ok(project) if self.is_open(&project.root) => {
                     self.show_workspace(&project.root);
+                    self.worktree_opened(&path);
                 }
-                Ok(project) => self.add_workspace(Workspace::of(project)),
+                Ok(project) => {
+                    self.add_workspace(Workspace::of(project));
+                    self.worktree_opened(&path);
+                }
                 Err(why) => self.notice = Some(why),
             }
         }

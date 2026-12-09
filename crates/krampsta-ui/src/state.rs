@@ -133,6 +133,8 @@ pub struct KrampstaApp {
     /// The shortcuts (`keymap.rs`), and whether the leader waits for its next key.
     pub keymap: crate::keymap::Keymap,
     pub(crate) leader_pending: bool,
+    /// The new-worktree field and the worktree on its way (`branches.rs`).
+    pub worktree: crate::branches::WorktreeForm,
     /// What each billed model costs, as the user set it (provider, model).
     pub prices: BTreeMap<(String, String), Price>,
     /// The price fields the settings show, prepared as they open.
@@ -322,6 +324,7 @@ impl KrampstaApp {
             today: None,
             keymap: crate::keymap::Keymap::default(),
             leader_pending: false,
+            worktree: crate::branches::WorktreeForm::default(),
             prices: BTreeMap::new(),
             price_fields: Vec::new(),
             price_scratch: TextEdit::new(""),
@@ -534,10 +537,12 @@ impl KrampstaApp {
         let projects = self.agent.drain_projects();
         let file_lists = self.agent.drain_files();
         let repo_diffs = self.agent.drain_repo();
+        let git = self.agent.drain_git();
         let mut changed = self.land_accounts(accounts);
         changed |= self.land_projects(projects);
         changed |= self.land_files(file_lists);
         changed |= self.land_repo(repo_diffs);
+        changed |= self.land_git(git);
         changed |= self.land_models(lists);
         let (writes_changed, mut panel_dirty) = self.land_writes_everywhere(writes);
         changed |= writes_changed;

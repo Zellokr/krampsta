@@ -10,7 +10,7 @@ use crate::keys;
 use crate::state::KrampstaApp;
 use crate::views::{changes, files, git};
 
-pub fn view(s: &KrampstaApp, k: &Kit) -> El {
+pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     let index = match s.inspector {
         Inspector::Changes => 0,
         Inspector::Git => 1,
@@ -47,7 +47,7 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         .children(action);
     let body = match s.inspector {
         Inspector::Changes => changes::body(s, k),
-        Inspector::Git => git::body(s, k),
+        Inspector::Git => git::body(s, k, layer),
         Inspector::Files => files::body(s, k),
     };
     col()

@@ -41,7 +41,13 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   archivo se acepta o rechaza entero desde su cabecera, y cada bloque desde debajo;
   se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera cambia a **Git**: lo que difiere
   del último commit (preparado o no, y los archivos sin seguimiento), en un diff de sólo lectura
-  que lee `git`; los binarios o los muy grandes sólo se nombran. Y a **Files**: el árbol
+  que lee `git`; los binarios o los muy grandes sólo se nombran. Encima, la rama en que estás: elegir otra la
+  cambia (no con un agente trabajando ni con cambios propuestos sin revisar en ese workspace; si
+  Git se niega por cambios sin confirmar, lo dice). **Worktree** pide el nombre de una rama nueva
+  y la saca, desde la actual, en una carpeta propia junto al repositorio
+  (`<repositorio>.worktrees/<rama>`), que se abre como otro workspace con una sesión nueva: dos
+  agentes trabajan a la vez sin pisarse los archivos. Una rama que ya está en otro worktree no
+  sale en el selector (Git no deja sacarla dos veces). Y a **Files**: el árbol
   de archivos del proyecto (`Tree` de rune-kit), como lo deja `.gitignore`, con un filtro y una marca
   en los archivos (y carpetas) con cambios propuestos; abrir un archivo (doble clic o Enter) añade
   su ruta al mensaje.

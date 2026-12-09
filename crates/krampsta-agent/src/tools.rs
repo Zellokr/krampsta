@@ -62,6 +62,16 @@ pub struct RepoDiff {
     pub truncated: bool,
 }
 
+/// A local branch of the project's repository, as [`Toolbox::branches`] lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Branch {
+    pub name: String,
+    /// Checked out in the project folder.
+    pub current: bool,
+    /// Checked out in another worktree, so it can't be checked out here.
+    pub elsewhere: bool,
+}
+
 /// Whether a call may run, as the permission rules say.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Access {
@@ -167,6 +177,25 @@ pub trait Toolbox: Send + Sync + 'static {
     /// What differs from the repository's last commit (`HEAD`): staged and unstaged changes and
     /// untracked files. Blocking: the host calls it on a blocking thread.
     fn repo_diff(&self) -> Result<RepoDiff, String> {
+        Err("no project folder is open".into())
+    }
+
+    /// The repository's local branches, by name. Blocking, as `repo_diff`.
+    fn branches(&self) -> Result<Vec<Branch>, String> {
+        Err("no project folder is open".into())
+    }
+
+    /// Checks `branch` out in the project folder; Git refuses when that would lose uncommitted
+    /// changes. Blocking, as `repo_diff`.
+    fn switch_branch(&self, branch: &str) -> Result<(), String> {
+        let _ = branch;
+        Err("no project folder is open".into())
+    }
+
+    /// Makes a worktree for a new branch `branch`, started from what the project folder has
+    /// checked out, beside the repository; the project's folder in it. Blocking, as `repo_diff`.
+    fn add_worktree(&self, branch: &str) -> Result<std::path::PathBuf, String> {
+        let _ = branch;
         Err("no project folder is open".into())
     }
 }

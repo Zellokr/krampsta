@@ -38,11 +38,13 @@ pub use engine::RunRequest;
 pub use engine::{Effort, EffortLevel};
 pub use host::AgentHost;
 pub use host::Notifier;
-pub use host::{AccountEvent, FileList, ModelList, RepoDiffList, Restored, Written};
+pub use host::{AccountEvent, FileList, GitAnswer, GitAsk, GitDone, ModelList, RepoDiffList, Restored, Written};
 pub use mock::MockAgent;
 pub use mock::MockConfig;
 pub use projects::{OpenedProject, ProjectOpened, ProjectOpener, project_name};
 pub use servers::{FixedServers, NewServer, ServerKind, ServerState, ServerStatus, ToolServers};
 pub use store::{History, MemoryStore, SessionStore};
 pub use tokio_util::sync::CancellationToken;
-pub use tools::{Access, Approval, Call, Decision, ProjectFiles, RepoChange, RepoDiff, ToolOutput, ToolSpec, Toolbox};
+pub use tools::{
+    Access, Approval, Branch, Call, Decision, ProjectFiles, RepoChange, RepoDiff, ToolOutput, ToolSpec, Toolbox,
+};

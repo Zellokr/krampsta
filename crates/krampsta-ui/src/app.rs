@@ -144,7 +144,7 @@ fn workspace(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec
         .trailing(row().gap(8.0).items_center().child(status::pill(&status, k)).child(split_toggle).child(toggle));
     SplitView::new(crate::panes::view(s, k, layer))
         .sidebar(&s.sidebar, |s: &mut KrampstaApp| &mut s.sidebar, sidebar::view(s, k, layer))
-        .inspector(&s.changes, |s: &mut KrampstaApp| &mut s.changes, inspector::view(s, k))
+        .inspector(&s.changes, |s: &mut KrampstaApp| &mut s.changes, inspector::view(s, k, layer))
         .toolbar(toolbar)
         .titlebar_inset(cx.titlebar_inset())
         .frame_inset(8.0)
@@ -367,6 +367,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("files", crate::files::scene),
     // The "Git" view: the example changes, written and not committed yet, and a binary file.
     ("git", crate::git::scene),
+    ("worktree", crate::git::worktree_scene),
     ("mcp-servers", |s| {
         // Settings shows the providers too: the stills assign them, never the machine's own.
         stage_accounts(s, false);

@@ -114,8 +114,12 @@ lee aquí la sección de lo que vayas a tocar.
     `files.rs` (la vista «Files»: la lista sale de `Toolbox::files` por `AgentHost::list_files`,
     numerada, y llega por `pump`; caduca al cambiar de proyecto o escribir un cambio,
     `disk_changed`), `git.rs` (la vista «Git»: el diff de `Toolbox::repo_diff` por
-    `AgentHost::diff_repo`; caduca con la lista de archivos); el panel con su selector es
-    `views/inspector.rs`.
+    `AgentHost::diff_repo`; caduca con la lista de archivos), `branches.rs` (sobre ese diff: la rama, un
+    selector para cambiarla y «Worktree», que crea un worktree con una rama nueva junto al
+    repositorio y lo abre como workspace con una sesión nueva. Git corre en las herramientas
+    (`Toolbox::branches`, `switch_branch`, `add_worktree`, en `krampsta-tools/src/branches.rs`)
+    por `AgentHost::git` (`host/git.rs`) y vuelve por `pump`; las ramas viven en el `RepoView`
+    de cada workspace); el panel con su selector es `views/inspector.rs`.
   - `components/summary.rs` (el resumen de mensajes anteriores en el chat: una línea con su
     cabecera, plegada; se abre como el razonamiento, con `open_reasoning`).
   - `rewind.rs` (volver a antes de un mensaje del usuario: `Confirm::Rewind` en `menus.rs`, el

@@ -5,6 +5,7 @@
 //! run's cancellation as it goes and caps its output, so neither a huge repository nor a huge
 //! file can stall a run or flood the model's context.
 
+mod branches;
 mod command;
 mod edit;
 mod fetch;
@@ -311,6 +312,18 @@ impl Toolbox for Workspace {
 
     fn repo_diff(&self) -> Result<RepoDiff, String> {
         git::repo_diff(&self.project)
+    }
+
+    fn branches(&self) -> Result<Vec<krampsta_agent::Branch>, String> {
+        branches::branches(&self.project)
+    }
+
+    fn switch_branch(&self, branch: &str) -> Result<(), String> {
+        branches::switch(&self.project, branch)
+    }
+
+    fn add_worktree(&self, branch: &str) -> Result<std::path::PathBuf, String> {
+        branches::add_worktree(&self.project, branch)
     }
 
     fn files(&self) -> Result<ProjectFiles, String> {

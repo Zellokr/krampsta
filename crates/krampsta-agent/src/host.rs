@@ -43,6 +43,8 @@ pub struct AgentHost {
     files_rx: Receiver<FileList>,
     repo_tx: Sender<RepoDiffList>,
     repo_rx: Receiver<RepoDiffList>,
+    git_tx: Sender<git::GitAnswer>,
+    git_rx: Receiver<git::GitAnswer>,
     /// Calls waiting for the user to allow them, shared with every run's context.
     approvals: Approvals,
     /// The sign-in in progress, if any (one at a time).
@@ -60,6 +62,9 @@ pub struct Written {
 }
 
 mod files;
+mod git;
+
+pub use git::{GitAnswer, GitAsk, GitDone};
 
 /// The answer to [`AgentHost::restore_files`]: how many files of `session` went back, and why
 /// the others didn't.
@@ -128,6 +133,7 @@ impl AgentHost {
         let (projects_tx, projects_rx) = channel();
         let (files_tx, files_rx) = channel();
         let (repo_tx, repo_rx) = channel();
+        let (git_tx, git_rx) = channel();
         AgentHost {
             writes_tx,
             writes_rx,
@@ -139,6 +145,8 @@ impl AgentHost {
             files_rx,
             repo_tx,
             repo_rx,
+            git_tx,
+            git_rx,
             approvals: Approvals::default(),
             engine,
             runtime: None,

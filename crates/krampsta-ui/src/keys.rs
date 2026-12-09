@@ -302,6 +302,11 @@ pub const FILES_EMPTY: &str = "krampsta-files-empty";
 /// The "Git" view: the diff, its refresh button, the empty or failed state, the skipped files.
 pub const GIT_DIFF: &str = "krampsta-git-diff";
 pub const GIT_REFRESH: &str = "krampsta-git-refresh";
+/// The branch bar over the Git view (`views/git.rs`, `branches.rs`).
+pub const GIT_BRANCH: &str = "krampsta-git-branch";
+pub const GIT_WORKTREE: &str = "krampsta-git-worktree";
+pub const GIT_WORKTREE_NAME: &str = "krampsta-git-worktree-name";
+pub const GIT_WORKTREE_CREATE: &str = "krampsta-git-worktree-create";
 pub const GIT_EMPTY: &str = "krampsta-git-empty";
 pub const GIT_SKIPPED: &str = "krampsta-git-skipped";
 

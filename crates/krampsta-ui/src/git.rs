@@ -18,6 +18,8 @@ pub struct RepoView {
     pub skipped: Vec<String>,
     /// More files changed than were read.
     pub truncated: bool,
+    /// The repository's branches (`branches.rs`).
+    pub branches: crate::branches::Branches,
     /// The number of the last request; answers to older ones are dropped.
     ask: u64,
 }
@@ -27,7 +29,14 @@ impl Default for RepoView {
         let mut diff = DiffState::new(Vec::new());
         // Long lines wrap in the panel's narrow column, as in "Changes".
         diff.set_wrap(true);
-        RepoView { diff, listing: Listing::Stale, skipped: Vec::new(), truncated: false, ask: 0 }
+        RepoView {
+            diff,
+            listing: Listing::Stale,
+            skipped: Vec::new(),
+            truncated: false,
+            branches: crate::branches::Branches::default(),
+            ask: 0,
+        }
     }
 }
 
@@ -39,6 +48,7 @@ impl KrampstaApp {
         if let Err(e) = self.agent.diff_repo(self.tools.clone(), self.repo.ask) {
             self.repo.listing = Listing::Failed(e.to_string());
         }
+        self.refresh_branches();
     }
 
     /// The folder changed: read the diff again if it shows, else when it next does.
@@ -48,6 +58,7 @@ impl KrampstaApp {
         } else {
             self.repo.ask = self.next_ask();
             self.repo.listing = Listing::Stale;
+            self.repo.branches.listing = Listing::Stale;
         }
     }
 
@@ -93,6 +104,18 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
     s.repo.ask += 1;
     s.land_repo(vec![RepoDiffList { ask: s.repo.ask, result: Ok(repo) }]);
     s.inspector = Inspector::Git;
+    let branch = |name: &str, current, elsewhere| krampsta_agent::Branch { name: name.into(), current, elsewhere };
+    s.repo.branches.all =
+        vec![branch("main", true, false), branch("retry-jitter", false, false), branch("docs/readme", false, true)];
+    s.repo.branches.listing = Listing::Ready;
+}
+
+/// The `worktree` scene: `git`, with the field for a new worktree's branch open and filled in.
+pub(crate) fn worktree_scene(s: &mut KrampstaApp) {
+    scene(s);
+    s.toggle_worktree_form();
+    *s.worktree_name() = rune::TextEdit::new("feature/login");
+    s.worktree_name().focused = true;
 }
 
 #[cfg(test)]
