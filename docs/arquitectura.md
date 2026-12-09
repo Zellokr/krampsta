@@ -77,11 +77,16 @@ lee aquí la sección de lo que vayas a tocar.
   - `prefs.rs` (ajustes entre arranques: tema, anchos, proveedor y modelo, proyecto, grupos
     plegados; `poll` compara sin asignar y guarda medio segundo después de que paren de cambiar).
   - `session_view.rs` (lo que la ventana guarda por sesión: borrador, ritmo del streaming,
-    imágenes), `pace.rs` (el ritmo del streaming), `images.rs` (imágenes pegadas y de los
+    imágenes, cola), `queue.rs` (escribir mientras el agente trabaja: `submit` con la sesión en
+    marcha encola en `SessionView::queued`; `pump` reúne las ejecuciones que terminan y
+    `release_queue` manda la cola con `start_run(.., Source::Queue)`, sin imagen ni tocar el
+    borrador, o la devuelve al composer si falló o se paró; Escape dos veces, `composer_key` desde
+    `on_input_key` del campo, con `Tx::clock` y `STOP_WINDOW`; `poll` quita el aviso al pasar la
+    ventana, `expire_stop`), `pace.rs` (el ritmo del streaming), `images.rs` (imágenes pegadas y de los
     mensajes: se decodifican en un hilo propio y llegan por `pump` a `SessionView`; nunca en
     `view`; sólo se envían si `Provider::images`).
   - `tabs.rs` (sesiones en pestañas, `TabStrip` de rune-kit; la activa es la seleccionada; la
-    última no se cierra; Ctrl+W), `panes.rs` (dos sesiones lado a lado: `split` guarda la del otro
+    última no se cierra; Ctrl+W), `fit.rs` (los paneles laterales se cierran al estrechar la ventana y vuelven al haber sitio, `fit_width`), `panes.rs` (dos sesiones lado a lado: `split` guarda la del otro
     panel; la seleccionada es siempre la del panel activo; claves del panel derecho por ruta,
     `krampsta-pane-1/…`).
   - `changes.rs` (revisar los cambios propuestos: aceptar o rechazar archivos y bloques),

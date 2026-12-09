@@ -26,6 +26,10 @@ pub struct SessionView {
     pub(crate) images: HashMap<MessageId, MessageImage>,
     /// Its streaming reply, while it comes out at a steady pace.
     pub(crate) pace: Option<Pace>,
+    /// Messages written while it ran, sent when the run completes (`queue.rs`).
+    pub(crate) queued: Vec<String>,
+    /// When a first Escape asked to stop its run, waiting for the second (window clock).
+    pub(crate) stop_armed: Option<f64>,
 }
 
 impl Default for SessionView {
@@ -37,6 +41,8 @@ impl Default for SessionView {
             sent: None,
             images: HashMap::new(),
             pace: None,
+            queued: Vec::new(),
+            stop_armed: None,
         }
     }
 }

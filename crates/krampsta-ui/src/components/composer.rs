@@ -3,13 +3,13 @@
 
 use krampsta_agent::MOCK_PROVIDER;
 use krampsta_core::SessionId;
-use rune::{El, TextStyle, Tx, col, el, row, text};
+use rune::{El, KeyEvent, TextStyle, Tx, col, el, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, Switch};
 
 use crate::components::engine_picker::{self, Place};
 use crate::components::{icons, status};
-use crate::keys;
 use crate::state::KrampstaApp;
+use crate::{keys, queue};
 
 /// The longest side of the attached image's preview, in points.
 const PREVIEW: f32 = 96.0;
@@ -40,6 +40,8 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
             !clipboard.text().trim().is_empty()
         })
         .on_edit(move |s: &mut KrampstaApp| &mut s.view_mut(session).draft)
+        // Escape twice stops a running agent (`queue.rs`).
+        .on_input_key(move |s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx| s.composer_key(session, ev, tx))
         // Typing or sending in a pane makes its session the active one, so the send goes there.
         .on_input_change(move |s: &mut KrampstaApp, _: &mut Tx| {
             s.focus_session(session);
@@ -106,7 +108,11 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
     let yolo = s.is_yolo(session);
     let hint = match (notice, &s.engine.warning()) {
         (Some(n), _) => text(n.clone()).font(k.ty.small).color(k.c.danger.icon),
+        (None, _) if running && s.stop_armed(session) => {
+            text(queue::STOP_HINT).font(k.ty.small).color(k.c.warning.icon)
+        }
         (None, _) if yolo => text(YOLO_HINT).font(k.ty.small).color(k.c.warning.icon),
+        (None, _) if running => text(queue::RUNNING_HINT).font(k.ty.small).color(k.c.text_faint),
         (None, Some(p)) => text(p.clone()).font(k.ty.small).color(k.c.warning.icon),
         (None, None) if s.engine.selection.provider == MOCK_PROVIDER => {
             text("Enter to send · Shift+Enter for a new line · /fail simulates an error")
@@ -130,7 +136,14 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         .max_w(820.0)
         .gap(8.0)
         .child(row().w_full().items_center().child(yolo_switch(session, yolo, k)).child(el().grow(1.0)).child(pickers))
-        .child(row().w_full().gap(8.0).items_end().child(col().grow(1.0).min_w(0.0).child(field)).child(action))
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_end()
+                .child(col().grow(1.0).min_w(0.0).gap(6.0).children(queued(s, session, k)).child(field))
+                .child(action),
+        )
         .child(
             row()
                 .w_full()
@@ -141,6 +154,40 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
                 // What the session has used (and cost), out of the toolbar the tabs need.
                 .children(s.session(session).and_then(|x| status::usage(x.usage, s.cost(x), k))),
         )
+}
+
+/// The messages waiting for the run to end, one line each with a button that takes it out.
+fn queued(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
+    let messages = s.queued(session);
+    if messages.is_empty() {
+        return None;
+    }
+    let rows = messages.iter().enumerate().map(|(i, message)| {
+        row()
+            .key(keys::queued(i))
+            .w_full()
+            .gap(6.0)
+            .items_center()
+            .px(8.0)
+            .radius(k.radius.sm)
+            .fill(k.c.bg_base)
+            .child(text("Queued").font(k.ty.small).color(k.c.text_faint))
+            // One line: a long or multi-line message is cut, as the sidebar's previews are.
+            .child(
+                text(message.replace('\n', " ")).font(k.ty.small).color(k.c.text_base).truncate().shrink().min_w(0.0),
+            )
+            .child(el().grow(1.0))
+            .child(
+                IconButton::new(&icons::XMARK)
+                    .variant(IconButtonVariant::GhostMuted)
+                    .label("Remove the queued message")
+                    .help("Don't send")
+                    .on_press(move |s: &mut KrampstaApp| s.unqueue(session, i))
+                    .build(k)
+                    .key(keys::queued_remove(i)),
+            )
+    });
+    Some(col().key(keys::COMPOSER_QUEUE).w_full().gap(4.0).children(rows))
 }
 
 /// Under the field while the session is in yolo mode.

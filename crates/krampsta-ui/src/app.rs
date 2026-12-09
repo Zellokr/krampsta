@@ -54,7 +54,7 @@ fn setup(s: &mut KrampstaApp, waker: Waker) {
 
 /// Runs before every frame and whenever the agent host wakes the window.
 pub fn poll(s: &mut KrampstaApp, clock: f64, tx: &mut Tx) -> bool {
-    let landed = s.pump();
+    let landed = s.pump() | s.expire_stop(clock);
     // Settings that changed are saved once they settle (nothing visible changes).
     s.sync_prefs(clock, tx);
     // Then one frame's worth of the streaming reply (asks for the next frame while any waits).
@@ -208,6 +208,8 @@ const SCENES: &[Scene] = &[
     ("reasoning", scene_reasoning),
     ("summary", crate::scenes::summary),
     ("plan", crate::scenes::plan),
+    ("queued", crate::scenes::queued),
+    ("stop-armed", crate::scenes::stop_armed),
     ("rewind", crate::scenes::rewind),
     ("reply-image", crate::scenes::reply_image),
     ("mermaid", crate::scenes::mermaid),

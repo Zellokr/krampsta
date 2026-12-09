@@ -264,18 +264,21 @@ impl KrampstaApp {
     }
 
     /// When `run` ends: a failed one gives its text and image back to an empty composer.
-    pub(crate) fn finish_image_send(&mut self, session: SessionId, run: RunId, failed: bool) {
-        let Some(view) = self.views.get_mut(&session) else { return };
+    /// Returns whether it did.
+    pub(crate) fn finish_image_send(&mut self, session: SessionId, run: RunId, failed: bool) -> bool {
+        let Some(view) = self.views.get_mut(&session) else { return false };
         if !view.sent.as_ref().is_some_and(|sent| sent.run == run) {
-            return;
+            return false;
         }
-        let Some(sent) = view.sent.take() else { return };
+        let Some(sent) = view.sent.take() else { return false };
         if failed && view.attachment.is_none() && !view.attaching && view.draft.text.is_empty() {
             let focused = view.draft.focused;
             view.draft = TextEdit::new(&sent.text);
             view.draft.focused = focused;
             view.attachment = Some(sent.image);
+            return true;
         }
+        false
     }
 
     /// Starts reading the images of sessions that just arrived (from the history).

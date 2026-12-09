@@ -62,6 +62,12 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   Landlock el comando corre sin sandbox, y `commands.log` lo apunta (`"sandbox"`). En Windows y
   macOS aún no hay sandbox. Los comandos no ven las claves de los proveedores de IA del
   entorno (`OPENAI_API_KEY` y similares), porque lo que escriben llega al modelo.
+- **Escribir mientras el agente trabaja**: Enter con una sesión en marcha deja el mensaje en cola,
+  encima del composer (su × lo quita). Cuando la ejecución termina bien, la cola sale sola como el
+  mensaje siguiente (varios, separados por una línea en blanco); si falla o la paras, vuelve al
+  composer sin enviar, delante de lo que estés escribiendo. Sólo texto: una imagen espera a que
+  acabe. Escape dos veces seguidas (en menos de 0,7 s) con el cursor en el composer para el agente;
+  la primera sólo avisa debajo.
 - **Soltar archivos en el composer**: arrastra desde el explorador. Una imagen PNG o JPEG se
   adjunta como al pegarla (una por mensaje; un JPEG se envía como PNG). Un archivo del proyecto se
   menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un

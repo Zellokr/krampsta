@@ -33,6 +33,33 @@ pub fn plan(s: &mut KrampstaApp) {
     s.catch_up();
 }
 
+/// Two messages written while the agent works, waiting above the composer for the run to end.
+pub fn queued(s: &mut KrampstaApp) {
+    let run = staged(s, "Find where the configuration is loaded");
+    apply(s, &[AgentEvent::TextDelta { run, text: "Looking through the workspace for".into() }]);
+    s.catch_up();
+    let id = s.selected;
+    s.view_mut(id).queued = vec![
+        "Then add a test for a missing config file".into(),
+        "And mention the new default in the README, under Configuration, with an example of the file \
+         a user would write"
+            .into(),
+    ];
+    s.set_draft("Also check");
+    s.focus_composer(id);
+}
+
+/// A first Escape while the agent works: the composer says the second one stops it.
+pub fn stop_armed(s: &mut KrampstaApp) {
+    let run = staged(s, "Find where the configuration is loaded");
+    apply(s, &[AgentEvent::TextDelta { run, text: "Looking through the workspace for".into() }]);
+    s.catch_up();
+    let id = s.selected;
+    s.focus_composer(id);
+    // Armed for as long as the still is: no clock reaches it.
+    s.view_mut(id).stop_armed = Some(f64::INFINITY);
+}
+
 /// A long conversation summed up before the last run, its summary open.
 pub fn summary(s: &mut KrampstaApp) {
     s.new_session();

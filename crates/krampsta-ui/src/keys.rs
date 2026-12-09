@@ -68,6 +68,16 @@ pub fn tool_live(id: &krampsta_core::ToolCallId) -> String {
     format!("krampsta-tool-live-{id}")
 }
 
+/// The messages queued above the composer while the agent runs; each one and its remove button,
+/// by position.
+pub const COMPOSER_QUEUE: &str = "krampsta-composer-queue";
+pub fn queued(index: usize) -> String {
+    format!("krampsta-composer-queued-{index}")
+}
+pub fn queued_remove(index: usize) -> String {
+    format!("krampsta-composer-queued-remove-{index}")
+}
+
 /// The dialog that asks to allow a command (rune-kit keys its panel `<key>-dialog`), and its
 /// buttons.
 pub const APPROVAL: &str = "krampsta-approval";

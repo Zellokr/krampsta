@@ -20,11 +20,13 @@ use crate::accounts::{KeyField, SignIn};
 use crate::approvals::Asking;
 use crate::changes::Changes;
 use crate::costs::{Price, PriceField};
+use crate::fit::{AutoHidden, Pane};
 use crate::menus::OpenMenu;
 use crate::panes::Split;
 use crate::picker::EngineChoice;
 use crate::prefs::PrefsSync;
 use crate::projects::ProjectInfo;
+use crate::queue::RunEnd;
 use crate::sample;
 use crate::session_view::SessionView;
 use crate::theme::ThemeChoice;
@@ -50,6 +52,15 @@ pub enum SendError {
     /// The session works in a folder other than the one open (the tools are that one's).
     #[error("This session is from {0}. Open that folder to continue it.")]
     OtherProject(String),
+}
+
+/// Where the text of a run comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+    /// The composer: its image goes along, and it empties.
+    Draft,
+    /// The messages queued while the last run went on (`queue.rs`).
+    Queue,
 }
 
 pub struct KrampstaApp {
@@ -137,8 +148,8 @@ pub struct KrampstaApp {
     pub(crate) images: crate::images::Images,
     ids: IdGen,
     pub(crate) window_width: Option<f32>,
-    auto_hidden: AutoHidden,
-    keep: Pane,
+    pub(crate) auto_hidden: AutoHidden,
+    pub(crate) keep: Pane,
 }
 
 impl KrampstaApp {
@@ -384,20 +395,29 @@ impl KrampstaApp {
 
     /// Sends the composer's text to the agent in the selected session.
     pub fn send(&mut self) -> Result<RunId, SendError> {
+        let id = self.current().map(|s| s.id).ok_or(SessionError::EmptyMessage)?;
+        let text = self.draft_of(id).text.clone();
+        self.start_run(id, &text, Source::Draft)
+    }
+
+    /// Starts a run in `id` with `text`: the composer's (with its image, and the composer empties)
+    /// or the queue's (`queue.rs`; the draft and the focus stay as they are).
+    pub(crate) fn start_run(&mut self, id: SessionId, text: &str, source: Source) -> Result<RunId, SendError> {
         if let Some(problem) = &self.engine.problem {
             return Err(SendError::Engine(problem.clone()));
         }
         let run = self.agent.next_run_id();
-        let id = self.current().map(|s| s.id).ok_or(SessionError::EmptyMessage)?;
-        let text = self.draft_of(id).text.clone();
         if let Some(name) = self.foreign_project(id) {
             return Err(SendError::OtherProject(name));
         }
         let open = self.project.as_ref().map(|p| p.root.clone());
         let Selection { provider, model } = self.engine.selection.clone();
-        let image = self.check_attachment(id).map_err(SendError::Engine)?;
+        let image = match source {
+            Source::Draft => self.check_attachment(id).map_err(SendError::Engine)?,
+            Source::Queue => None,
+        };
         let session = self.session_mut(id).ok_or(SessionError::EmptyMessage)?;
-        let message = session.submit_with_image(&text, image, run)?;
+        let message = session.submit_with_image(text, image, run)?;
         // A session not tied to a folder yet works in the open one from now on.
         if session.project.is_none() {
             session.project = open;
@@ -408,10 +428,12 @@ impl KrampstaApp {
         }
         let request =
             RunRequest { session: id, run, history: session.messages.clone(), effort: self.engine.effort.clone() };
-        self.sent_attachment(id, run, message, text);
+        if source == Source::Draft {
+            self.sent_attachment(id, run, message, text.to_owned());
+            self.view_mut(id).draft = TextEdit::new("");
+            self.focus_composer(id);
+        }
         self.copied_code = None;
-        self.view_mut(id).draft = TextEdit::new("");
-        self.focus_composer(id);
         self.notice = None;
         let started = self.agent.start(request);
         if let Err(e) = &started {
@@ -424,8 +446,13 @@ impl KrampstaApp {
         started.map_err(SendError::from)
     }
 
-    /// `send` for a handler: problems become the composer's notice instead of an error.
+    /// `send` for a handler: problems become the composer's notice instead of an error. While
+    /// the session runs, the text waits in its queue instead (`queue.rs`).
     pub fn submit(&mut self) {
+        if let Some(id) = self.current().filter(|s| s.status.is_running()).map(|s| s.id) {
+            self.queue_draft(id);
+            return;
+        }
         match self.send() {
             Ok(_) | Err(SendError::Session(SessionError::EmptyMessage)) => {}
             Err(e) => self.notice = Some(e.to_string()),
@@ -457,6 +484,8 @@ impl KrampstaApp {
         changed |= writes_changed;
         changed |= self.land_images();
         changed |= self.land_servers();
+        // Runs that ended, for their queues, once every event has landed.
+        let mut ended = Vec::new();
         for e in self.agent.drain() {
             match e.event {
                 // A proposal outlives its run: the tools already build on it.
@@ -483,7 +512,14 @@ impl KrampstaApp {
                     let applied = self.session_mut(e.session).is_some_and(|s| s.apply(&event));
                     changed |= applied;
                     if applied && event.is_terminal() {
-                        self.finish_image_send(e.session, event.run(), matches!(event, AgentEvent::Failed { .. }));
+                        let failed = matches!(event, AgentEvent::Failed { .. });
+                        let given_back = self.finish_image_send(e.session, event.run(), failed);
+                        let end = if matches!(event, AgentEvent::Completed { .. }) {
+                            RunEnd::Completed
+                        } else {
+                            RunEnd::Stopped
+                        };
+                        ended.push((e.session, end, given_back));
                     }
                     // Saved at each step's end, not per word: a crash mid-run keeps the
                     // finished steps, and no frame writes.
@@ -500,6 +536,9 @@ impl KrampstaApp {
                 }
             }
         }
+        for (session, end, draft_first) in ended {
+            changed |= self.release_queue(session, end, draft_first);
+        }
         changed |= self.write_auto() | self.land_restores();
         changed |= self.finish_apply_and_validate();
         if let Some(history) = self.store.as_ref().and_then(|s| s.take_history()) {
@@ -514,96 +553,13 @@ impl KrampstaApp {
         }
         changed
     }
-
-    /// Shows or hides the changes panel, then refits the window (the sidebar may make room).
-    pub fn toggle_changes(&mut self) {
-        self.changes.toggle();
-        self.auto_hidden.changes = false;
-        self.keep = if self.changes.is_open() { Pane::Changes } else { Pane::Sidebar };
-        if let Some(w) = self.window_width {
-            self.fit_width(w);
-        }
-    }
-
-    /// Fits the panes to the window again after the conversation area changed (a split).
-    pub(crate) fn refit(&mut self) {
-        if let Some(w) = self.window_width {
-            self.fit_width(w);
-        }
-    }
-
-    /// Keeps the conversation readable as the window narrows: side panes close (the one the
-    /// user opened last closes last) and reopen once there is room again. Runs whenever the
-    /// window's width changes.
-    pub fn fit_width(&mut self, width: f32) {
-        self.window_width = Some(width);
-        // Two conversations side by side need more room than one (each a little under one).
-        let panes = if self.split.is_some() { SPLIT_ROOM } else { 1.0 };
-        let needed_for = move |main: f32, side: Option<f32>, changes: Option<f32>| {
-            main * panes + PANE_SLACK + side.unwrap_or(0.0) + changes.unwrap_or(0.0)
-        };
-        let needed = |side: Option<f32>, changes: Option<f32>| needed_for(MIN_MAIN, side, changes);
-        let shown = |p: &PaneState| p.is_open().then(|| p.width());
-
-        // Reopen what we hid, when it fits with a little hysteresis.
-        if self.auto_hidden.sidebar && needed(Some(self.sidebar.width()), shown(&self.changes)) + 40.0 <= width {
-            self.sidebar.set_open(true);
-            self.auto_hidden.sidebar = false;
-        }
-        if self.auto_hidden.changes && needed(shown(&self.sidebar), Some(self.changes.width())) + 40.0 <= width {
-            self.changes.set_open(true);
-            self.auto_hidden.changes = false;
-        }
-
-        let order = match self.keep {
-            Pane::Changes => [Pane::Sidebar, Pane::Changes],
-            Pane::Sidebar => [Pane::Changes, Pane::Sidebar],
-        };
-        for pane in order {
-            // The pane the user opened last only gives way below a harder floor.
-            let main = if pane == self.keep { MIN_MAIN_HARD } else { MIN_MAIN };
-            if needed_for(main, shown(&self.sidebar), shown(&self.changes)) <= width {
-                continue;
-            }
-            let (state, flag) = match pane {
-                Pane::Sidebar => (&mut self.sidebar, &mut self.auto_hidden.sidebar),
-                Pane::Changes => (&mut self.changes, &mut self.auto_hidden.changes),
-            };
-            if state.is_open() {
-                state.set_open(false);
-                *flag = true;
-            }
-        }
-    }
 }
-
-/// The narrowest the conversation column may get before side panes close.
-pub const MIN_MAIN: f32 = 440.0;
-/// The floor for the pane the user opened most recently.
-pub const MIN_MAIN_HARD: f32 = 320.0;
-/// How many single conversations' worth of room a split takes.
-pub const SPLIT_ROOM: f32 = 1.6;
-/// Frame insets and pane padding around the panes' own widths.
-const PANE_SLACK: f32 = 40.0;
 
 /// The changes panel before anything is proposed; long lines wrap in its narrow column.
 fn empty_diff() -> DiffState {
     let mut diff = DiffState::new(Vec::new());
     diff.set_wrap(true);
     diff
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pane {
-    Sidebar,
-    Changes,
-}
-
-/// Panes [`KrampstaApp::fit_width`] closed for lack of room (and will reopen).
-#[derive(Clone, Copy, Debug, Default)]
-struct AutoHidden {
-    sidebar: bool,
-    changes: bool,
 }
 
 #[cfg(test)]
@@ -759,29 +715,6 @@ mod tests {
         app.send().unwrap();
         pump_until_idle(&mut app);
         assert!(matches!(app.current().map(|s| &s.status), Some(AgentStatus::Failed { .. })));
-    }
-
-    #[test]
-    fn narrow_windows_close_side_panes_and_wide_ones_reopen_them() {
-        let mut app = app();
-        app.fit_width(1200.0);
-        assert!(app.sidebar.is_open() && app.changes.is_open(), "everything fits at 1200");
-        app.fit_width(900.0);
-        assert!(app.sidebar.is_open() && !app.changes.is_open(), "changes go first");
-        app.fit_width(600.0);
-        assert!(!app.sidebar.is_open(), "then the sidebar");
-        app.fit_width(1300.0);
-        assert!(app.sidebar.is_open() && app.changes.is_open(), "both come back");
-    }
-
-    #[test]
-    fn opening_changes_in_a_narrow_window_makes_room_from_the_sidebar() {
-        let mut app = app();
-        app.fit_width(900.0);
-        assert!(!app.changes.is_open());
-        app.toggle_changes();
-        assert!(app.changes.is_open(), "the user's choice wins");
-        assert!(!app.sidebar.is_open(), "the sidebar makes room");
     }
 
     #[test]
