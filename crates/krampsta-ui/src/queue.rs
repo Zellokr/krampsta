@@ -98,6 +98,10 @@ impl KrampstaApp {
     /// The composer's keys before its editor: ↑ and ↓ bring back earlier prompts, and Escape
     /// twice stops a running agent. True when the key was taken.
     pub(crate) fn composer_key(&mut self, session: SessionId, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        // The `@` list takes its keys first (`mentions.rs`).
+        if self.mention_key(session, ev) {
+            return true;
+        }
         // ↑ and ↓ bring back earlier prompts (`recall.rs`).
         if self.recall_key(session, ev) {
             return true;

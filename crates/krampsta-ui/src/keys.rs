@@ -369,3 +369,14 @@ pub fn composer_paste(index: usize) -> String {
 pub fn composer_paste_remove(index: usize) -> String {
     format!("krampsta-composer-paste-remove-{index}")
 }
+
+/// A session's whole composer (switches, field and hint): the `@` list hangs above it (`mentions.rs`).
+pub fn composer_field(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-composer-field-{}", id.0)
+}
+
+/// The list of files an `@` in the composer offers, and its rows.
+pub const MENTIONS: &str = "krampsta-mentions";
+pub fn mention(index: usize) -> String {
+    format!("krampsta-mention-{index}")
+}

@@ -148,6 +148,12 @@ lee aquí la sección de lo que vayas a tocar.
   - `drop.rs` (archivos soltados en el composer con `El::on_drop_files`: una imagen va al hilo de
     imágenes, `Job::DraftFile`, que convierte un JPEG en PNG; un archivo del proyecto se menciona con
     `mention_in_draft`, que comparte con la vista «Files»).
+  - `mentions.rs` (`@` en el composer: `token` toma la palabra que acaba en el cursor si empieza
+    por `@`; `update_mention`, en `on_input_change` y al llegar la lista de archivos
+    (`refresh_mentions`), guarda en `SessionView::mention` las `SHOWN` mejores rutas de
+    `ProjectTree::paths`, nunca en `view`; `mention_key` va antes que el resto de teclas del
+    composer; Escape apunta el `@` cerrado en `mention_closed`. La vista la dibuja anclada a
+    `keys::composer_field(id)` (todo el composer, para no tapar a medias sus interruptores) sólo si el borrador sigue teniendo ese `@word` en el cursor).
   - `md_media.rs` (lo que enlaza el Markdown de una respuesta: `Markdown::images` pide a la
     `ImageCache` de Rune, creada en `setup` y guardada en `Images::cache`, el archivo del proyecto
     que nombra la imagen, que Rune lee y decodifica en sus hilos; `on_link_tx` abre la web con

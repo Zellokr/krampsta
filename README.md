@@ -98,6 +98,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   adjunta como al pegarla (una por mensaje; un JPEG se envía como PNG). Un archivo del proyecto se
   menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un
   aviso, porque el agente no podría leerlo.
+- **Mencionar archivos con `@`**: escribe `@` y parte del nombre (`@client`, `@src/net`) y una
+  lista sobre el composer ofrece los archivos del proyecto que coinciden: primero los que empiezan
+  así, luego los que lo contienen en el nombre o en la ruta (y, si no hay ninguno, los que tienen
+  esas letras en orden). ↑/↓ eligen, Enter, Tab o un clic ponen la ruta en lugar del `@…` sin
+  enviar, y Escape cierra la lista. Sólo en sesiones de un workspace, que usan su lista de archivos.
 - **Diagramas**: los bloques ```` ```mermaid ```` de las respuestas se dibujan en el chat (flujo,
   secuencia, estados, clases, ER, gantt, C4… 17 tipos), de forma nativa y sin navegador. Un
   diagrama ancho se reduce, o pasa a vertical, para caber en la columna.

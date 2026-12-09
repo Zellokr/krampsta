@@ -3,7 +3,7 @@
 
 use krampsta_agent::MOCK_PROVIDER;
 use krampsta_core::SessionId;
-use rune::{El, KeyEvent, TextStyle, Tx, col, el, row, text};
+use rune::{Align, El, KeyEvent, Side, TextStyle, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Switch};
 
 use crate::components::engine_picker::{self, Place};
@@ -54,6 +54,8 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         .on_input_change(move |s: &mut KrampstaApp, _: &mut Tx| {
             s.focus_session(session);
             s.notice = None;
+            // An `@word` at the caret offers the project's files (`mentions.rs`).
+            s.update_mention(session);
         })
         .on_submit(move |s: &mut KrampstaApp, _: &mut Tx| {
             s.focus_session(session);
@@ -124,6 +126,11 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         (None, _) if running && s.stop_armed(session) => {
             text(queue::STOP_HINT).font(k.ty.small).color(k.c.warning.icon)
         }
+        (None, _) if draft.focused && s.mention(session).is_some_and(|m| !m.matches.is_empty()) => {
+            text("↑↓ to choose · Enter or Tab to mention the file · Esc to close")
+                .font(k.ty.small)
+                .color(k.c.text_faint)
+        }
         (None, _) if yolo => text(YOLO_HINT).font(k.ty.small).color(k.c.warning.icon),
         (None, _) if running => text(queue::RUNNING_HINT).font(k.ty.small).color(k.c.text_faint),
         (None, Some(p)) => text(p.clone()).font(k.ty.small).color(k.c.warning.icon),
@@ -134,6 +141,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         }
         (None, None) => text("Enter to send · Shift+Enter for a new line").font(k.ty.small).color(k.c.text_faint),
     };
+    mentions(s, session, k, layer);
     // The pickers keep their width; the hint gives way (and truncates) instead.
     let mut pickers = row()
         .gap(2.0)
@@ -145,6 +153,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
     }
     // Pickers above the field, on the right; the hint under it.
     col()
+        .key(keys::composer_field(session))
         .w_full()
         .max_w(820.0)
         .gap(8.0)
@@ -265,4 +274,55 @@ fn attached(thumb: &rune::Pixels, session: SessionId, k: &Kit) -> El {
                 .build(k)
                 .key(keys::COMPOSER_IMAGE_REMOVE),
         )
+}
+
+/// The files an `@word` at the caret matches, in a list over the composer (`mentions.rs`).
+fn mentions(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>) {
+    let Some(mention) = s.mention(session) else { return };
+    let draft = s.draft_of(session);
+    // Edits the list doesn't hear about (a send, a recalled prompt) leave it out of date.
+    let (start, caret) = draft.range();
+    let current =
+        start == caret && crate::mentions::token(&draft.text, caret) == Some((mention.at, mention.query.as_str()));
+    if !draft.focused || !current {
+        return;
+    }
+    let rows = mention.matches.iter().enumerate().map(|(i, path)| {
+        let (folder, name) = path.rsplit_once('/').map_or(("", path.as_str()), |(f, n)| (f, n));
+        let line = row()
+            .key(keys::mention(i))
+            .role("option")
+            .label(path.clone())
+            .w_full()
+            .px(8.0)
+            .py(5.0)
+            .gap(8.0)
+            .items_center()
+            .radius(k.radius.sm)
+            .hover(k.c.hover)
+            .on_press(move |s: &mut KrampstaApp| s.pick_mention(session, i))
+            .child(text(name.to_owned()).font(k.ty.ui).color(k.c.text_base))
+            .child(text(folder.to_owned()).font(k.ty.small).color(k.c.text_faint).truncate().shrink().min_w(0.0));
+        if i == mention.active { line.fill(k.c.layer_02) } else { line }
+    });
+    let empty = match &s.files.listing {
+        _ if !mention.matches.is_empty() => None,
+        crate::files::Listing::Ready => Some(format!("No file matches “{}”", mention.query)),
+        crate::files::Listing::Failed(why) => Some(format!("Couldn't list the files: {why}")),
+        _ => Some("Reading the project's files…".to_owned()),
+    };
+    let card = col()
+        .key(keys::MENTIONS)
+        .role("listbox")
+        .label("Files to mention")
+        .w(420.0)
+        .padding(4.0)
+        .gap(2.0)
+        .radius(k.radius.md)
+        .fill(k.c.layer_01)
+        .border(1.0, k.c.border_base)
+        .children(rows)
+        .children(empty.map(|t| text(t).font(k.ty.small).color(k.c.text_faint).px(8.0).py(6.0)));
+    let card = k.elevate(card, &k.elevation.md);
+    layer.push(card.anchored(keys::composer_field(session), Side::Top, Align::Start, 6.0));
 }

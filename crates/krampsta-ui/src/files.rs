@@ -38,6 +38,8 @@ pub struct ProjectTree {
     pub model: TreeModel<FileNode<()>>,
     pub filter: TextEdit,
     pub listing: Listing,
+    /// Every listed path, for the composer's `@` (`mentions.rs`).
+    pub paths: Vec<String>,
     /// The list stopped at its cap.
     pub truncated: bool,
     /// The number of the last request; answers to older ones are dropped.
@@ -50,6 +52,7 @@ impl Default for ProjectTree {
             model: TreeModel::new(),
             filter: TextEdit::new(""),
             listing: Listing::Stale,
+            paths: Vec::new(),
             truncated: false,
             ask: 0,
         }
@@ -101,7 +104,7 @@ impl KrampstaApp {
                 // Rebuilt once per list, not per frame; what was open and selected stays so.
                 let open = expanded(&self.files.model);
                 let selected = self.files.model.cursor().map(str::to_owned);
-                let mut model = FileTree::new().build(files.paths.into_iter().map(|p| (p, ())));
+                let mut model = FileTree::new().build(files.paths.iter().map(|p| (p.clone(), ())));
                 for id in &open {
                     if model.contains(id) {
                         model.set_expanded(id, true);
@@ -111,9 +114,11 @@ impl KrampstaApp {
                     model.select(&id);
                 }
                 self.files.model = model;
+                self.files.paths = files.paths;
                 self.files.truncated = files.truncated;
                 self.files.listing = Listing::Ready;
                 self.apply_file_filter();
+                self.refresh_mentions();
             }
             Err(why) => self.files.listing = Listing::Failed(why),
         }

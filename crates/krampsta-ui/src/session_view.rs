@@ -41,6 +41,10 @@ pub struct SessionView {
     pub(crate) pasted: Vec<String>,
     /// Where each diagram in its replies was moved and zoomed to (`diagram_open.rs`).
     pub(crate) diagrams: HashMap<DiagramId, ZoomPan>,
+    /// The `@word` being typed in its composer and the files it matches (`mentions.rs`).
+    pub(crate) mention: Option<crate::mentions::Mention>,
+    /// The `@` whose list Escape closed (its offset), so it stays closed while typed on.
+    pub(crate) mention_closed: Option<usize>,
 }
 
 impl Default for SessionView {
@@ -58,6 +62,8 @@ impl Default for SessionView {
             far_up: false,
             pasted: Vec::new(),
             diagrams: HashMap::new(),
+            mention: None,
+            mention_closed: None,
         }
     }
 }
