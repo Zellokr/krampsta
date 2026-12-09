@@ -174,6 +174,42 @@ impl KrampstaApp {
         true
     }
 
+    /// Why `root`'s workspace can't close now, if it can't: what runs or waits there would lose
+    /// its folder.
+    pub fn workspace_busy(&self, root: &Path) -> Option<String> {
+        let name = krampsta_agent::project_name(root);
+        if self.sessions.iter().any(|s| s.project.as_deref() == Some(root) && s.status.is_running()) {
+            Some(format!("Stop the agent working in {name} before closing it."))
+        } else if self.has_proposals(Some(root)) {
+            Some(format!("Apply or reject {name}'s proposed changes before closing it."))
+        } else {
+            None
+        }
+    }
+
+    /// Closes `root`'s workspace; its sessions stay, listed under its name, and opening it again
+    /// goes on with them. The one on screen gives its place to the next open one.
+    pub fn close_workspace(&mut self, root: &Path) {
+        if let Some(why) = self.workspace_busy(root) {
+            self.notice = Some(why);
+            return;
+        }
+        if self.is_shown(root) {
+            let mut gone = if self.parked.is_empty() { Workspace::default() } else { self.parked.remove(0) };
+            self.swap_workspace(&mut gone);
+            self.workspace_shown();
+        } else if let Some(i) = self.parked_index(root) {
+            self.parked.remove(i);
+        }
+    }
+
+    /// Starts a session in `root`'s workspace, bringing it on screen.
+    pub fn new_session_in(&mut self, root: &Path) {
+        if self.show_workspace(root) {
+            self.new_session();
+        }
+    }
+
     /// Opens `workspace` on screen; the one there now, if it has a folder, waits in `parked`.
     pub(crate) fn add_workspace(&mut self, mut workspace: Workspace) {
         self.swap_workspace(&mut workspace);

@@ -1,4 +1,4 @@
-//! Context menus (right-click, the Menu key or Shift+F10) on session rows and messages, and
+//! Context menus (right-click, the Menu key or Shift+F10) on sessions, workspaces and messages, and
 //! deleting a session after confirming it: the state they keep and what their items do. (A
 //! rewind's confirmation is the other [`Confirm`]; what it does is in `rewind.rs`.)
 
@@ -12,6 +12,8 @@ use crate::state::KrampstaApp;
 pub enum MenuTarget {
     Session(SessionId),
     Message(MessageId),
+    /// An open workspace, by its folder's [`root_hash`](crate::keys::root_hash).
+    Workspace(u64),
 }
 
 /// What a confirmation dialog asks about.

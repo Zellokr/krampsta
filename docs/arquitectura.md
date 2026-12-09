@@ -128,7 +128,8 @@ lee aquí la sección de lo que vayas a tocar.
     guarda, Escape cancela, y uno a medias se guarda al elegir otra sesión), `palette.rs` (la
     paleta de comandos, `Ctrl+K`: comandos y sesiones filtrados por palabras al escribir, como
     mucho `MAX_SHOWN` filas; su diálogo es `views/palette.rs`), `menus.rs` (menús contextuales y
-    borrar sesiones).
+    borrar sesiones; el de un workspace abre una sesión en él o lo cierra, `close_workspace`, que
+    espera a que nada corra ni quede por revisar allí).
   - `servers.rs` (los servidores MCP en Ajustes, desde `ToolServers`: la lista se copia en `pump`
     sólo cuando cambia su versión; un servidor que falla lo avisa en el composer; el formulario
     para añadir y la confirmación de quitar; la vista en `views/mcp.rs`).

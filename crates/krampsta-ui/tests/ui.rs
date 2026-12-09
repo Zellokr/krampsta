@@ -282,21 +282,44 @@ fn sessions_sit_under_their_project_which_folds_and_opens_from_its_heading() {
     assert!(inside(row.rect, group.rect), "the session sits inside its project's group");
     assert!(has(&rt, &keys::project_group(Some(Path::new("/code/first")))), "the open project's group");
 
-    // A press on the heading folds the group's sessions away, and another brings them back.
-    let at = (group.rect[0] + 24.0, group.rect[1] + 12.0);
-    rt.pointer_down(at.0, at.1);
-    rt.pointer_up(at.0, at.1);
+    // The chevron folds the group's sessions away, and again brings them back.
+    click(&mut rt, &keys::workspace_fold(Some(&rune)));
     settle(&mut rt);
     assert!(!has(&rt, &keys::session(theirs)), "folded away");
-    rt.pointer_down(at.0, at.1);
-    rt.pointer_up(at.0, at.1);
+    click(&mut rt, &keys::workspace_fold(Some(&rune)));
     settle(&mut rt);
     assert!(has(&rt, &keys::session(theirs)), "shown again");
 
-    // Its folder button opens that project.
-    click(&mut rt, &keys::open_group(Some(&rune)));
+    // Only an open workspace offers a new session in it.
+    assert!(has(&rt, &keys::workspace_new(Some(Path::new("/code/first")))), "the open one has a +");
+    assert!(!has(&rt, &keys::workspace_new(Some(&rune))), "one not open has none");
+
+    // A press on a closed project's row opens its folder.
+    click(&mut rt, &keys::workspace_row(Some(&rune)));
     assert_eq!(rt.state.opening_project.as_deref(), Some(rune.as_path()));
-    assert!(!has(&rt, &keys::open_group(Some(Path::new("/code/first")))), "the open project has no such button");
+}
+
+#[test]
+fn an_open_workspace_starts_sessions_and_closes_from_its_row() {
+    let state = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())))
+        .with_project(OpenedProject { root: PathBuf::from("/code/first"), tools: Arc::new(NoTools) })
+        .with_opener(Arc::new(Opens));
+    let mut rt = Runtime::new(state, app::view, SIZE, Env::new(true, 1.0));
+    settle(&mut rt);
+    let first = Path::new("/code/first");
+    let before = rt.state.sessions.len();
+    click(&mut rt, &keys::workspace_new(Some(first)));
+    settle(&mut rt);
+    assert_eq!(rt.state.sessions.len(), before + 1, "a new session");
+    let id = rt.state.selected;
+    assert!(element(&rt, &keys::session(id)).is_some_and(|row| {
+        element(&rt, &keys::project_group(Some(first))).is_some_and(|g| inside(row.rect, g.rect))
+    }));
+
+    rt.update(|s, _| s.close_workspace(first));
+    settle(&mut rt);
+    assert!(rt.state.project.is_none(), "closed");
+    assert!(!rt.state.is_open(first));
 }
 
 #[test]

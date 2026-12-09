@@ -259,7 +259,7 @@ const SCENES: &[Scene] = &[
     // Right-clicked: the first session's row, the agent's reply, then deleting that session.
     ("session-menu", |s| {
         let id = s.sessions[0].id;
-        s.open_menu(MenuTarget::Session(id), PointerPress { x: 150.0, y: 175.0 });
+        s.open_menu(MenuTarget::Session(id), PointerPress { x: 150.0, y: 255.0 });
     }),
     ("message-menu", |s| {
         scene_completed(s);
@@ -558,6 +558,12 @@ fn scene_projects(s: &mut KrampstaApp) {
     other(s, "/Users/you/code/rune", "Fade the scroll bar at rest", "The bar now fades after 800 ms.");
     other(s, "/Users/you/code/rugents", "Bump the theme crate", "Updated to the new revision.");
     other(s, "/Users/you/code/rune", "Why does the tab strip jitter?", "Its width rounds every frame.");
+    // rune is open too, off screen, its agent at work.
+    let rune = crate::projects::ProjectInfo { root: "/Users/you/code/rune".into(), name: "rune".into() };
+    s.parked.push(crate::workspaces::Workspace { project: Some(rune), ..Default::default() });
+    if let Some(x) = s.sessions.iter_mut().find(|x| x.title.starts_with("Why does")) {
+        x.status = AgentStatus::Running;
+    }
     s.collapsed_groups = std::iter::once(Some("/Users/you/code/rugents".into())).collect();
     // The first sample stays selected, as at launch.
     if let Some(first) = s.sessions.iter().find(|x| x.project.as_deref() == Some(open.root.as_path())).map(|x| x.id) {

@@ -1,12 +1,18 @@
-//! The left sidebar: brand, project folder, new session, the sessions by project and settings.
+//! The left sidebar: brand, new session, search, then the workspaces (each project with its
+//! sessions under it) and settings.
+//!
+//! Every project is a row (its badge, name, what its agents are doing and how many sessions it
+//! has) with its sessions on an indent guide. An open workspace's row carries a "+" for a new
+//! session there and a menu; the one on screen is raised. A project that isn't open lists its
+//! sessions all the same, and a press on its row opens its folder.
 
 use std::path::Path;
 
 use krampsta_agent::project_name;
 use krampsta_core::{AgentStatus, Session};
-use rune::{El, Key, Tx, col, icon, row, text};
+use rune::{El, Key, Tx, col, el, icon, row, text};
 use rune_kit::shell::RowStatus;
-use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, Sidebar, SidebarRow, SidebarSection, TextInput};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, Sidebar, SidebarRow, TextInput};
 
 use crate::components::{icons, menus};
 use crate::keys;
@@ -16,6 +22,9 @@ use crate::theme;
 
 const NEW_SHORTCUT: &str = if cfg!(target_os = "macos") { "⌘N" } else { "Ctrl+N" };
 const OPEN_SHORTCUT: &str = if cfg!(target_os = "macos") { "⌘O" } else { "Ctrl+O" };
+
+/// The fold chevron's width: the indent guide runs under its middle.
+const FOLD: f32 = 20.0;
 
 pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     let new = SidebarRow::new("New session")
@@ -58,41 +67,187 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         .header_padding(0.0, 12.0)
         .row_gap(2.0)
         .header(brand(k))
-        .header(project(s, k))
         .header(new)
         .header(search)
-        .footer(settings);
+        .footer(settings)
+        .child(heading(k));
     if s.search_count() == Some(0) {
         let none = text("No sessions match").font(k.ty.small).color(k.c.text_faint).px(8.0).py(6.0);
-        sidebar = sidebar.header(none.key(keys::SESSION_SEARCH_EMPTY));
+        sidebar = sidebar.child(none.key(keys::SESSION_SEARCH_EMPTY));
     }
-    s.groups().into_iter().fold(sidebar, |sb, g| sb.section(group(s, g, k, layer))).build(k)
+    if let Some(path) = &s.opening_project {
+        sidebar = sidebar.child(opening(path, k));
+    }
+    s.groups().into_iter().fold(sidebar, |sb, g| sb.child(workspace(s, g, k, layer))).build(k)
 }
 
-/// One project's sessions under its name, folding away on a press. Another project's group
-/// carries a button that opens its folder.
-fn group(s: &KrampstaApp, g: Group<'_>, k: &Kit, layer: &mut Vec<El>) -> SidebarSection {
+/// "Workspaces", with the button that opens another folder.
+fn heading(k: &Kit) -> El {
+    let open = IconButton::new(&icons::FOLDER)
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Small)
+        .label("Open a folder")
+        .help(format!("Open a folder ({OPEN_SHORTCUT})"))
+        .on_press_tx(|s: &mut KrampstaApp, tx: &mut Tx| s.choose_project(tx))
+        .build(k)
+        .key(keys::PROJECT);
+    row()
+        .key(keys::WORKSPACES)
+        .role("heading")
+        .label("Workspaces")
+        .w_full()
+        .h(28.0)
+        .pt(4.0)
+        .px(8.0)
+        .items_center()
+        .child(text("Workspaces").font(k.ty.text_xsmall_medium).color(k.c.text_muted).grow(1.0).min_w(0.0))
+        .child(open)
+}
+
+/// A folder still opening: its name, and that it is on its way.
+fn opening(path: &Path, k: &Kit) -> El {
+    SidebarRow::new(project_name(path))
+        .avatar(badge(&project_name(path), k))
+        .detail("Opening…")
+        .status(RowStatus::Busy)
+        .build(k)
+        .key(keys::workspace_row(Some(path)))
+        .pl(FOLD)
+}
+
+/// A project's row and, unless folded, its sessions on an indent guide.
+fn workspace(s: &KrampstaApp, g: Group<'_>, k: &Kit, layer: &mut Vec<El>) -> El {
     let root = g.root.map(Path::to_path_buf);
-    let is_open = s.project.as_ref().map(|p| p.root.as_path()) == g.root;
-    let toggle_root = root.clone();
-    let mut section = SidebarSection::new(g.name.clone())
-        .key(keys::project_group(g.root))
-        .count(g.sessions.len())
-        // While searching, every group shows its matches.
-        .collapsed(s.is_group_collapsed(g.root) && !s.search.is_active())
-        .on_toggle(move |s: &mut KrampstaApp, _: &mut Tx| s.toggle_group(toggle_root.clone()));
-    if let Some(folder) = root.filter(|_| !is_open) {
-        let open = IconButton::new(&icons::FOLDER)
+    // While searching, every group shows its matches.
+    let folded = s.is_group_collapsed(g.root) && !s.search.is_active();
+    let fold_root = root.clone();
+    let fold = IconButton::new(if folded { &icons::CHEVRON_RIGHT } else { &icons::CHEVRON_DOWN })
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Small)
+        .label(if folded { format!("Show {}'s sessions", g.name) } else { format!("Hide {}'s sessions", g.name) })
+        .on_press(move |s: &mut KrampstaApp| s.toggle_group(fold_root.clone()))
+        .build(k)
+        .key(keys::workspace_fold(g.root))
+        .w(FOLD);
+
+    let mut heading = SidebarRow::new(g.name.clone()).badge(g.sessions.len().to_string()).selected(g.shown);
+    heading = match g.root {
+        Some(_) => heading.avatar(badge(&g.name, k)),
+        None => heading.icon(&icons::SESSION),
+    };
+    if let Some(status) = group_status(s, &g) {
+        heading = heading.status(status);
+    }
+    if let Some(folder) = root.clone() {
+        heading = heading.on_select(move |s: &mut KrampstaApp, _: &mut Tx| s.open_project(folder.clone()));
+    }
+    if let Some(folder) = root.clone().filter(|_| g.open) {
+        let add = IconButton::new(&icons::PLUS)
             .variant(IconButtonVariant::GhostMuted)
             .control_size(ControlSize::Small)
-            .label(format!("Open {}", g.name))
-            .help(format!("Open {}", g.name))
-            .on_press(move |s: &mut KrampstaApp| s.open_project(folder.clone()))
+            .label(format!("New session in {}", g.name))
+            .help(format!("New session in {}", g.name))
+            .on_press(move |s: &mut KrampstaApp| s.new_session_in(&folder))
             .build(k)
-            .key(keys::open_group(g.root));
-        section = section.action(open);
+            .key(keys::workspace_new(g.root));
+        heading = heading.trailing(add);
     }
-    section.rows(g.sessions.into_iter().map(|x| session_row(s, x, k, layer)))
+    let mut heading = heading.build(k).key(keys::workspace_row(g.root));
+    if let Some(folder) = root.as_deref().filter(|_| g.open) {
+        heading = menus::workspace(s, folder, heading, k, layer);
+    }
+    let heading = heading.grow(1.0).min_w(0.0);
+    let mut block = col()
+        .key(keys::project_group(g.root))
+        .role("group")
+        .label(g.name.clone())
+        .w_full()
+        .gap(2.0)
+        .child(row().w_full().items_center().child(fold).child(heading));
+    if !folded {
+        let rows: Vec<El> = if g.sessions.is_empty() {
+            vec![text("No sessions").font(k.ty.small).color(k.c.text_faint).px(12.0).py(5.0)]
+        } else {
+            g.sessions.iter().map(|x| session_row(s, x, k, layer)).collect()
+        };
+        // The guide runs under the chevron, as a file tree's does.
+        let guide = col().w_full().gap(2.0).border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_weak).children(rows);
+        block = block.child(col().w_full().pl(FOLD / 2.0).child(guide));
+    }
+    block
+}
+
+/// A project's badge: its initials on a colour its name picks, from the theme's tones so it
+/// reads in light and dark.
+fn badge(name: &str, k: &Kit) -> El {
+    let tones = [&k.c.info, &k.c.success, &k.c.warning, &k.c.danger];
+    let pick = name.bytes().fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(usize::from(b))) % (tones.len() + 1);
+    let (fill, ink) = tones.get(pick).map_or((k.c.layer_03, k.c.text_base), |t| (t.bg, t.fg));
+    row()
+        .size(16.0, 16.0)
+        .radius(4.0)
+        .center()
+        .fill(fill)
+        .a11y_hidden()
+        .child(text(initials(name)).font(k.ty.text_xsmall_medium).color(ink))
+}
+
+/// Up to two letters: a word's first, or the first of its first two parts (`krampsta-ui`: "KU").
+fn initials(name: &str) -> String {
+    name.split(|c: char| !c.is_alphanumeric())
+        .filter_map(|part| part.chars().next())
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
+/// What a project's agents are doing: one waiting for the person first, then one working.
+fn group_status(s: &KrampstaApp, g: &Group<'_>) -> Option<RowStatus> {
+    if g.sessions.iter().any(|x| asking(s, x)) {
+        Some(RowStatus::Attention)
+    } else if g.sessions.iter().any(|x| x.status.is_running()) {
+        Some(RowStatus::Busy)
+    } else {
+        None
+    }
+}
+
+/// Whether `x`'s run waits for the person to allow something.
+fn asking(s: &KrampstaApp, x: &Session) -> bool {
+    x.active_run().is_some_and(|run| s.approvals.iter().any(|a| a.run == run))
+}
+
+fn session_row(s: &KrampstaApp, x: &Session, k: &Kit, layer: &mut Vec<El>) -> El {
+    let id = x.id;
+    let selected = s.screen == Screen::Chat && s.selected == id;
+    let mut row_ = SidebarRow::new(x.title.clone())
+        .selected(selected)
+        .on_select(move |s: &mut KrampstaApp, _: &mut Tx| s.select(id))
+        .on_double_click(move |s: &mut KrampstaApp, _: &mut Tx| s.start_rename(id));
+    if let Some(edit) = s.renaming_field(id) {
+        row_ = row_.renaming(
+            edit,
+            |s: &mut KrampstaApp| &mut s.renaming.edit,
+            |s: &mut KrampstaApp, _: &mut Tx| s.commit_rename(),
+            |s: &mut KrampstaApp, _: &mut Tx| s.cancel_rename(),
+        );
+    }
+    if asking(s, x) {
+        row_ = row_.status(RowStatus::Attention);
+    } else {
+        match x.status {
+            AgentStatus::Running => row_ = row_.status(RowStatus::Busy),
+            AgentStatus::Failed { .. } => {
+                row_ = row_.status(RowStatus::Other(el().size(7.0, 7.0).radius(3.5).fill(k.c.danger.icon)));
+            }
+            _ => {}
+        }
+    }
+    let built = menus::session(s, x, row_.build(k).key(keys::session(id)), k, layer).grow(1.0).min_w(0.0);
+    // The session on screen carries the accent mark on the guide.
+    let mark =
+        el().size(2.0, 16.0).radius(1.0).fill(if selected { theme::accent(k.dark) } else { rune::Color::TRANSPARENT });
+    row().w_full().items_center().gap(4.0).child(mark.a11y_hidden()).child(built)
 }
 
 fn brand(k: &Kit) -> El {
@@ -111,72 +266,15 @@ fn brand(k: &Kit) -> El {
     )
 }
 
-/// The project folder: its name and where it is. Pressing it opens another.
-fn project(s: &KrampstaApp, k: &Kit) -> El {
-    let (title, subtitle) = match (&s.project, &s.opening_project) {
-        (_, Some(path)) => (project_name(path), "Opening…".to_owned()),
-        (Some(p), None) => (p.name.clone(), p.display_root()),
-        (None, None) => ("Open a folder".to_owned(), "The agent has no tools".to_owned()),
-    };
-    let mut row = SidebarRow::new(title);
-    if s.opening_project.is_some() {
-        row = row.status(RowStatus::Busy);
-    }
-    row.icon(&icons::FOLDER)
-        .subtitle(subtitle)
-        .detail(OPEN_SHORTCUT)
-        .height(44.0)
-        .on_select(|s: &mut KrampstaApp, tx: &mut Tx| s.choose_project(tx))
-        .build(k)
-        .key(keys::PROJECT)
-        .label("Project folder")
-}
-
-fn subtitle(x: &Session) -> String {
-    match &x.status {
-        AgentStatus::Running => "Running…".to_owned(),
-        AgentStatus::Failed { .. } => "Failed".to_owned(),
-        AgentStatus::Cancelled => "Cancelled".to_owned(),
-        AgentStatus::Idle | AgentStatus::Completed => x.preview().map_or_else(|| "No messages yet".to_owned(), plain),
-    }
-}
-
-/// A Markdown line as plain text for a one-line preview: emphasis and code markers dropped.
-fn plain(line: &str) -> String {
-    line.trim_start_matches(['#', '>', '-', ' ']).chars().filter(|c| !matches!(c, '*' | '`' | '_')).collect()
-}
-
-fn session_row(s: &KrampstaApp, x: &Session, k: &Kit, layer: &mut Vec<El>) -> El {
-    let id = x.id;
-    let mut row = SidebarRow::new(x.title.clone())
-        .height(44.0)
-        .subtitle(subtitle(x))
-        .selected(s.screen == Screen::Chat && s.selected == id)
-        .on_select(move |s: &mut KrampstaApp, _: &mut Tx| s.select(id))
-        .on_double_click(move |s: &mut KrampstaApp, _: &mut Tx| s.start_rename(id));
-    if let Some(edit) = s.renaming_field(id) {
-        row = row.renaming(
-            edit,
-            |s: &mut KrampstaApp| &mut s.renaming.edit,
-            |s: &mut KrampstaApp, _: &mut Tx| s.commit_rename(),
-            |s: &mut KrampstaApp, _: &mut Tx| s.cancel_rename(),
-        );
-    }
-    match x.status {
-        AgentStatus::Running => row = row.status(RowStatus::Busy),
-        AgentStatus::Failed { .. } => row = row.status(RowStatus::Attention),
-        _ => {}
-    }
-    menus::session(s, x, row.build(k).key(keys::session(id)), k, layer)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::plain;
+    use super::initials;
 
     #[test]
-    fn previews_drop_markdown_markers() {
-        assert_eq!(plain("Welcome to **Krampsta**, `cargo run`"), "Welcome to Krampsta, cargo run");
-        assert_eq!(plain("## Heading"), "Heading");
+    fn initials_take_a_letter_from_each_of_the_first_two_parts() {
+        assert_eq!(initials("pomodoro"), "P");
+        assert_eq!(initials("krampsta-ui"), "KU");
+        assert_eq!(initials("my cool app"), "MC");
+        assert_eq!(initials("ñandú"), "Ñ");
     }
 }

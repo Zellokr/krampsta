@@ -1,6 +1,8 @@
-//! The context menus on session rows and messages, and the delete confirmation. Each menu wraps
+//! The context menus on session rows, workspaces and messages, and the delete confirmation. Each menu wraps
 //! its trigger: right-clicking it (or the Menu key, or Shift+F10 while it has focus) opens it at
 //! the press.
+
+use std::path::Path;
 
 use krampsta_core::{Message, MessageRole, Session};
 use rune::{El, Tx, row, text};
@@ -31,6 +33,31 @@ pub fn session(s: &KrampstaApp, x: &Session, trigger: El, k: &Kit, layer: &mut V
                 // A run in progress has to stop first.
                 .disabled(x.status.is_running())
                 .on_select(move |s: &mut KrampstaApp| s.ask_delete(id)),
+        )
+        .on_close(|s: &mut KrampstaApp| s.close_menu())
+        .build(k, layer)
+}
+
+/// `trigger` (an open workspace's row) with its menu: a new session there, close it.
+pub fn workspace(s: &KrampstaApp, root: &Path, trigger: El, k: &Kit, layer: &mut Vec<El>) -> El {
+    let target = MenuTarget::Workspace(keys::root_hash(root));
+    let trigger = trigger.on_secondary_press(move |s: &mut KrampstaApp, at, _: &mut Tx| s.open_menu(target, at));
+    let (new_root, close_root) = (root.to_owned(), root.to_owned());
+    context_menu(keys::workspace_menu(root), trigger, s.menu_at(target))
+        .item(MenuItem::new("New session").icon(&icons::PLUS).on_select(move |s: &mut KrampstaApp| {
+            s.close_menu();
+            s.new_session_in(&new_root);
+        }))
+        .separator()
+        .item(
+            MenuItem::new("Close workspace")
+                .icon(&icons::XMARK)
+                // What runs or waits there needs its folder.
+                .disabled(s.workspace_busy(root).is_some())
+                .on_select(move |s: &mut KrampstaApp| {
+                    s.close_menu();
+                    s.close_workspace(&close_root);
+                }),
         )
         .on_close(|s: &mut KrampstaApp| s.close_menu())
         .build(k, layer)

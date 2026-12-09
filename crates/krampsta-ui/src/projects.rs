@@ -44,21 +44,32 @@ pub struct Group<'a> {
     /// None: no project is open and these sessions aren't tied to one.
     pub root: Option<&'a Path>,
     pub name: String,
+    /// Its folder is open as a workspace.
+    pub open: bool,
+    /// Its workspace is the one on screen.
+    pub shown: bool,
     /// Newest first.
     pub sessions: Vec<&'a Session>,
 }
 
 impl KrampstaApp {
-    /// The sessions by project: the open workspaces first (the one on screen leading), then the
-    /// others by their latest session, and sessions with no project last. A session not tied to
-    /// a folder yet counts as the open project's (it takes that one when it runs). Empty groups
-    /// are left out.
+    /// The sessions by project: the open workspaces first (by name, so choosing one never moves
+    /// the list), then the others by their latest session, and sessions with no project last. A
+    /// session not tied to a folder yet counts as the open project's (it takes that one when it
+    /// runs). Empty groups are left out, but for open workspaces while nothing is searched.
     pub fn groups(&self) -> Vec<Group<'_>> {
         let open = self.project.as_ref().map(|p| p.root.as_path());
         let mut groups: Vec<Group<'_>> = self
             .open_projects()
-            .map(|p| Group { root: Some(p.root.as_path()), name: p.name.clone(), sessions: Vec::new() })
+            .map(|p| Group {
+                root: Some(p.root.as_path()),
+                name: p.name.clone(),
+                open: true,
+                shown: open == Some(p.root.as_path()),
+                sessions: Vec::new(),
+            })
             .collect();
+        groups.sort_by_cached_key(|g| g.name.to_lowercase());
         for session in self.sessions.iter().filter(|s| self.shows(s.id)) {
             let root = session.project.as_deref().or(open);
             match groups.iter_mut().find(|g| g.root == root) {
@@ -66,11 +77,14 @@ impl KrampstaApp {
                 None => groups.push(Group {
                     root,
                     name: root.map_or_else(|| "No project".to_owned(), project_name),
+                    open: false,
+                    shown: false,
                     sessions: vec![session],
                 }),
             }
         }
-        groups.retain(|g| !g.sessions.is_empty());
+        let searching = self.search.is_active();
+        groups.retain(|g| !g.sessions.is_empty() || (g.open && !searching));
         // Stable: the order above stays within each side.
         groups.sort_by_key(|g| g.root.is_none());
         groups

@@ -174,17 +174,42 @@ pub fn summary(id: krampsta_core::MessageId) -> String {
 /// A project's group of sessions in the sidebar (None: "No project"). Keyed by the folder's
 /// whole path, so two projects with the same name never share a key.
 pub fn project_group(root: Option<&std::path::Path>) -> String {
-    use std::hash::{Hash, Hasher};
-    let Some(root) = root else { return "krampsta-group-none".to_owned() };
-    let mut hasher = std::hash::DefaultHasher::new();
-    root.hash(&mut hasher);
-    format!("krampsta-group-{:016x}", hasher.finish())
+    match root {
+        Some(root) => format!("krampsta-group-{:016x}", root_hash(root)),
+        None => "krampsta-group-none".to_owned(),
+    }
 }
 
-/// The button on another project's group that opens that folder.
-pub fn open_group(root: Option<&std::path::Path>) -> String {
-    format!("{}-open", project_group(root))
+/// A folder's path as a number, stable for the run: keys and menus name a workspace by it.
+pub fn root_hash(root: &std::path::Path) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    root.hash(&mut hasher);
+    hasher.finish()
 }
+
+/// A project's row in the sidebar: a press puts its workspace on screen, opening it if needed.
+pub fn workspace_row(root: Option<&std::path::Path>) -> String {
+    format!("{}-row", project_group(root))
+}
+
+/// The chevron that folds a project's sessions away.
+pub fn workspace_fold(root: Option<&std::path::Path>) -> String {
+    format!("{}-fold", project_group(root))
+}
+
+/// The "+" on an open workspace's row: a new session there.
+pub fn workspace_new(root: Option<&std::path::Path>) -> String {
+    format!("{}-new", project_group(root))
+}
+
+/// An open workspace's context menu.
+pub fn workspace_menu(root: &std::path::Path) -> String {
+    format!("{}-menu", project_group(Some(root)))
+}
+
+/// The "Workspaces" heading over the projects in the sidebar.
+pub const WORKSPACES: &str = "krampsta-workspaces";
 
 /// A billed model's price field in settings; `side` is "input" or "output".
 pub fn price(provider: &str, model: &str, side: &str) -> String {
