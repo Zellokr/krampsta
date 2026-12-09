@@ -1,8 +1,8 @@
 //! A conversation pane: one session's transcript and the composer under it.
 
 use krampsta_core::{AgentStatus, MessageRole, Session, SessionId};
-use rune::{El, GrowthSpec, ScrollSpec, col, row, text};
-use rune_kit::Kit;
+use rune::{El, GrowthSpec, ScrollSpec, Tx, col, row, text};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
 
 use crate::components::alert::{Alert, Tone};
 use crate::components::empty::Empty;
@@ -28,10 +28,38 @@ pub fn view(s: &KrampstaApp, id: SessionId, k: &Kit, layer: &mut Vec<El>) -> El 
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
         .scroll_edge_fade(12.0)
+        // More than a screen above the latest messages: the button that goes back down shows.
+        .on_far_from_bottom_if(200.0, None, move |s: &mut KrampstaApp, far| {
+            let view = s.view_mut(id);
+            let changed = view.far_up != far;
+            view.far_up = far;
+            changed
+        })
         .child(col().w_full().items_center().px(28.0).pt(24.0).pb(16.0).child(content));
+    // The scroll, with the button floating over its bottom edge while it is far up.
+    let mut area = col().w_full().grow(1.0).min_h(0.0).child(scroll);
+    if s.views.get(&id).is_some_and(|v| v.far_up) {
+        area = area.child(jump_to_latest(id, k));
+    }
     let composer =
         col().w_full().items_center().px(28.0).pt(8.0).pb(18.0).child(composer::view(s, id, running, k, layer));
-    col().w_full().h_full().min_h(0.0).child(scroll).child(composer)
+    col().key(keys::conversation(id)).w_full().h_full().min_h(0.0).child(area).child(composer)
+}
+
+/// A round button centred over the transcript's bottom edge: back to the latest messages.
+fn jump_to_latest(id: SessionId, k: &Kit) -> El {
+    // By path: split, each pane has a transcript keyed the same.
+    let scroll = format!("{}/{}", keys::conversation(id), keys::TRANSCRIPT_SCROLL);
+    let button = IconButton::new(&icons::ARROW_DOWN)
+        .variant(IconButtonVariant::Neutral)
+        .control_size(ControlSize::ExtraLarge)
+        .label("Go to the latest messages")
+        .help("Go to the latest messages")
+        .on_press_tx(move |_: &mut KrampstaApp, tx: &mut Tx| tx.scroll_to_bottom(scroll.clone()))
+        .build(k)
+        .key(keys::JUMP_TO_LATEST)
+        .radius(999.0);
+    row().pin(Some(0.0), None, Some(0.0), Some(12.0)).justify_center().child(k.elevate(button, &k.elevation.md))
 }
 
 fn transcript(s: &KrampstaApp, session: &Session, k: &Kit, layer: &mut Vec<El>) -> El {

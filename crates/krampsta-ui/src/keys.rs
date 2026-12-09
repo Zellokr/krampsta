@@ -44,6 +44,15 @@ pub fn session(id: krampsta_core::SessionId) -> String {
     format!("krampsta-session-{id}")
 }
 
+/// One session's conversation (its transcript and composer): keyed by session, so each one it
+/// shows gets its own scroll, which opens on the latest messages.
+pub fn conversation(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-conversation-{id}")
+}
+
+/// The round button over the transcript that, read far up, goes back to the latest messages.
+pub const JUMP_TO_LATEST: &str = "krampsta-jump-to-latest";
+
 pub fn message(id: krampsta_core::MessageId) -> String {
     format!("krampsta-message-{id}")
 }

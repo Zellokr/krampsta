@@ -32,6 +32,9 @@ pub struct SessionView {
     pub(crate) stop_armed: Option<f64>,
     /// How many prompts back ↑ took the composer (`recall.rs`), while it still holds that one.
     pub(crate) recall: Option<usize>,
+    /// Its transcript is read more than a screen above the latest messages: the button that
+    /// goes back down shows.
+    pub(crate) far_up: bool,
 }
 
 impl Default for SessionView {
@@ -46,6 +49,7 @@ impl Default for SessionView {
             queued: Vec::new(),
             stop_armed: None,
             recall: None,
+            far_up: false,
         }
     }
 }

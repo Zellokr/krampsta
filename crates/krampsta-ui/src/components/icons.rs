@@ -22,3 +22,10 @@ pub static KRAMPSTA: Icon = Icon {
     view: 16.0,
     body: r#"<rect x="1.5" y="1.5" width="13" height="13" rx="3.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M6 4.5V11.5M6 8L10 4.5M7.3 7L10 11.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
 };
+
+/// The theme's up arrow turned down (as it turns it left and right), for "go to the latest".
+pub static ARROW_DOWN: Icon = Icon {
+    name: "krampsta-arrow-down",
+    view: 16.0,
+    body: r#"<g transform="rotate(180 8 8)"><path d="M8 12.5V3.5M11.5 7L8 3.5L4.5 7" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/></g>"#,
+};

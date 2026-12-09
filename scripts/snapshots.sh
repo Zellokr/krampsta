@@ -25,6 +25,8 @@ snap reply-image 1200x800 --scene reply-image --at 1.0
 snap mermaid 1200x800 --scene mermaid --at 1.0
 # The MCP section sits low in Settings: a taller window shows the form whole.
 snap mcp-add 1200x1200 --scene mcp-add
+# Read far up a long conversation: the button back to the latest messages.
+snap jump-latest 1200x800 --scene long --script scripts/jump-latest.json --at mark:end
 snap send-message 1200x800 --script scripts/send-message.json --at mark:end
 "$BIN" --tree "$OUT/krampsta-tree.json" --size 1200x800 > /dev/null && echo "  $OUT/krampsta-tree.json"
 # Stills are deterministic, so the committed ones are the reference: only those listed here

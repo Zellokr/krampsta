@@ -189,3 +189,22 @@ pub fn mermaid(s: &mut KrampstaApp) {
                  The UI only folds the events back in with `Session::apply`.";
     apply(s, &[AgentEvent::TextDelta { run, text: reply.into() }, AgentEvent::Completed { run }]);
 }
+
+/// `completed` after a long conversation, to scroll: `scripts/jump-latest.json` reads it far up,
+/// where the button back to the latest messages shows.
+pub fn long(s: &mut KrampstaApp) {
+    scene_completed(s);
+    if let Some(session) = s.sessions.first_mut() {
+        let latest = session.messages.len();
+        for i in 0..12 {
+            session
+                .push_message(MessageRole::User, format!("Question {}: where does the parser keep its state?", i + 1));
+            session.push_message(
+                MessageRole::Assistant,
+                "In `Lexer`, rebuilt per file. A table cached in `Lexer::new` would avoid it.",
+            );
+        }
+        // The earlier exchange goes before the run the scene staged.
+        session.messages.rotate_left(latest);
+    }
+}

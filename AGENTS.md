@@ -60,6 +60,9 @@ Errores que ya costaron tiempo, con su arreglo. Añade aquí el siguiente, en un
   `.grow`**: en un diálogo `fit`, `.grow` deja la lista en 0 pt.
 - Una lista que se recorre con flechas desde otro control (un campo) no sigue a la fila activa
   sola: llama a `tx.scroll_into_view(clave_de_la_fila)` en el manejador de la tecla.
+- Rune guarda la posición de un scroll por su ruta de claves: si lo que muestra cambia (otra
+  sesión), dale un ancestro con clave propia (`keys::conversation(id)`) o heredará la posición
+  de la anterior. Para apuntar a uno concreto, usa la ruta (`"padre/hijo"`).
 - Nada encoge por defecto: en una fila, sólo cede lo que lleva `.shrink()`; texto que puede
   cortarse, `.shrink().truncate()`.
 - `ElementInfo::visible` es un rect `[x, y, w, h]`, no un `bool`. En los tests, `Runtime` no
