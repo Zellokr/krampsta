@@ -30,6 +30,8 @@ pub struct SessionView {
     pub(crate) queued: Vec<String>,
     /// When a first Escape asked to stop its run, waiting for the second (window clock).
     pub(crate) stop_armed: Option<f64>,
+    /// How many prompts back ↑ took the composer (`recall.rs`), while it still holds that one.
+    pub(crate) recall: Option<usize>,
 }
 
 impl Default for SessionView {
@@ -43,6 +45,7 @@ impl Default for SessionView {
             pace: None,
             queued: Vec::new(),
             stop_armed: None,
+            recall: None,
         }
     }
 }

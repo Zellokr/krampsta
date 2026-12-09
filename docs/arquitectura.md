@@ -88,7 +88,10 @@ lee aquí la sección de lo que vayas a tocar.
     `release_queue` manda la cola con `start_run(.., Source::Queue)`, sin imagen ni tocar el
     borrador, o la devuelve al composer si falló o se paró; Escape dos veces, `composer_key` desde
     `on_input_key` del campo, con `Tx::clock` y `STOP_WINDOW`; `poll` quita el aviso al pasar la
-    ventana, `expire_stop`), `pace.rs` (el ritmo del streaming), `images.rs` (imágenes pegadas y de los
+    ventana, `expire_stop`), `recall.rs` (↑/↓ traen los prompts anteriores de la sesión al
+    composer vacío, también desde `composer_key`; `SessionView::recall` dice cuántos atrás, y sólo
+    cuenta mientras el borrador sigue siendo ese prompt: editado, las flechas mueven el cursor),
+    `pace.rs` (el ritmo del streaming), `images.rs` (imágenes pegadas y de los
     mensajes: se decodifican en un hilo propio y llegan por `pump` a `SessionView`; nunca en
     `view`; sólo se envían si `Provider::images`).
   - `tabs.rs` (sesiones en pestañas, `TabStrip` de rune-kit; la activa es la seleccionada; la

@@ -40,7 +40,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
             !clipboard.text().trim().is_empty()
         })
         .on_edit(move |s: &mut KrampstaApp| &mut s.view_mut(session).draft)
-        // Escape twice stops a running agent (`queue.rs`).
+        // ↑/↓ bring back earlier prompts (`recall.rs`); Escape twice stops a running agent (`queue.rs`).
         .on_input_key(move |s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx| s.composer_key(session, ev, tx))
         // Typing or sending in a pane makes its session the active one, so the send goes there.
         .on_input_change(move |s: &mut KrampstaApp, _: &mut Tx| {

@@ -33,6 +33,7 @@ pub mod picker;
 pub mod prefs;
 pub mod projects;
 pub mod queue;
+pub mod recall;
 pub mod rename;
 pub mod rewind;
 pub mod sample;

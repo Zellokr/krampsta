@@ -92,9 +92,13 @@ impl KrampstaApp {
         true
     }
 
-    /// The composer's keys before its editor: Escape twice stops a running agent. True when
-    /// the key was taken.
+    /// The composer's keys before its editor: ↑ and ↓ bring back earlier prompts, and Escape
+    /// twice stops a running agent. True when the key was taken.
     pub(crate) fn composer_key(&mut self, session: SessionId, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        // ↑ and ↓ bring back earlier prompts (`recall.rs`).
+        if self.recall_key(session, ev) {
+            return true;
+        }
         let m = ev.mods;
         let plain_escape = ev.key == Key::Escape && !(m.shift || m.cmd || m.alt || m.ctrl || m.logo);
         // An open picker or palette takes Escape first, and nothing stops while idle.

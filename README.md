@@ -68,6 +68,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   composer sin enviar, delante de lo que estés escribiendo. Sólo texto: una imagen espera a que
   acabe. Escape dos veces seguidas (en menos de 0,7 s) con el cursor en el composer para el agente;
   la primera sólo avisa debajo.
+- **Recuperar prompts**: ↑ con el composer vacío trae el último mensaje que enviaste en la sesión;
+  más ↑, los anteriores, y ↓ vuelve hacia el más nuevo y, pasado éste, al composer vacío. En cuanto
+  editas el texto recuperado es un borrador normal y las flechas mueven el cursor.
 - **Soltar archivos en el composer**: arrastra desde el explorador. Una imagen PNG o JPEG se
   adjunta como al pegarla (una por mensaje; un JPEG se envía como PNG). Un archivo del proyecto se
   menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un
