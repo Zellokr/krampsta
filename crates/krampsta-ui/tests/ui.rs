@@ -836,3 +836,32 @@ fn a_very_long_command_scrolls_and_its_buttons_stay_on_screen() {
     click(&mut rt, keys::APPROVAL_ONCE);
     assert!(rt.state.approvals.is_empty(), "the button answered");
 }
+
+#[test]
+fn a_comment_on_proposed_lines_goes_back_to_the_agent_with_them() {
+    use rune_kit::diff::{LineRange, LineRef, Side};
+
+    let state = KrampstaApp::new(Arc::new(EditsCatalog)).with_tools(Arc::new(ProposesChange));
+    let mut rt = Runtime::new(state, app::view, SIZE, Env::new(true, 1.0));
+    settle(&mut rt);
+    click(&mut rt, keys::COMPOSER);
+    type_text(&mut rt, "change the note");
+    press(&mut rt, Key::Enter, Mods::default());
+    pump_until_finished(&mut rt);
+
+    // The "+" by the new line 1.
+    rt.update(|s, _| s.start_comment(LineRange::line(0, LineRef::new(Side::New, 1))));
+    settle(&mut rt);
+    click(&mut rt, keys::COMMENT_DRAFT);
+    type_text(&mut rt, "Keep the old wording.");
+    click(&mut rt, keys::COMMENT_SAVE);
+    assert!(has(&rt, &keys::comment(0)), "the comment stays under its line");
+    assert!(!has(&rt, keys::COMMENT_DRAFT), "and its box closes");
+
+    click(&mut rt, keys::COMMENTS_SEND);
+    pump_until_finished(&mut rt);
+    let sent = rt.state.current().unwrap().messages.iter().rev().find(|m| m.role == krampsta_core::MessageRole::User);
+    let sent = &sent.unwrap().content;
+    assert!(sent.contains("notes.txt, line 1:\n```\ntwo\n```\nKeep the old wording."), "{sent}");
+    assert!(!has(&rt, keys::COMMENTS_BAR), "sent comments leave the panel");
+}

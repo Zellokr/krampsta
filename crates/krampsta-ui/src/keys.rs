@@ -401,3 +401,17 @@ pub const TOUCHED_TOGGLE: &str = "krampsta-touched-toggle";
 pub fn touched_file(index: usize) -> String {
     format!("krampsta-touched-{index}")
 }
+
+/// Comments on the changes under review (`comments.rs`): the bar that sends them, the box being
+/// written with its buttons, and each saved one with its delete button.
+pub const COMMENTS_BAR: &str = "krampsta-comments-bar";
+pub const COMMENTS_SEND: &str = "krampsta-comments-send";
+pub const COMMENT_DRAFT: &str = "krampsta-comment-draft";
+pub const COMMENT_SAVE: &str = "krampsta-comment-save";
+pub const COMMENT_CANCEL: &str = "krampsta-comment-cancel";
+pub fn comment(index: usize) -> String {
+    format!("krampsta-comment-{index}")
+}
+pub fn comment_delete(index: usize) -> String {
+    format!("krampsta-comment-delete-{index}")
+}

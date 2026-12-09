@@ -161,6 +161,10 @@ lee aquí la sección de lo que vayas a tocar.
   - `drop.rs` (archivos soltados en el composer con `El::on_drop_files`: una imagen va al hilo de
     imágenes, `Job::DraftFile`, que convierte un JPEG en PNG; un archivo del proyecto se menciona con
     `mention_in_draft`, que comparte con la vista «Files»).
+  - `comments.rs` (comentarios sobre los cambios en revisión: viven en `Changes::comments`, por
+    workspace, anclados a ruta y línea con la cita tomada al escribirlos; `refresh_diff` los pone
+    como anotaciones del `DiffView` y quita los que perdieron su línea; `send_comments` los manda
+    como un mensaje a la sesión que propuso el primero, o a su cola).
   - `touched.rs` (los archivos que cambió una sesión, sobre su composer: sus `writes` de primera a
     última versión y sus propuestas en la revisión en pantalla, `Changes::proposer`, con el +/− de
     `FileDiff`; se rehace sólo cuando cambia un sello de esas escrituras y propuestas, en `pump` y

@@ -32,6 +32,8 @@ pub struct Changes {
     origins: HashMap<String, (SessionId, MessageId)>,
     /// What each file in flight held before its write.
     befores: HashMap<String, Option<Arc<str>>>,
+    /// The comments on these changes, and the one being written (`comments.rs`).
+    pub(crate) comments: crate::comments::Comments,
 }
 
 /// A write bigger than this (before and after together) isn't kept for a rewind.
@@ -353,6 +355,8 @@ impl KrampstaApp {
         }
         // Cheap: the diffs are already computed, only their lines are copied.
         self.diff.set_files(self.review.files.clone());
+        // And the comments under the lines they're about (`comments.rs`).
+        notes.extend(self.comment_notes());
         self.diff.set_annotations(notes);
     }
 }

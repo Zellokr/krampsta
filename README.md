@@ -109,6 +109,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   adjunta como al pegarla (una por mensaje; un JPEG se envía como PNG). Un archivo del proyecto se
   menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un
   aviso, porque el agente no podría leerlo.
+- **Comentar los cambios**: en el panel de cambios, el «+» junto a una línea (o a las líneas
+  seleccionadas) abre un comentario debajo. Los guardados se quedan ahí hasta que «Send to agent»
+  los manda todos en un mensaje, con las líneas que citan, a la sesión que propuso el cambio (a su
+  cola si está trabajando). Se van con su archivo al aceptarlo o rechazarlo.
 - **Archivos cambiados**: sobre el composer, una línea dice cuántos archivos cambió la sesión, con
   las líneas añadidas y quitadas, y cuántos esperan revisión. Se despliega en una fila por archivo:
   los que escribió (desde cómo estaban antes de su primer cambio) y los que propuso y esperan en el
