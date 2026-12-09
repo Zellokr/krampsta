@@ -24,6 +24,7 @@ pub enum Action {
     Show(Inspector),
     Split,
     CloseTab,
+    Reopen,
     Settings,
     Theme(ThemeChoice),
     Session(SessionId),
@@ -121,6 +122,7 @@ impl KrampstaApp {
             entry(Action::Show(Inspector::Files), "Show the project's files", String::new()),
             entry(Action::Split, "Split the conversation", keys("Ctrl+\\", "⌘\\")),
             entry(Action::CloseTab, "Close the tab", keys("Ctrl+W", "⌘W")),
+            entry(Action::Reopen, "Reopen the last closed tab or folder", keys("Ctrl+Shift+T", "⇧⌘T")),
             entry(Action::Settings, "Open settings", keys("Ctrl+,", "⌘,")),
             entry(Action::Theme(ThemeChoice::Dark), "Theme: dark", String::new()),
             entry(Action::Theme(ThemeChoice::Light), "Theme: light", String::new()),
@@ -166,6 +168,9 @@ impl KrampstaApp {
                 self.toggle_split();
             }
             Action::CloseTab => self.close_tab(self.selected),
+            Action::Reopen => {
+                self.reopen_closed();
+            }
             Action::Settings => self.open_settings(),
             Action::Theme(theme) => self.theme = theme,
             Action::Session(id) => self.select(id),

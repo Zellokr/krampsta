@@ -29,6 +29,7 @@ impl KrampstaApp {
         let Some(at) = self.tabs.iter().position(|t| *t == id) else { return };
         self.tabs.remove(at);
         self.forget_pane(id);
+        self.closed(crate::reopen::Closed::Tab(id));
         // Split: closing the active pane's tab leaves the other pane, whole.
         if self.selected == id
             && let Some(split) = self.split.take()

@@ -246,6 +246,20 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_workspace_opens_again_on_screen() {
+        let mut app = app();
+        app.open_project(PathBuf::from("/code/second"));
+        pump_until_opened(&mut app);
+        app.close_workspace(Path::new("/code/second"));
+        assert_eq!(open_names(&app), ["first"]);
+        assert!(app.can_reopen());
+        assert!(app.reopen_closed());
+        pump_until_opened(&mut app);
+        assert_eq!(open_names(&app), ["second", "first"], "back, on screen");
+        assert!(!app.can_reopen(), "open again: nothing left to reopen");
+    }
+
+    #[test]
     fn opening_a_folder_adds_a_workspace_on_screen_once_it_checks_out() {
         let mut app = app();
         assert_eq!(open_names(&app), ["first"]);

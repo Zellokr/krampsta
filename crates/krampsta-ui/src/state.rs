@@ -126,6 +126,8 @@ pub struct KrampstaApp {
     pub opening_project: Option<PathBuf>,
     /// Folders open when the app last closed, opening again off screen (`workspaces.rs`).
     pub(crate) reopening: HashSet<PathBuf>,
+    /// The tabs and workspaces closed, newest last (`reopen.rs`).
+    pub(crate) closed: Vec<crate::reopen::Closed>,
     /// What each billed model costs, as the user set it (provider, model).
     pub prices: BTreeMap<(String, String), Price>,
     /// The price fields the settings show, prepared as they open.
@@ -311,6 +313,7 @@ impl KrampstaApp {
             collapsed_groups: HashSet::new(),
             opening_project: None,
             reopening: HashSet::new(),
+            closed: Vec::new(),
             prices: BTreeMap::new(),
             price_fields: Vec::new(),
             price_scratch: TextEdit::new(""),

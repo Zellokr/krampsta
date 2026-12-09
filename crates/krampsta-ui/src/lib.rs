@@ -37,6 +37,7 @@ pub mod projects;
 pub mod queue;
 pub mod recall;
 pub mod rename;
+pub mod reopen;
 pub mod rewind;
 pub mod sample;
 mod scenes;

@@ -200,7 +200,10 @@ impl KrampstaApp {
             self.workspace_shown();
         } else if let Some(i) = self.parked_index(root) {
             self.parked.remove(i);
+        } else {
+            return;
         }
+        self.closed(crate::reopen::Closed::Workspace(root.to_owned()));
     }
 
     /// Starts a session in `root`'s workspace, bringing it on screen.

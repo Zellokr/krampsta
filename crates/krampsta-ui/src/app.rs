@@ -105,6 +105,9 @@ pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_tab(s.selected);
         return true;
     }
+    if ev.is_command('t') && ev.mods.shift && s.screen == Screen::Chat {
+        return s.reopen_closed();
+    }
     if ev.is_command('o') && !ev.mods.shift {
         s.choose_project(tx);
         return true;
