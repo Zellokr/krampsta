@@ -30,6 +30,7 @@ pub mod menus;
 pub mod pace;
 pub mod palette;
 pub mod panes;
+pub mod pastes;
 pub mod picker;
 pub mod prefs;
 pub mod projects;

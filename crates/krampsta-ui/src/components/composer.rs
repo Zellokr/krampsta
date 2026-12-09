@@ -1,10 +1,10 @@
 //! The composer: a growing text area with a send (or stop) button, and under it a hint line
-//! and the provider and model pickers. A pasted image attaches to the draft (`images.rs`).
+//! and the provider and model pickers. A pasted image attaches to the draft (`images.rs`); a long pasted text folds into a chip (`pastes.rs`).
 
 use krampsta_agent::MOCK_PROVIDER;
 use krampsta_core::SessionId;
 use rune::{El, KeyEvent, TextStyle, Tx, col, el, row, text};
-use rune_kit::{IconButton, IconButtonVariant, Kit, Switch};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Switch};
 
 use crate::components::engine_picker::{self, Place};
 use crate::components::{icons, status};
@@ -33,7 +33,15 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         // The system's spell checker marks a misspelled word once the caret leaves it.
         .spellcheck(true)
         .on_input_paste(move |s: &mut KrampstaApp, clipboard, _| {
-            let Some(image) = clipboard.image() else { return false };
+            let Some(image) = clipboard.image() else {
+                // A long paste folds into a chip instead of filling the field (`pastes.rs`).
+                if !crate::pastes::folds(clipboard.text()) {
+                    return false;
+                }
+                s.focus_session(session);
+                s.fold_paste(session, clipboard.text());
+                return true;
+            };
             s.focus_session(session);
             s.attach_image(session, image.clone());
             // Text copied along with the image still pastes.
@@ -72,6 +80,11 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         }
         field = field.hover(k.c.hover);
     }
+    let pasted = s.pasted(session);
+    if !pasted.is_empty() {
+        field =
+            field.child(row().gap(6.0).wrap().children(pasted.iter().enumerate().map(|(i, p)| chip(p, i, session, k))));
+    }
     if let Some(image) = attachment {
         field = field.child(attached(&image.thumb, session, k));
     } else if attaching {
@@ -94,7 +107,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
             .variant(IconButtonVariant::Submit)
             .label("Send message")
             .help("Send (Enter)")
-            .disabled(attaching || (draft.text.trim().is_empty() && attachment.is_none()))
+            .disabled(attaching || (draft.text.trim().is_empty() && attachment.is_none() && pasted.is_empty()))
             .on_press(move |s: &mut KrampstaApp| {
                 s.focus_session(session);
                 s.submit();
@@ -203,6 +216,27 @@ fn yolo_switch(session: SessionId, on: bool, k: &Kit) -> El {
 }
 
 /// The attached image's preview, with a button that removes it.
+/// A long paste folded into a chip: pressing it puts the text in the field, its × drops it.
+fn chip(text: &str, index: usize, session: SessionId, k: &Kit) -> El {
+    let unfold = Button::new(crate::pastes::label(text))
+        .icon(&icons::FILE)
+        .variant(ButtonVariant::Outline)
+        .control_size(ControlSize::Small)
+        .help("Show the pasted text in the field")
+        .on_press(move |s: &mut KrampstaApp| s.unfold_paste(session, index))
+        .build(k)
+        .key(keys::composer_paste(index));
+    let remove = IconButton::new(&icons::XMARK)
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Small)
+        .label("Remove the pasted text")
+        .help("Remove")
+        .on_press(move |s: &mut KrampstaApp| s.remove_paste(session, index))
+        .build(k)
+        .key(keys::composer_paste_remove(index));
+    row().gap(2.0).items_center().child(unfold).child(remove)
+}
+
 fn attached(thumb: &rune::Pixels, session: SessionId, k: &Kit) -> El {
     let (width, height) = thumb.size();
     // Shrunk to the preview's size, never enlarged.

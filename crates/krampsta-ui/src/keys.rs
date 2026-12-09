@@ -349,3 +349,13 @@ pub fn diagram_zoom_in(message: krampsta_core::MessageId, part: usize, block: us
 pub fn diagram_zoom_out(message: krampsta_core::MessageId, part: usize, block: usize) -> String {
     format!("krampsta-diagram-zoom-out-{message}-{part}-{block}")
 }
+
+/// A long paste folded into a chip over the composer: pressing it unfolds it.
+pub fn composer_paste(index: usize) -> String {
+    format!("krampsta-composer-paste-{index}")
+}
+
+/// The × that drops a folded paste.
+pub fn composer_paste_remove(index: usize) -> String {
+    format!("krampsta-composer-paste-remove-{index}")
+}

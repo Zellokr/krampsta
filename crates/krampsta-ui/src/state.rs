@@ -439,7 +439,8 @@ impl KrampstaApp {
     /// Sends the composer's text to the agent in the selected session.
     pub fn send(&mut self) -> Result<RunId, SendError> {
         let id = self.current().map(|s| s.id).ok_or(SessionError::EmptyMessage)?;
-        let text = self.draft_of(id).text.clone();
+        // Its folded pastes go after its text (`pastes.rs`).
+        let text = self.draft_message(id);
         self.start_run(id, &text, Source::Draft)
     }
 
@@ -470,7 +471,9 @@ impl KrampstaApp {
             RunRequest { session: id, run, history: session.messages.clone(), effort: self.engine.effort.clone() };
         if source == Source::Draft {
             self.sent_attachment(id, run, message, text.to_owned());
-            self.view_mut(id).draft = TextEdit::new("");
+            let view = self.view_mut(id);
+            view.draft = TextEdit::new("");
+            view.pasted.clear();
             self.focus_composer(id);
         }
         self.copied_code = None;

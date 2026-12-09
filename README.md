@@ -76,6 +76,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   proyecto, sin modelo y sin pedir permiso (escribirlo ya es tu decisión; una regla `deny` sigue
   mandando). Su salida sale en una tarjeta como las del agente, se para con Escape dos veces y se
   queda en la conversación: el agente la ve en el turno siguiente, sabiendo que el comando fue tuyo.
+- **Pegados largos**: pegar 15 líneas o más (o 1.500 caracteres) en el composer no llena el campo:
+  el texto queda en un chip («Pasted text · 240 lines»). Pulsarlo lo despliega en el campo y su ×
+  lo quita; al enviar, va tras lo que escribiste, separado por una línea en blanco.
 - **Escribir mientras el agente trabaja**: Enter con una sesión en marcha deja el mensaje en cola,
   encima del composer (su × lo quita). Cuando la ejecución termina bien, la cola sale sola como el
   mensaje siguiente (varios, separados por una línea en blanco); si falla o la paras, vuelve al

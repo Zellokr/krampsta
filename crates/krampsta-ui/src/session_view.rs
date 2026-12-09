@@ -37,6 +37,8 @@ pub struct SessionView {
     /// Its transcript is read more than a screen above the latest messages: the button that
     /// goes back down shows.
     pub(crate) far_up: bool,
+    /// Long pastes folded into chips over the composer (`pastes.rs`), sent after its text.
+    pub(crate) pasted: Vec<String>,
     /// Where each diagram in its replies was moved and zoomed to (`diagram_open.rs`).
     pub(crate) diagrams: HashMap<DiagramId, ZoomPan>,
 }
@@ -54,6 +56,7 @@ impl Default for SessionView {
             stop_armed: None,
             recall: None,
             far_up: false,
+            pasted: Vec::new(),
             diagrams: HashMap::new(),
         }
     }

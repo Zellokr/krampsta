@@ -132,6 +132,15 @@ pub fn user_command(s: &mut KrampstaApp) {
     s.open_tools.insert(id);
 }
 
+/// A question typed in the composer and a long log pasted under it, folded into a chip.
+pub fn pasted(s: &mut KrampstaApp) {
+    let id = s.new_session();
+    s.set_draft("Why does the config test fail?");
+    let log: String = (1..=240).map(|i| format!("[{i:>3}] test config::case_{i} ... ok\n")).collect();
+    s.fold_paste(id, &log);
+    s.focus_composer(id);
+}
+
 /// A long conversation summed up before the last run), its summary open.
 pub fn summary(s: &mut KrampstaApp) {
     s.new_session();

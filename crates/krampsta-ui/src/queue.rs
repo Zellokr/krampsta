@@ -32,17 +32,20 @@ pub(crate) enum RunEnd {
 impl KrampstaApp {
     /// Enter while `session` runs: its draft joins the queue.
     pub(crate) fn queue_draft(&mut self, session: SessionId) {
+        // Its folded pastes wait with it (`pastes.rs`).
+        let text = self.draft_message(session);
         let view = self.view_mut(session);
         if view.attachment.is_some() || view.attaching {
             self.notice = Some(IMAGE_WAITS.into());
             return;
         }
-        let text = view.draft.text.trim();
+        let text = text.trim();
         if text.is_empty() {
             return;
         }
         view.queued.push(text.to_owned());
         view.draft = TextEdit::new("");
+        view.pasted.clear();
         self.focus_composer(session);
         self.notice = None;
     }
