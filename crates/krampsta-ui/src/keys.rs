@@ -323,3 +323,14 @@ pub fn code_copy(block: crate::components::code_copy::CodeBlock) -> String {
 pub fn message_part(id: krampsta_core::MessageId, part: usize) -> String {
     format!("krampsta-message-{id}-part-{part}")
 }
+
+/// The diagram viewer: its dialog, the zoom-and-pan canvas and the line under it.
+pub const DIAGRAM: &str = "krampsta-diagram";
+pub const DIAGRAM_CANVAS: &str = "krampsta-diagram-canvas";
+pub const DIAGRAM_HINT: &str = "krampsta-diagram-hint";
+
+/// The button on a reply's diagram that opens it in the viewer: its message, the stretch of
+/// text that holds it and its place among that stretch's fenced blocks.
+pub fn diagram_open(message: krampsta_core::MessageId, part: usize, block: usize) -> String {
+    format!("krampsta-diagram-open-{message}-{part}-{block}")
+}

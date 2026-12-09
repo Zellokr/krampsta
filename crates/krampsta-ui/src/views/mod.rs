@@ -2,6 +2,7 @@
 
 pub mod changes;
 pub mod chat;
+pub mod diagram;
 pub mod files;
 pub mod git;
 pub mod inspector;

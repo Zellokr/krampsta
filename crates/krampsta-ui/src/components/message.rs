@@ -6,7 +6,7 @@ use rune::{El, ImageMenu, Tx, col, el, icon, row, text};
 use rune_kit::markdown::MarkdownStyle;
 use rune_kit::{Kit, Markdown, Spinner};
 
-use crate::components::{code_copy, icons, reasoning, shimmer, summary, tool_card};
+use crate::components::{code_copy, diagram_open, icons, reasoning, shimmer, summary, tool_card};
 use crate::images::MessageImage;
 use crate::keys;
 use crate::state::KrampstaApp;
@@ -123,6 +123,11 @@ fn part(s: &KrampstaApp, session: SessionId, m: &Message, p: &Part<'_>, index: u
                 let (id, kit) = (m.id, std::rc::Rc::new(k.clone()));
                 let copied = s.copied_code.filter(|c| c.message == id && c.part == index).map(|c| c.block);
                 body = body.code_frame(move |card, c| code_copy::frame(card, c, id, index, copied, &kit));
+            }
+            // An Open button on each diagram: the viewer shows it larger, to pan and zoom.
+            if shown.contains("```mermaid") {
+                let (id, kit) = (m.id, std::rc::Rc::new(k.clone()));
+                body = body.diagram_frame(move |card, d| diagram_open::frame(card, d, id, index, &kit));
             }
             // Its own key: the stretches before it never shift what it has revealed.
             col().key(keys::message_part(m.id, index)).w_full().child(body.build(k))

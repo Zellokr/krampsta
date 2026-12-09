@@ -86,6 +86,10 @@ pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_palette();
         return true;
     }
+    if ev.key == Key::Escape && s.diagram_source().is_some() {
+        s.close_diagram();
+        return true;
+    }
     if ev.is_command('f') && ev.mods.shift {
         if !s.sidebar.is_open() {
             s.sidebar.toggle();
@@ -133,6 +137,7 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>) -> El {
     menus::rewind_dialog(s, k, &mut layer);
     crate::approvals::dialog(s, k, &mut layer);
     crate::views::palette::dialog(s, k, &mut layer);
+    crate::views::diagram::dialog(s, cx, k, &mut layer);
     // The root's rect is the window: refit the side panes whenever its width changes.
     let base = rune::el()
         .key("krampsta-root")
@@ -209,6 +214,7 @@ const SCENES: &[Scene] = &[
     ("summary", crate::scenes::summary),
     ("plan", crate::scenes::plan),
     ("long", crate::scenes::long),
+    ("diagram", crate::scenes::diagram),
     ("interleaved", crate::scenes::interleaved),
     ("queued", crate::scenes::queued),
     ("stop-armed", crate::scenes::stop_armed),

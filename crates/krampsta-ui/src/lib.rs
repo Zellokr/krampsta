@@ -18,6 +18,7 @@ pub mod attention;
 pub mod changes;
 pub mod components;
 pub mod costs;
+pub mod diagram;
 pub mod drop;
 pub mod files;
 pub mod fit;

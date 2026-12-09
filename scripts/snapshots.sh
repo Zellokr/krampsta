@@ -23,6 +23,8 @@ snap split 1200x800 --scene split --at 1.0
 snap reply-image 1200x800 --scene reply-image --at 1.0
 # Diagrams lay out for the measured column width, known after the first layout.
 snap mermaid 1200x800 --scene mermaid --at 1.0
+# The diagram viewer: a wide diagram opened larger, fitted to the window.
+snap diagram 1200x800 --scene diagram --at 1.0
 # The MCP section sits low in Settings: a taller window shows the form whole.
 snap mcp-add 1200x1200 --scene mcp-add
 # Read far up a long conversation: the button back to the latest messages.

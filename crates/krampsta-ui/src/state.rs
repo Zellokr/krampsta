@@ -148,6 +148,8 @@ pub struct KrampstaApp {
     pub attention: crate::attention::Attention,
     /// The command palette (Ctrl+K).
     pub palette: crate::palette::Palette,
+    /// A reply's diagram opened larger (`diagram.rs`).
+    pub(crate) diagram: crate::diagram::Viewer,
     /// The sidebar's search: its query and the sessions it matches.
     pub search: crate::search::SessionSearch,
     /// The session whose name is being edited in the sidebar.
@@ -320,6 +322,7 @@ impl KrampstaApp {
             copied_code: None,
             attention: crate::attention::Attention::default(),
             palette: crate::palette::Palette::default(),
+            diagram: crate::diagram::Viewer::default(),
             search: crate::search::SessionSearch::default(),
             renaming: crate::rename::Renaming::default(),
             servers: crate::servers::ServerList::default(),

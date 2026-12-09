@@ -208,3 +208,19 @@ pub fn long(s: &mut KrampstaApp) {
         session.messages.rotate_left(latest);
     }
 }
+
+/// A wide audit flowchart: phases side by side, each with its findings.
+pub(crate) const WIDE_DIAGRAM: &str = "flowchart LR\n  \
+    subgraph F1[Phase 1: Recon]\n    A[Capture the app's traffic] --> B[List the API endpoints]\n    B --> C[Find the static token]\n  end\n  \
+    subgraph F2[Phase 2: Offline PoC]\n    D[Decode header and payload] --> E[No exp field: never expires]\n    D --> G[iat 2024-02-01: three years unrotated]\n    D --> H[Password hash inside the JWT]\n  end\n  \
+    subgraph F3[Phase 3: Exploitation]\n    I[Replay from another network] --> J[200 OK: full store catalogue]\n    J --> K[Customer member IDs]\n  end\n  \
+    subgraph F4[Impact]\n    L[Commercial structure exposed]\n    M[Operations data]\n    N[Customer PII and a compromise chain]\n  end\n  \
+    C --> D\n  C --> I\n  J --> L\n  K --> M\n  K --> N\n";
+
+/// `mermaid` with a wide diagram, opened in the viewer.
+pub fn diagram(s: &mut KrampstaApp) {
+    let run = staged(s, "Draw the audit as a diagram");
+    let reply = format!("The audit, phase by phase:\n\n```mermaid\n{WIDE_DIAGRAM}```\n");
+    apply(s, &[AgentEvent::TextDelta { run, text: reply }, AgentEvent::Completed { run }]);
+    s.open_diagram(WIDE_DIAGRAM);
+}
