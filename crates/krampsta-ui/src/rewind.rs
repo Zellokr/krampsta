@@ -35,11 +35,19 @@ impl KrampstaApp {
                 return;
             }
         };
-        self.drop_proposals_since(session, message);
-        if !rewound.restores.is_empty()
-            && let Err(e) = self.agent.restore_files(session, rewound.restores)
-        {
-            self.notice = Some(format!("The files couldn't be put back: {e}"));
+        // In its own workspace; rejecting redraws the panel, so it shows the one on screen again.
+        let root = self.root_of(session);
+        self.in_workspace(root.as_deref(), |s| s.drop_proposals_since(session, message));
+        self.refresh_diff();
+        if !rewound.restores.is_empty() {
+            // Its own workspace's folder, on screen or not.
+            let restored = match self.tools_for(self.root_of(session).as_deref()) {
+                Some(tools) => self.agent.restore_files(tools, session, rewound.restores).map_err(|e| e.to_string()),
+                None => Err("its project folder isn't open".to_owned()),
+            };
+            if let Err(e) = restored {
+                self.notice = Some(format!("The files couldn't be put back: {e}"));
+            }
         }
         self.view_mut(session).draft = TextEdit::new(&rewound.text);
         self.focus_composer(session);

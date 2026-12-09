@@ -50,7 +50,7 @@ pub enum SendError {
     #[error("{0}")]
     Engine(String),
     /// The session works in a folder other than the one open (the tools are that one's).
-    #[error("This session is from {0}. Open that folder to continue it.")]
+    #[error("This session is from {0}. Open that workspace to continue it.")]
     OtherProject(String),
 }
 
@@ -110,12 +110,20 @@ pub struct KrampstaApp {
     pub(crate) agent: AgentHost,
     /// Where sessions are saved. None: nothing outlives the window (tests, headless scenes).
     pub(crate) store: Option<Arc<dyn SessionStore>>,
-    /// The folder the agent's tools work in. None: runs have no tools.
+    /// The folder of the workspace on screen (`workspaces.rs`). None: no folder is open.
     pub project: Option<ProjectInfo>,
+    /// The tools of the workspace on screen. None: its runs have no tools.
+    pub(crate) tools: Option<Arc<dyn Toolbox>>,
+    /// The other open workspaces, their sessions still running (`workspaces.rs`).
+    pub(crate) parked: Vec<crate::workspaces::Workspace>,
+    /// The last request number handed out (`next_ask`).
+    pub(crate) asks: u64,
     /// Projects whose sessions the user folded away in the sidebar (None: "No project").
     pub collapsed_groups: HashSet<Option<PathBuf>>,
     /// The folder being opened in the background, if one is.
     pub opening_project: Option<PathBuf>,
+    /// Folders open when the app last closed, opening again off screen (`workspaces.rs`).
+    pub(crate) reopening: HashSet<PathBuf>,
     /// What each billed model costs, as the user set it (provider, model).
     pub prices: BTreeMap<(String, String), Price>,
     /// The price fields the settings show, prepared as they open.
@@ -155,7 +163,7 @@ pub struct KrampstaApp {
 impl KrampstaApp {
     /// Lets runs started from now on call `tools` (the project folder's).
     pub fn with_tools(mut self, tools: Arc<dyn Toolbox>) -> Self {
-        self.agent.set_toolbox(Some(tools));
+        self.tools = Some(tools);
         self
     }
 
@@ -283,8 +291,12 @@ impl KrampstaApp {
             agent,
             store: None,
             project: None,
+            tools: None,
+            parked: Vec::new(),
+            asks: 0,
             collapsed_groups: HashSet::new(),
             opening_project: None,
+            reopening: HashSet::new(),
             prices: BTreeMap::new(),
             price_fields: Vec::new(),
             price_scratch: TextEdit::new(""),
@@ -380,17 +392,20 @@ impl KrampstaApp {
             self.swap_if_other(id);
             self.selected = id;
             self.screen = Screen::Chat;
+            // Its workspace comes on screen, so the panels show its folder.
+            if let Some(root) = self.root_of(id) {
+                self.show_workspace(&root);
+            }
             // Say up front when it can't go on here, rather than on the next send.
             self.notice = self.foreign_project(id).map(|name| SendError::OtherProject(name).to_string());
             self.focus_composer(id);
         }
     }
 
-    /// The name of the project `id` works in, if that isn't the open one.
+    /// The name of the project `id` works in, if that folder isn't open.
     pub(crate) fn foreign_project(&self, id: SessionId) -> Option<String> {
         let theirs = self.session(id)?.project.as_deref()?;
-        let open = self.project.as_ref().map(|p| p.root.as_path());
-        (open != Some(theirs)).then(|| krampsta_agent::project_name(theirs))
+        (!self.is_open(theirs)).then(|| krampsta_agent::project_name(theirs))
     }
 
     /// Sends the composer's text to the agent in the selected session.
@@ -435,7 +450,9 @@ impl KrampstaApp {
         }
         self.copied_code = None;
         self.notice = None;
-        let started = self.agent.start(request);
+        // Its own workspace's tools, on screen or not.
+        let tools = self.tools_for(self.root_of(id).as_deref());
+        let started = self.agent.start(request, tools);
         if let Err(e) = &started {
             if let Some(s) = self.session_mut(id) {
                 s.apply(&AgentEvent::Failed { run, error: e.to_string() });
@@ -480,7 +497,7 @@ impl KrampstaApp {
         changed |= self.land_files(file_lists);
         changed |= self.land_repo(repo_diffs);
         changed |= self.land_models(lists);
-        let (writes_changed, mut panel_dirty) = self.land_writes(writes);
+        let (writes_changed, mut panel_dirty) = self.land_writes_everywhere(writes);
         changed |= writes_changed;
         changed |= self.land_images();
         changed |= self.land_servers();
@@ -492,7 +509,11 @@ impl KrampstaApp {
                 AgentEvent::ChangeProposed { call, change, .. } => {
                     // Its card shows it (worked out once, here, never in the view).
                     self.card_diffs.insert(call, crate::changes::diff_of(&change));
-                    panel_dirty |= self.stage_proposal_from(e.session, change);
+                    // Into its own workspace's review, on screen or not.
+                    let root = self.root_of(e.session);
+                    let session = e.session;
+                    let staged = self.in_workspace(root.as_deref(), |s| s.stage_proposal_from(session, change));
+                    panel_dirty |= staged.unwrap_or(false);
                     changed = true;
                 }
                 AgentEvent::ApprovalRequested { run, call, tool, what } => {
@@ -502,7 +523,7 @@ impl KrampstaApp {
                 event => {
                     if let AgentEvent::ToolCallStarted { run, call } = &event
                         && call.name == "run_command"
-                        && !self.review.proposals().is_empty()
+                        && self.has_proposals(self.root_of(e.session).as_deref())
                     {
                         self.commands_with_pending_changes.insert((*run, call.id.clone()));
                     }
@@ -539,7 +560,8 @@ impl KrampstaApp {
         for (session, end, draft_first) in ended {
             changed |= self.release_queue(session, end, draft_first);
         }
-        changed |= self.write_auto() | self.land_restores();
+        // Yolo sessions' proposals are written in every workspace, not only the one on screen.
+        changed |= self.in_every_workspace(Self::write_auto) | self.land_restores();
         changed |= self.finish_apply_and_validate();
         if let Some(history) = self.store.as_ref().and_then(|s| s.take_history()) {
             changed |= self.land_history(history);

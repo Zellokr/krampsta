@@ -20,6 +20,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   (spinner mientras corre, punto de aviso si falló) y acceso a *Settings*. Doble clic en una sesión
   (o «Rename» en su menú) la renombra en el sitio: Enter guarda, Escape cancela. El campo de
   búsqueda (`Ctrl+Shift+F`) filtra la lista por título y por el texto de los mensajes.
+- **Varios proyectos a la vez**: abrir otra carpeta la añade como workspace sin cerrar las
+  demás, y sus agentes siguen trabajando. Cada sesión usa las herramientas de su carpeta, y lo
+  que propone espera en el panel de cambios de su workspace. Elegir una sesión pone su workspace
+  en pantalla (panel de cambios, Files y Git). Las carpetas abiertas vuelven a abrirse al arrancar.
 - **Panel principal**: título de la sesión, historial (usuario a la derecha, Krampsta a la
   izquierda con Markdown y bloques de código coloreados, cada uno con su botón **Copy**), indicador
   de estado del agente
@@ -240,7 +244,7 @@ krampsta-app ──▶ krampsta-store ──────▶ krampsta-agent
 git clone <este repositorio> krampsta && cd krampsta
 cargo run -p krampsta-app             # abre la ventana (binario: target/debug/krampsta)
 cargo run -p krampsta-app -- ~/code/x  # con ~/code/x como proyecto (sin argumento: la carpeta actual;
-                                      # en la app, la fila del proyecto o Ctrl+O abre otra)
+                                      # en la app, la fila del proyecto o Ctrl+O abre otra más)
 cargo run -p krampsta-app --release   # versión optimizada
 ```
 

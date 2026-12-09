@@ -142,8 +142,11 @@ fn block_on<T>(fut: impl std::future::Future<Output = T>) -> T {
 fn reply_text(c: &Catalog, effort: Option<Effort>) -> String {
     let mut host = AgentHost::new(c.engine("chatgpt", "gpt-6-sol").unwrap());
     let run = host.next_run_id();
-    host.start(RunRequest { session: SessionId(1), run, history: vec![Message::user(MessageId(1), "hello")], effort })
-        .unwrap();
+    host.start(
+        RunRequest { session: SessionId(1), run, history: vec![Message::user(MessageId(1), "hello")], effort },
+        None,
+    )
+    .unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut events = Vec::new();
     while !events.last().is_some_and(AgentEvent::is_terminal) {

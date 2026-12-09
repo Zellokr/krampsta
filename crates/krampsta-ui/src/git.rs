@@ -34,9 +34,9 @@ impl Default for RepoView {
 impl KrampstaApp {
     /// Reads what differs from the last commit again.
     pub fn refresh_repo(&mut self) {
-        self.repo.ask += 1;
+        self.repo.ask = self.next_ask();
         self.repo.listing = Listing::Loading;
-        if let Err(e) = self.agent.diff_repo(self.repo.ask) {
+        if let Err(e) = self.agent.diff_repo(self.tools.clone(), self.repo.ask) {
             self.repo.listing = Listing::Failed(e.to_string());
         }
     }
@@ -46,7 +46,7 @@ impl KrampstaApp {
         if self.inspector == Inspector::Git && self.changes.is_open() {
             self.refresh_repo();
         } else {
-            self.repo.ask += 1;
+            self.repo.ask = self.next_ask();
             self.repo.listing = Listing::Stale;
         }
     }

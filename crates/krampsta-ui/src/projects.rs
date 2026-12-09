@@ -1,8 +1,8 @@
-//! The project folder: which one the agent's tools work in, and opening another.
+//! Project folders: opening one, and the sessions by project as the sidebar lists them.
 //!
-//! The folder is chosen in the native dialog (or given at launch), opened off the UI thread by
-//! the [`ProjectOpener`] the app wires in, and only then do runs get the new tools. A project
-//! can't change under a running agent or unreviewed changes: those belong to the folder open now.
+//! A folder is chosen in the native dialog (or given at launch), opened off the UI thread by the
+//! [`ProjectOpener`] the app wires in, and only then does it become a workspace with its tools
+//! (`workspaces.rs`). The workspaces open already stay open, their agents still working.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,7 +11,8 @@ use krampsta_agent::{OpenedProject, ProjectOpened, ProjectOpener, project_name};
 use krampsta_core::Session;
 use rune::{FileDialogOptions, Tx};
 
-use crate::state::{KrampstaApp, SendError};
+use crate::state::KrampstaApp;
+use crate::workspaces::Workspace;
 
 /// The project open now, as the UI shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,7 +22,7 @@ pub struct ProjectInfo {
 }
 
 impl ProjectInfo {
-    fn of(project: &OpenedProject) -> Self {
+    pub(crate) fn of(project: &OpenedProject) -> Self {
         ProjectInfo { root: project.root.clone(), name: project.name() }
     }
 
@@ -48,15 +49,16 @@ pub struct Group<'a> {
 }
 
 impl KrampstaApp {
-    /// The sessions by project: the open one first, then the others by their latest session,
-    /// and sessions with no project last. A session not tied to a folder yet counts as the
-    /// open project's (it takes that one when it runs). Empty groups are left out.
+    /// The sessions by project: the open workspaces first (the one on screen leading), then the
+    /// others by their latest session, and sessions with no project last. A session not tied to
+    /// a folder yet counts as the open project's (it takes that one when it runs). Empty groups
+    /// are left out.
     pub fn groups(&self) -> Vec<Group<'_>> {
         let open = self.project.as_ref().map(|p| p.root.as_path());
-        let mut groups: Vec<Group<'_>> = Vec::new();
-        if let Some(root) = open {
-            groups.push(Group { root: Some(root), name: project_name(root), sessions: Vec::new() });
-        }
+        let mut groups: Vec<Group<'_>> = self
+            .open_projects()
+            .map(|p| Group { root: Some(p.root.as_path()), name: p.name.clone(), sessions: Vec::new() })
+            .collect();
         for session in self.sessions.iter().filter(|s| self.shows(s.id)) {
             let root = session.project.as_deref().or(open);
             match groups.iter_mut().find(|g| g.root == root) {
@@ -85,10 +87,10 @@ impl KrampstaApp {
         }
     }
 
-    /// Starts with `project` open: runs get its tools.
+    /// Starts with `project` open, on screen: its runs get its tools. Several calls open several
+    /// workspaces, the last one on screen.
     pub fn with_project(mut self, project: OpenedProject) -> Self {
-        self.project = Some(ProjectInfo::of(&project));
-        self.agent.set_toolbox(Some(project.tools));
+        self.add_workspace(Workspace::of(project));
         self
     }
 
@@ -104,23 +106,8 @@ impl KrampstaApp {
         self
     }
 
-    /// Why another folder can't be opened right now, if it can't.
-    pub fn project_locked(&self) -> Option<&'static str> {
-        if self.sessions.iter().any(|s| s.status.is_running()) {
-            Some("Stop the agent before opening another folder.")
-        } else if !self.review.proposals().is_empty() {
-            Some("Apply or reject the proposed changes before opening another folder.")
-        } else {
-            None
-        }
-    }
-
     /// Shows the native folder dialog (a handler's job); the folder picked is then opened.
     pub fn choose_project(&mut self, tx: &mut Tx) {
-        if let Some(why) = self.project_locked() {
-            self.notice = Some(why.to_owned());
-            return;
-        }
         let options = FileDialogOptions {
             title: "Open a project folder".into(),
             directory: self.project.as_ref().map(|p| p.root.clone()),
@@ -133,11 +120,12 @@ impl KrampstaApp {
         });
     }
 
-    /// Opens `path` as the project in the background; it becomes the project in
-    /// [`pump`](Self::pump) once the folder checks out.
+    /// Opens `path` as a workspace in the background; it comes on screen in
+    /// [`pump`](Self::pump) once the folder checks out. The workspaces open now stay open, their
+    /// agents still working. A folder open already only comes on screen.
     pub fn open_project(&mut self, path: PathBuf) {
-        if let Some(why) = self.project_locked() {
-            self.notice = Some(why.to_owned());
+        if self.show_workspace(&path) {
+            self.opening_project = None;
             return;
         }
         let Some(opener) = self.opener.clone() else {
@@ -153,29 +141,26 @@ impl KrampstaApp {
         }
     }
 
-    /// Switches to the folders that finished opening (the last one asked for wins).
+    /// Puts on screen the folders that finished opening (the last one asked for wins).
     pub(crate) fn land_projects(&mut self, opened: Vec<ProjectOpened>) -> bool {
         let mut changed = false;
         for ProjectOpened { path, result } in opened {
             if self.opening_project.as_ref() != Some(&path) {
-                // Superseded by a later choice.
+                // One open when the app last closed, back off screen; else superseded by a later
+                // choice.
+                changed |= self.land_reopened(&path, result);
                 continue;
             }
             self.opening_project = None;
+            // Asked for on screen while it was reopening: on screen it goes.
+            self.reopening.remove(&path);
             changed = true;
             match result {
-                // Something started while it opened: the current folder stays.
-                Ok(_) if self.project_locked().is_some() => {
-                    self.notice = self.project_locked().map(str::to_owned);
+                // Opened twice meanwhile (another path to the same folder): it only comes on screen.
+                Ok(project) if self.is_open(&project.root) => {
+                    self.show_workspace(&project.root);
                 }
-                Ok(project) => {
-                    self.project = Some(ProjectInfo::of(&project));
-                    self.agent.set_toolbox(Some(project.tools));
-                    self.disk_changed();
-                    // The selected session may belong here now, or no longer.
-                    self.notice =
-                        self.foreign_project(self.selected).map(|name| SendError::OtherProject(name).to_string());
-                }
+                Ok(project) => self.add_workspace(Workspace::of(project)),
                 Err(why) => self.notice = Some(why),
             }
         }
@@ -232,16 +217,25 @@ mod tests {
         }
     }
 
+    fn open_names(app: &KrampstaApp) -> Vec<&str> {
+        app.open_projects().map(|p| p.name.as_str()).collect()
+    }
+
     #[test]
-    fn opening_a_folder_switches_the_project_once_it_checks_out() {
+    fn opening_a_folder_adds_a_workspace_on_screen_once_it_checks_out() {
         let mut app = app();
-        assert_eq!(app.project.as_ref().map(|p| p.name.as_str()), Some("first"));
+        assert_eq!(open_names(&app), ["first"]);
         app.open_project(PathBuf::from("/code/second"));
         assert_eq!(app.opening_project, Some(PathBuf::from("/code/second")));
-        assert_eq!(app.project.as_ref().map(|p| p.name.as_str()), Some("first"), "not until it opened");
+        assert_eq!(open_names(&app), ["first"], "not until it opened");
         pump_until_opened(&mut app);
-        assert_eq!(app.project.as_ref().map(|p| p.name.as_str()), Some("second"));
+        assert_eq!(open_names(&app), ["second", "first"], "the first stays open, off screen");
         assert_eq!(app.notice, None);
+
+        // Opening it again only brings it back on screen.
+        app.open_project(PathBuf::from("/code/first"));
+        assert_eq!(app.opening_project, None);
+        assert_eq!(open_names(&app), ["first", "second"]);
     }
 
     #[test]
@@ -254,12 +248,64 @@ mod tests {
     }
 
     #[test]
-    fn the_project_stays_while_changes_wait_for_review() {
+    fn each_workspace_keeps_its_changes_while_another_is_on_screen() {
         let mut app = app();
         app.stage_proposal(FileChange { path: "a.txt".into(), before: Some("old\n".into()), after: "new\n".into() });
         app.open_project(PathBuf::from("/code/second"));
-        assert_eq!(app.opening_project, None, "nothing is opened");
-        assert!(app.notice.as_deref().is_some_and(|n| n.starts_with("Apply or reject")));
+        pump_until_opened(&mut app);
+        assert!(app.review.proposals().is_empty(), "the second has none");
+        assert!(app.has_proposals(Some(Path::new("/code/first"))));
+
+        // A change for the first lands there, off screen.
+        let first = Path::new("/code/first");
+        let staged = app.in_workspace(Some(first), |s| {
+            s.stage_proposal(FileChange { path: "b.txt".into(), before: None, after: "b\n".into() })
+        });
+        assert_eq!(staged, Some(true));
+        assert!(app.review.proposals().is_empty());
+        assert!(app.show_workspace(first));
+        let paths: Vec<_> = app.review.proposals().iter().map(|c| c.path.as_str()).collect();
+        assert_eq!(paths, ["a.txt", "b.txt"]);
+        assert_eq!(app.in_workspace(Some(Path::new("/code/closed")), |_| ()), None, "not open");
+    }
+
+    #[test]
+    fn the_workspaces_open_at_close_come_back_off_screen() {
+        let mut app = app();
+        app.open_project(PathBuf::from("/code/second"));
+        pump_until_opened(&mut app);
+        let prefs = app.prefs_now();
+        assert_eq!(prefs.project, Some(PathBuf::from("/code/second")));
+        assert_eq!(prefs.workspaces, [PathBuf::from("/code/first")]);
+
+        // Started in a third folder: both come back, off screen.
+        let mut next = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())))
+            .with_opener(Arc::new(Opens))
+            .with_project(OpenedProject { root: PathBuf::from("/code/third"), tools: Arc::new(NoTools) })
+            .with_prefs(prefs, true);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !next.reopening.is_empty() {
+            assert!(Instant::now() < deadline, "the folders never opened again");
+            next.pump();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let mut names = open_names(&next);
+        assert_eq!(names.remove(0), "third", "the one started in stays on screen");
+        names.sort_unstable();
+        assert_eq!(names, ["first", "second"]);
+    }
+
+    #[test]
+    fn a_session_runs_with_its_own_workspace_tools_on_screen_or_not() {
+        let mut app = app();
+        let first_tools = app.tools.clone().unwrap();
+        app.open_project(PathBuf::from("/code/second"));
+        pump_until_opened(&mut app);
+        let second_tools = app.tools.clone().unwrap();
+        let first = app.tools_for(Some(Path::new("/code/first"))).unwrap();
+        assert!(Arc::ptr_eq(&first, &first_tools) && !Arc::ptr_eq(&first, &second_tools));
+        assert!(app.tools_for(Some(Path::new("/code/closed"))).is_none());
+        assert!(Arc::ptr_eq(&app.tools_for(None).unwrap(), &second_tools), "no folder: the one on screen");
     }
 
     /// A session from an earlier launch in `root`.
@@ -303,16 +349,23 @@ mod tests {
         let mut app = app();
         let theirs = from(&mut app, "/code/rune", "Rune work");
         app.select(theirs);
-        assert_eq!(app.notice.as_deref(), Some("This session is from rune. Open that folder to continue it."));
+        assert_eq!(app.notice.as_deref(), Some("This session is from rune. Open that workspace to continue it."));
         app.set_draft("go on");
-        assert!(matches!(app.send(), Err(SendError::OtherProject(name)) if name == "rune"));
+        assert!(matches!(app.send(), Err(crate::state::SendError::OtherProject(name)) if name == "rune"));
         assert_eq!(app.session(theirs).map(|s| s.messages.len()), Some(0), "nothing was sent");
 
         // Once that folder is open, it goes on there.
         app.open_project(PathBuf::from("/code/rune"));
         pump_until_opened(&mut app);
-        assert_eq!(app.notice, None, "the session belongs to the open project now");
+        assert_eq!(app.notice, None, "the session's workspace is open now");
         assert!(app.send().is_ok());
+
+        // Its workspace stays open, and comes on screen when one of its sessions is chosen.
+        let mine = from(&mut app, "/code/first", "Mine");
+        app.select(mine);
+        assert!(app.is_shown(Path::new("/code/first")));
+        app.select(theirs);
+        assert!(app.is_shown(Path::new("/code/rune")));
     }
 
     #[test]

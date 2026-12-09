@@ -1,6 +1,6 @@
 //! What the app remembers between launches: the theme, the side panes' widths, the provider
-//! and model (and the model last used with each provider), the project folder and the project
-//! groups folded away in the sidebar.
+//! and model (and the model last used with each provider), the project folders open and
+//! the project groups folded away in the sidebar.
 //!
 //! The app reads them before its first frame (`krampsta-app`, one small file), so the window
 //! opens as it was left. Saving needs no call at each place that changes one: `poll` compares
@@ -8,7 +8,7 @@
 //! the new settings to the store, so dragging a pane doesn't write on every frame.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use krampsta_agent::Selection;
@@ -35,6 +35,8 @@ pub struct Prefs {
     /// The model last used with each provider.
     pub models: BTreeMap<String, String>,
     pub project: Option<PathBuf>,
+    /// The other workspaces open, off screen (`workspaces.rs`), in their order.
+    pub workspaces: Vec<PathBuf>,
     /// Folded project groups (null: "No project").
     pub collapsed: Vec<Option<PathBuf>>,
     /// What billed models cost.
@@ -96,6 +98,10 @@ impl KrampstaApp {
             self.rebuild_engine();
         }
         self.collapsed_groups = prefs.collapsed.iter().cloned().collect();
+        // The workspaces open at close come back off screen, the one on screen then too when
+        // the app was started in another folder.
+        let roots: Vec<PathBuf> = prefs.workspaces.iter().chain(&prefs.project).cloned().collect();
+        self.reopen_workspaces(&roots);
         self.prices = prefs
             .prices
             .iter()
@@ -119,6 +125,7 @@ impl KrampstaApp {
             model: model.clone(),
             models: self.engine.remembered_models().iter().map(|(p, m)| (p.clone(), m.clone())).collect(),
             project: self.project.as_ref().map(|p| p.root.clone()),
+            workspaces: self.parked_roots().map(Path::to_path_buf).collect(),
             collapsed,
             prices: self
                 .prices
@@ -145,6 +152,7 @@ impl KrampstaApp {
             && p.models.len() == remembered.len()
             && remembered.iter().all(|(provider, model)| p.models.get(provider) == Some(model))
             && p.project.as_deref() == self.project.as_ref().map(|x| x.root.as_path())
+            && p.workspaces.iter().map(PathBuf::as_path).eq(self.parked_roots())
             && p.collapsed.len() == self.collapsed_groups.len()
             && p.collapsed.iter().all(|g| self.collapsed_groups.contains(g))
             // `saved` always comes from `prefs_now`, in the map's (sorted) order.

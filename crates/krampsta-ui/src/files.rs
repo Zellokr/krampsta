@@ -73,9 +73,9 @@ impl KrampstaApp {
 
     /// Asks for the project's files again.
     pub fn refresh_files(&mut self) {
-        self.files.ask += 1;
+        self.files.ask = self.next_ask();
         self.files.listing = Listing::Loading;
-        if let Err(e) = self.agent.list_files(self.files.ask) {
+        if let Err(e) = self.agent.list_files(self.tools.clone(), self.files.ask) {
             self.files.listing = Listing::Failed(e.to_string());
         }
     }
@@ -88,7 +88,7 @@ impl KrampstaApp {
             self.refresh_files();
         } else {
             // A request still in flight is out of date too.
-            self.files.ask += 1;
+            self.files.ask = self.next_ask();
             self.files.listing = Listing::Stale;
         }
     }

@@ -45,6 +45,7 @@ pub mod state;
 pub mod tabs;
 pub mod theme;
 pub mod views;
+pub mod workspaces;
 pub mod yolo;
 
 pub use app::chrome;

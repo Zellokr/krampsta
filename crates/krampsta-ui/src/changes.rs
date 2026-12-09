@@ -138,8 +138,13 @@ impl KrampstaApp {
         true
     }
 
+    /// Only for a command asked by a session of the workspace on screen: the changes written are
+    /// that workspace's.
     pub(crate) fn can_apply_and_validate(&self) -> bool {
-        !self.review.proposals.is_empty() && self.review.writing.is_empty() && !self.validating_changes()
+        !self.review.proposals.is_empty()
+            && self.review.writing.is_empty()
+            && !self.validating_changes()
+            && self.approvals.front().is_some_and(|a| self.run_on_screen(a.run))
     }
 
     pub(crate) fn validating_changes(&self) -> bool {
@@ -199,7 +204,7 @@ impl KrampstaApp {
         if file < self.review.proposals.len() && !self.review.is_writing(file) {
             let change = self.review.proposals.remove(file);
             self.review.files.remove(file);
-            self.agent.set_pending(&change.path, None);
+            self.set_pending(&change.path, None);
             self.refresh_diff();
         }
     }
@@ -236,7 +241,14 @@ impl KrampstaApp {
         }
         self.review.error = None;
         self.review.befores.insert(path.to_owned(), before.clone());
-        if let Err(e) = self.agent.write_file(path, before, content) {
+        let Some(tools) = self.tools.clone() else {
+            self.review.befores.remove(path);
+            self.review.writing.remove(path);
+            self.review.error = Some("There is no project folder to write to.".into());
+            return;
+        };
+        let project = self.project.as_ref().map(|p| p.root.clone());
+        if let Err(e) = self.agent.write_file(tools, project, path, before, content) {
             self.review.befores.remove(path);
             self.review.writing.remove(path);
             self.review.error = Some(e.to_string());
@@ -248,7 +260,7 @@ impl KrampstaApp {
     pub(crate) fn land_writes(&mut self, writes: Vec<Written>) -> (bool, bool) {
         let changed = !writes.is_empty();
         let mut panel_dirty = false;
-        for Written { path, content, result } in writes {
+        for Written { path, content, result, .. } in writes {
             self.review.writing.remove(&path);
             let before = self.review.befores.remove(&path);
             match result {
@@ -277,15 +289,23 @@ impl KrampstaApp {
         (changed, panel_dirty)
     }
 
+    /// Tells the workspace's tools what the agent's next edits and reads of `path` build on
+    /// ([`Toolbox::set_pending`](krampsta_agent::Toolbox::set_pending)). Cheap: no I/O.
+    fn set_pending(&self, path: &str, content: Option<Arc<str>>) {
+        if let Some(tools) = &self.tools {
+            tools.set_pending(path, content);
+        }
+    }
+
     /// Puts `change` at `i`, or drops it when it no longer changes anything, and tells the tools
     /// what the agent's next edits build on.
     fn replace_change(&mut self, i: usize, change: FileChange) {
         if change.is_noop() {
-            self.agent.set_pending(&change.path, None);
+            self.set_pending(&change.path, None);
             self.review.proposals.remove(i);
             self.review.files.remove(i);
         } else {
-            self.agent.set_pending(&change.path, Some(change.after.clone()));
+            self.set_pending(&change.path, Some(change.after.clone()));
             self.review.files[i] = diff_of(&change);
             self.review.proposals[i] = change;
         }

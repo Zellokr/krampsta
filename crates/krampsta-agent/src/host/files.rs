@@ -1,16 +1,22 @@
 //! The host's file chores outside runs: putting files back for a rewind, and opening a file
 //! with the system's application. Both run off the UI thread.
 
+use std::sync::Arc;
+
 use krampsta_core::{Restore, SessionId};
 
 use super::{AgentHost, Restored};
-use crate::AgentError;
+use crate::{AgentError, Toolbox};
 
 impl AgentHost {
     /// Puts files back for a rewind of `session`, one after another, off the UI thread; the
     /// answer arrives through [`drain_restores`](Self::drain_restores).
-    pub fn restore_files(&mut self, session: SessionId, restores: Vec<Restore>) -> Result<(), AgentError> {
-        let tools = self.tools.clone().ok_or_else(|| AgentError::Runtime("there is no project to restore".into()))?;
+    pub fn restore_files(
+        &mut self,
+        tools: Arc<dyn Toolbox>,
+        session: SessionId,
+        restores: Vec<Restore>,
+    ) -> Result<(), AgentError> {
         let (tx, notify) = (self.restores_tx.clone(), self.notify.clone());
         self.runtime()?.spawn(async move {
             let job = tokio::task::spawn_blocking(move || {

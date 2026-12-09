@@ -23,8 +23,6 @@ pub type Notifier = Arc<dyn Fn() + Send + Sync>;
 /// on the first run, so an app that never sends a message never starts its threads.
 pub struct AgentHost {
     engine: Arc<dyn AgentEngine>,
-    /// The tools runs started from now on may call.
-    tools: Option<Arc<dyn Toolbox>>,
     runtime: Option<tokio::runtime::Runtime>,
     events_tx: Sender<RunEvent>,
     events_rx: Receiver<RunEvent>,
@@ -54,6 +52,8 @@ pub struct AgentHost {
 /// The answer to [`AgentHost::write_file`]: what was asked, and how it went.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Written {
+    /// The project it was written in, as the caller named it ([`AgentHost::write_file`]).
+    pub project: Option<std::path::PathBuf>,
     pub path: String,
     pub content: Arc<str>,
     pub result: Result<(), String>,
@@ -141,7 +141,6 @@ impl AgentHost {
             repo_rx,
             approvals: Approvals::default(),
             engine,
-            tools: None,
             runtime: None,
             events_tx,
             events_rx,
@@ -170,15 +169,17 @@ impl AgentHost {
         self.engine = engine;
     }
 
-    /// Runs started from now on may call `tools` (none: the model gets no tools).
-    pub fn set_toolbox(&mut self, tools: Option<Arc<dyn Toolbox>>) {
-        self.tools = tools;
-    }
-
-    /// Writes an accepted change in the background, through the tools (which check the file
-    /// still holds `expected`); the outcome arrives through [`drain_writes`](Self::drain_writes).
-    pub fn write_file(&mut self, path: &str, expected: Option<Arc<str>>, content: Arc<str>) -> Result<(), AgentError> {
-        let tools = self.tools.clone().ok_or_else(|| AgentError::Runtime("there is no project to write to".into()))?;
+    /// Writes an accepted change in the background, through `tools` (which check the file still
+    /// holds `expected`); the outcome, tagged `project`, arrives through
+    /// [`drain_writes`](Self::drain_writes).
+    pub fn write_file(
+        &mut self,
+        tools: Arc<dyn Toolbox>,
+        project: Option<std::path::PathBuf>,
+        path: &str,
+        expected: Option<Arc<str>>,
+        content: Arc<str>,
+    ) -> Result<(), AgentError> {
         let (tx, notify, path) = (self.writes_tx.clone(), self.notify.clone(), path.to_owned());
         self.runtime()?.spawn(async move {
             let job = {
@@ -186,7 +187,7 @@ impl AgentHost {
                 tokio::task::spawn_blocking(move || tools.write(&path, expected.as_deref(), &content))
             };
             let result = job.await.unwrap_or_else(|e| Err(format!("the write stopped abnormally: {e}")));
-            if tx.send(Written { path, content, result }).is_ok() {
+            if tx.send(Written { project, path, content, result }).is_ok() {
                 notify();
             }
         });
@@ -199,8 +200,8 @@ impl AgentHost {
     }
 
     /// Opens `path` as a project with `opener`, off the UI thread; the answer arrives through
-    /// [`drain_projects`](Self::drain_projects). The tools runs use don't change until the
-    /// caller hands them to [`set_toolbox`](Self::set_toolbox).
+    /// [`drain_projects`](Self::drain_projects). The caller keeps its tools and hands them to
+    /// each run ([`start`](Self::start)).
     pub fn open_project(&mut self, opener: Arc<dyn ProjectOpener>, path: std::path::PathBuf) -> Result<(), AgentError> {
         let (tx, notify) = (self.projects_tx.clone(), self.notify.clone());
         self.runtime()?.spawn(async move {
@@ -214,10 +215,10 @@ impl AgentHost {
         Ok(())
     }
 
-    /// Lists the project's files through the tools, off the UI thread; the answer, tagged
-    /// `ask`, arrives through [`drain_files`](Self::drain_files).
-    pub fn list_files(&mut self, ask: u64) -> Result<(), AgentError> {
-        let (tx, notify, tools) = (self.files_tx.clone(), self.notify.clone(), self.tools.clone());
+    /// Lists the project's files through `tools`, off the UI thread; the answer, tagged `ask`,
+    /// arrives through [`drain_files`](Self::drain_files).
+    pub fn list_files(&mut self, tools: Option<Arc<dyn Toolbox>>, ask: u64) -> Result<(), AgentError> {
+        let (tx, notify) = (self.files_tx.clone(), self.notify.clone());
         let Some(tools) = tools else {
             // Nothing to wait for: the answer is already known.
             if tx.send(FileList { ask, result: Err("no project folder is open".into()) }).is_ok() {
@@ -240,10 +241,10 @@ impl AgentHost {
         self.files_rx.try_iter().collect()
     }
 
-    /// Reads what differs from the repository's last commit through the tools, off the UI
-    /// thread; the answer, tagged `ask`, arrives through [`drain_repo`](Self::drain_repo).
-    pub fn diff_repo(&mut self, ask: u64) -> Result<(), AgentError> {
-        let (tx, notify, tools) = (self.repo_tx.clone(), self.notify.clone(), self.tools.clone());
+    /// Reads what differs from the repository's last commit through `tools`, off the UI thread;
+    /// the answer, tagged `ask`, arrives through [`drain_repo`](Self::drain_repo).
+    pub fn diff_repo(&mut self, tools: Option<Arc<dyn Toolbox>>, ask: u64) -> Result<(), AgentError> {
+        let (tx, notify) = (self.repo_tx.clone(), self.notify.clone());
         let Some(tools) = tools else {
             if tx.send(RepoDiffList { ask, result: Err("no project folder is open".into()) }).is_ok() {
                 notify();
@@ -268,14 +269,6 @@ impl AgentHost {
     /// Takes every answer to [`open_project`](Self::open_project), without blocking.
     pub fn drain_projects(&mut self) -> Vec<ProjectOpened> {
         self.projects_rx.try_iter().collect()
-    }
-
-    /// What the agent's next edits and reads of `path` build on (see [`Toolbox::set_pending`]).
-    /// Cheap: no I/O.
-    pub fn set_pending(&self, path: &str, content: Option<Arc<str>>) {
-        if let Some(tools) = &self.tools {
-            tools.set_pending(path, content);
-        }
     }
 
     /// Resolves `lookup` (a catalog's model list) in the background; the answer arrives through
@@ -405,9 +398,10 @@ impl AgentHost {
         self.runtime.as_ref().ok_or_else(|| AgentError::Runtime("runtime unavailable".into()))
     }
 
-    /// Starts a run in the background. Its events (beginning with `Started`, ending with one
-    /// terminal event) arrive through [`drain`](Self::drain).
-    pub fn start(&mut self, request: RunRequest) -> Result<RunId, AgentError> {
+    /// Starts a run in the background with `tools`, its project's (none: the model gets no
+    /// tools). Its events (beginning with `Started`, ending with one terminal event) arrive
+    /// through [`drain`](Self::drain).
+    pub fn start(&mut self, request: RunRequest, tools: Option<Arc<dyn Toolbox>>) -> Result<RunId, AgentError> {
         let run = request.run;
         let cancel = CancellationToken::new();
         let ctx = RunContext::new(
@@ -416,7 +410,7 @@ impl AgentHost {
             self.events_tx.clone(),
             self.notify.clone(),
             cancel.clone(),
-            self.tools.clone(),
+            tools,
             self.approvals.clone(),
         );
         let engine = self.engine.clone();
@@ -550,7 +544,7 @@ mod tests {
     #[test]
     fn a_run_is_framed_by_started_and_completed() {
         let mut host = AgentHost::new(Arc::new(Scripted(Ok(()))));
-        let run = host.start(request(&host)).unwrap();
+        let run = host.start(request(&host), None).unwrap();
         assert!(host.is_active(run));
         let events = events_until_done(&mut host);
         assert_eq!(events.first(), Some(&AgentEvent::Started { run }));
@@ -562,7 +556,7 @@ mod tests {
     #[test]
     fn engine_errors_become_failed_events() {
         let mut host = AgentHost::new(Arc::new(Scripted(Err(AgentError::Provider("quota".into())))));
-        let run = host.start(request(&host)).unwrap();
+        let run = host.start(request(&host), None).unwrap();
         let events = events_until_done(&mut host);
         assert_eq!(events.last(), Some(&AgentEvent::Failed { run, error: "provider error: quota".into() }));
     }
@@ -570,7 +564,7 @@ mod tests {
     #[test]
     fn a_panicking_engine_still_ends_its_run() {
         let mut host = AgentHost::new(Arc::new(Panics));
-        let run = host.start(request(&host)).unwrap();
+        let run = host.start(request(&host), None).unwrap();
         let events = events_until_done(&mut host);
         assert!(matches!(events.last(), Some(AgentEvent::Failed { run: r, .. }) if *r == run));
     }
@@ -580,7 +574,7 @@ mod tests {
         let mut host = AgentHost::new(Arc::new(Scripted(Ok(()))));
         host.set_engine(Arc::new(Scripted(Err(AgentError::Provider("other".into())))));
         assert_eq!(host.engine_name(), "scripted");
-        host.start(request(&host)).unwrap();
+        host.start(request(&host), None).unwrap();
         assert!(matches!(events_until_done(&mut host).last(), Some(AgentEvent::Failed { .. })));
     }
 
@@ -606,7 +600,7 @@ mod tests {
         host.set_notifier(Arc::new(move || {
             c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }));
-        host.start(request(&host)).unwrap();
+        host.start(request(&host), None).unwrap();
         let events = events_until_done(&mut host);
         // The notifier runs just after each send, so give the last one a moment to land.
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -662,9 +656,9 @@ mod tests {
 
     fn ask(tools: &Arc<Asks>) -> (AgentHost, RunId) {
         let mut host = AgentHost::new(Arc::new(CallsATool));
-        host.set_toolbox(Some(tools.clone()));
         let run = host.next_run_id();
-        host.start(RunRequest { session: SessionId(1), run, history: vec![], effort: None }).unwrap();
+        let request = RunRequest { session: SessionId(1), run, history: vec![], effort: None };
+        host.start(request, Some(tools.clone())).unwrap();
         (host, run)
     }
 

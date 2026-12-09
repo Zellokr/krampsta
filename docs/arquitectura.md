@@ -16,7 +16,9 @@ lee aquí la sección de lo que vayas a tocar.
   texto por ahí para que el chat dibuje texto, tarjetas, texto… en el orden en que llegaron (un
   mensaje guardado sin ese dato pone las tarjetas primero).
 - `crates/krampsta-agent` — `AgentEngine` (contrato), `RunContext`, `AgentHost` (tokio, canal +
-  notificador, cambio de motor, listas de modelos, archivos y diff del repo en segundo plano),
+  notificador, cambio de motor, listas de modelos, archivos y diff del repo en segundo plano; no
+  guarda herramientas: `start`, `write_file`, `list_files`, `diff_repo` y `restore_files` reciben
+  las del proyecto que toca, y así corren a la vez ejecuciones en carpetas distintas),
   `EngineCatalog` (qué proveedores y modelos hay, cómo construir un motor), `MockAgent`,
   `MockCatalog`, `Toolbox` (las herramientas como las ve un motor: `specs`, `check`, `run`,
   `files`, `repo_diff`, `restore`…; `AgentHost::restore_files` devuelve los archivos de un rewind
@@ -77,10 +79,18 @@ lee aquí la sección de lo que vayas a tocar.
   teclas, escenas), `views/` (pantallas y paneles), `components/` (piezas) y, por capacidad:
   - `picker.rs` (selector de proveedor y modelo), `accounts.rs` (diálogo de inicio de sesión),
     `approvals.rs` (permitir comandos y herramientas).
-  - `projects.rs` (carpeta del proyecto: diálogo nativo con `tx.open_folder`, se abre con el
-    `ProjectOpener` en el host y sólo entonces cambian las herramientas; `groups` agrupa las
-    sesiones por `Session::project`, y una sesión sin proyecto adopta el abierto al enviar).
-  - `prefs.rs` (ajustes entre arranques: tema, anchos, proveedor y modelo, proyecto, grupos
+  - `projects.rs` (abrir una carpeta: diálogo nativo con `tx.open_folder`, se abre con el
+    `ProjectOpener` en el host y sólo entonces se añade como workspace; `groups` agrupa las
+    sesiones por `Session::project`, los workspaces abiertos primero, y una sesión sin proyecto
+    adopta el de la pantalla al enviar), `workspaces.rs` (varias carpetas abiertas a la vez: la de
+    la pantalla vive en los campos de siempre, `project`, `tools`, `review`, `repo` y `files`, y
+    las demás esperan en `parked` con sus agentes trabajando; lo que llega para una de ellas, una
+    propuesta, una escritura o lo que escribe el yolo, se hace con ella puesta en pantalla un
+    momento, `in_workspace`, para que el mismo código sirva para todas; `tools_for` da a cada
+    ejecución las herramientas de su carpeta; `next_ask` numera las peticiones de archivos y diff
+    para que la respuesta de una carpeta nunca caiga en otra).
+  - `prefs.rs` (ajustes entre arranques: tema, anchos, proveedor y modelo, proyecto en pantalla
+    y los demás abiertos, que vuelven a abrirse en segundo plano, `reopen_workspaces`; grupos
     plegados; `poll` compara sin asignar y guarda medio segundo después de que paren de cambiar).
   - `session_view.rs` (lo que la ventana guarda por sesión: borrador, ritmo del streaming,
     imágenes, cola), `queue.rs` (escribir mientras el agente trabaja: `submit` con la sesión en
