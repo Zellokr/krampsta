@@ -331,7 +331,7 @@ en el árbol JSON.
 ## Actualizar Rune de forma segura
 
 Rune es pre-release: se fija **un único commit** de la rama `dev` (que nunca se reescribe).
-Commit actual: **`5643eb11e3d2c5c056b946bcee6739f17a85fa2f`**.
+Commit actual: **`29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12`**.
 
 1. `git ls-remote https://github.com/anomalyco/rune refs/heads/dev` → nuevo SHA.
 2. Lee el `Cargo.toml` raíz de Rune **en ese SHA**: la tabla `[patch.crates-io]` (hoy `winit`,
