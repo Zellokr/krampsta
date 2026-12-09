@@ -163,7 +163,15 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
                 .w_full()
                 .gap(8.0)
                 .items_end()
-                .child(col().grow(1.0).min_w(0.0).gap(6.0).children(queued(s, session, k)).child(field))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(6.0)
+                        .children(touched(s, session, k))
+                        .children(queued(s, session, k))
+                        .child(field),
+                )
                 .child(action),
         )
         .child(
@@ -325,4 +333,76 @@ fn mentions(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>) {
         .children(empty.map(|t| text(t).font(k.ty.small).color(k.c.text_faint).px(8.0).py(6.0)));
     let card = k.elevate(card, &k.elevation.md);
     layer.push(card.anchored(keys::composer_field(session), Side::Top, Align::Start, 6.0));
+}
+
+/// The files the session changed, over the composer (`touched.rs`): a line with how many and
+/// the lines added and removed, which unfolds into one row per file; pressing a row shows its diff.
+fn touched(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
+    let list = &s.views.get(&session)?.touched;
+    if list.files.is_empty() {
+        return None;
+    }
+    let (adds, dels) = list.totals();
+    let count = match list.files.len() {
+        1 => "1 file changed".to_owned(),
+        n => format!("{n} files changed"),
+    };
+    let counts = |adds: usize, dels: usize| {
+        row()
+            .gap(6.0)
+            .child(text(format!("+{adds}")).font(k.ty.small_medium).color(k.c.success.icon))
+            .child(text(format!("−{dels}")).font(k.ty.small_medium).color(k.c.danger.icon))
+    };
+    let waiting = list.files.iter().filter(|f| f.pending).count();
+    let mut line = row()
+        .key(keys::TOUCHED_TOGGLE)
+        .role("button")
+        .label(if list.open { format!("Hide the {count}") } else { format!("Show the {count}") })
+        .w_full()
+        .px(8.0)
+        .py(5.0)
+        .gap(8.0)
+        .items_center()
+        .radius(k.radius.sm)
+        .hover(k.c.hover)
+        .on_press(move |s: &mut KrampstaApp| s.toggle_touched(session))
+        .child(
+            rune::icon(if list.open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 14.0)
+                .color(k.c.text_faint),
+        )
+        .child(text(count).font(k.ty.small_medium).color(k.c.text_muted))
+        .child(counts(adds, dels));
+    if waiting > 0 {
+        line = line.child(text(format!("· {waiting} to review")).font(k.ty.small).color(k.c.warning.icon));
+    }
+    let mut part = col().key(keys::TOUCHED).w_full().gap(2.0).child(line);
+    if list.open {
+        let rows = list.files.iter().enumerate().map(|(i, f)| {
+            let path = f.path.clone();
+            let (folder, name) = f.path.rsplit_once('/').map_or(("", f.path.as_str()), |(d, n)| (d, n));
+            let mut file = row()
+                .key(keys::touched_file(i))
+                .role("button")
+                .label(format!("Show the diff of {}", f.path))
+                .w_full()
+                .pl(30.0)
+                .pr(8.0)
+                .py(4.0)
+                .gap(8.0)
+                .items_center()
+                .radius(k.radius.sm)
+                .hover(k.c.hover)
+                .on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| s.reveal_touched(session, &path, tx))
+                .child(text(name.to_owned()).font(k.ty.small_medium).color(k.c.text_base))
+                .child(text(folder.to_owned()).font(k.ty.small).color(k.c.text_faint).truncate().shrink().min_w(0.0))
+                .child(el().grow(1.0))
+                .child(counts(f.adds, f.dels));
+            if f.pending {
+                file = file.child(text("to review").font(k.ty.small).color(k.c.warning.icon));
+            }
+            file
+        });
+        part = part.children(rows);
+    }
+    Some(part)
 }

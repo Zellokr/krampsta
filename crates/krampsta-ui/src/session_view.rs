@@ -45,6 +45,8 @@ pub struct SessionView {
     pub(crate) mention: Option<crate::mentions::Mention>,
     /// The `@` whose list Escape closed (its offset), so it stays closed while typed on.
     pub(crate) mention_closed: Option<usize>,
+    /// The files it changed, over its composer (`touched.rs`).
+    pub(crate) touched: crate::touched::Touched,
 }
 
 impl Default for SessionView {
@@ -64,6 +66,7 @@ impl Default for SessionView {
             diagrams: HashMap::new(),
             mention: None,
             mention_closed: None,
+            touched: crate::touched::Touched::default(),
         }
     }
 }

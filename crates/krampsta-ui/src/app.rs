@@ -387,6 +387,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     }),
     ("files", crate::files::scene),
     ("mention", crate::mentions::scene),
+    ("touched", crate::touched::scene),
     // The "Git" view: the example changes, written and not committed yet, and a binary file.
     ("git", crate::git::scene),
     ("worktree", crate::git::worktree_scene),

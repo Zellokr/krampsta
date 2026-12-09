@@ -45,6 +45,16 @@ impl Changes {
     pub fn is_writing(&self, file: usize) -> bool {
         self.proposals.get(file).is_some_and(|c| self.writing.contains(&c.path))
     }
+
+    /// The session that last proposed the `file`th change, while it waits.
+    pub(crate) fn proposer(&self, file: usize) -> Option<SessionId> {
+        self.proposals.get(file).and_then(|c| self.origins.get(&c.path)).map(|&(session, _)| session)
+    }
+
+    /// The `file`th change's diff, worked out when it was proposed.
+    pub(crate) fn file_diff(&self, file: usize) -> Option<&FileDiff> {
+        self.files.get(file)
+    }
 }
 
 /// The 0-based line ranges a block covers on each side.
@@ -325,6 +335,8 @@ impl KrampstaApp {
 
     /// Hands the diffs to the panel, with each block's actions under its last changed line.
     pub(crate) fn refresh_diff(&mut self) {
+        // Its sessions' lists of changed files follow (`touched.rs`).
+        self.refresh_touched();
         let mut notes = Vec::new();
         // A file with one block is accepted from its header; only several blocks need their own.
         for (f, file) in self.review.files.iter().enumerate().filter(|(_, file)| file.hunks.len() > 1) {

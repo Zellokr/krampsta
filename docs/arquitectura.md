@@ -161,6 +161,10 @@ lee aquí la sección de lo que vayas a tocar.
   - `drop.rs` (archivos soltados en el composer con `El::on_drop_files`: una imagen va al hilo de
     imágenes, `Job::DraftFile`, que convierte un JPEG en PNG; un archivo del proyecto se menciona con
     `mention_in_draft`, que comparte con la vista «Files»).
+  - `touched.rs` (los archivos que cambió una sesión, sobre su composer: sus `writes` de primera a
+    última versión y sus propuestas en la revisión en pantalla, `Changes::proposer`, con el +/− de
+    `FileDiff`; se rehace sólo cuando cambia un sello de esas escrituras y propuestas, en `pump` y
+    en `refresh_diff`, y vive en `SessionView::touched`).
   - `mentions.rs` (`@` en el composer: `token` toma la palabra que acaba en el cursor si empieza
     por `@`; `update_mention`, en `on_input_change` y al llegar la lista de archivos
     (`refresh_mentions`), guarda en `SessionView::mention` las `SHOWN` mejores rutas de

@@ -623,6 +623,8 @@ impl KrampstaApp {
         if panel_dirty {
             self.refresh_diff();
         }
+        // What each session changed, over its composer.
+        changed |= self.refresh_touched();
         changed
     }
 }

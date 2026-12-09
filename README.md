@@ -109,6 +109,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   adjunta como al pegarla (una por mensaje; un JPEG se envía como PNG). Un archivo del proyecto se
   menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un
   aviso, porque el agente no podría leerlo.
+- **Archivos cambiados**: sobre el composer, una línea dice cuántos archivos cambió la sesión, con
+  las líneas añadidas y quitadas, y cuántos esperan revisión. Se despliega en una fila por archivo:
+  los que escribió (desde cómo estaban antes de su primer cambio) y los que propuso y esperan en el
+  panel de cambios. Pulsar uno abre su diff: en «Changes» si espera, en «Git» si ya está escrito.
 - **Mencionar archivos con `@`**: escribe `@` y parte del nombre (`@client`, `@src/net`) y una
   lista sobre el composer ofrece los archivos del proyecto que coinciden: primero los que empiezan
   así, luego los que lo contienen en el nombre o en la ruta (y, si no hay ninguno, los que tienen

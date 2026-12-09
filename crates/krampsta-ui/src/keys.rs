@@ -393,3 +393,11 @@ pub const REMOVE_WORKTREE: &str = "krampsta-remove-worktree";
 pub const REMOVE_WORKTREE_BRANCH: &str = "krampsta-remove-worktree-branch";
 pub const REMOVE_WORKTREE_CONFIRM: &str = "krampsta-remove-worktree-confirm";
 pub const REMOVE_WORKTREE_CANCEL: &str = "krampsta-remove-worktree-cancel";
+
+/// The files the session changed, over its composer (`touched.rs`): the line that folds them and
+/// each file's row.
+pub const TOUCHED: &str = "krampsta-touched";
+pub const TOUCHED_TOGGLE: &str = "krampsta-touched-toggle";
+pub fn touched_file(index: usize) -> String {
+    format!("krampsta-touched-{index}")
+}

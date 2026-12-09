@@ -53,6 +53,7 @@ pub mod state;
 pub mod stats;
 pub mod tabs;
 pub mod theme;
+pub mod touched;
 pub mod views;
 pub mod workspaces;
 pub mod yolo;
