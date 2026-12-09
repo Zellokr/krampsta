@@ -151,16 +151,16 @@ fn main() {
                 Ok(prefs) => (prefs, None),
                 Err(why) => (Prefs::default(), Some(why)),
             };
+            if let Some(opener) = &opener {
+                // Sessions with no folder still have the MCP servers' tools, under the same rules.
+                let rules = Arc::new(krampsta_tools::Permissions::open());
+                app = app.with_tools(Arc::new(ToolSet::new(Some(rules), opener.mcp.clone())));
+            }
             match (project(prefs.project.as_deref()), &opener) {
                 (Ok(project), Some(opener)) => app = app.with_project(opener.wrap(project)),
                 (Ok(project), None) => app = app.with_project(project),
-                (Err(why), opener) => {
+                (Err(why), _) => {
                     eprintln!("krampsta: {why}; the agent runs without the project's tools until a folder is opened");
-                    if let Some(opener) = opener {
-                        // The MCP servers' tools work without a folder, under the same rules.
-                        let rules = Arc::new(krampsta_tools::Permissions::open());
-                        app = app.with_tools(Arc::new(ToolSet::new(Some(rules), opener.mcp.clone())));
-                    }
                     app.notice = Some(why);
                 }
             }

@@ -316,6 +316,17 @@ fn an_open_workspace_starts_sessions_and_closes_from_its_row() {
         element(&rt, &keys::project_group(Some(first))).is_some_and(|g| inside(row.rect, g.rect))
     }));
 
+    // "New session" at the top makes one tied to no folder, under "No project".
+    click(&mut rt, keys::NEW_SESSION);
+    settle(&mut rt);
+    let loose = rt.state.selected;
+    assert_ne!(loose, id);
+    assert_eq!(rt.state.session(loose).and_then(|s| s.project.clone()), None);
+    assert!(
+        element(&rt, &keys::session(loose))
+            .is_some_and(|row| { element(&rt, &keys::project_group(None)).is_some_and(|g| inside(row.rect, g.rect)) })
+    );
+
     rt.update(|s, _| s.close_workspace(first));
     settle(&mut rt);
     assert!(rt.state.project.is_none(), "closed");

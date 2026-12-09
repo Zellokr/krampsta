@@ -126,12 +126,10 @@ impl KrampstaApp {
             entry(Action::Theme(ThemeChoice::Light), "Theme: light", String::new()),
             entry(Action::Theme(ThemeChoice::System), "Theme: as the system", String::new()),
         ];
-        // A session not tied to a folder belongs to the open one, as the sidebar groups it.
-        let open = self.project.as_ref().map(|p| p.root.as_path());
         all.extend(self.sessions.iter().map(|s| Entry {
             action: Action::Session(s.id),
             label: s.title.clone(),
-            detail: s.project.as_deref().or(open).map_or_else(|| "Session".to_owned(), krampsta_agent::project_name),
+            detail: s.project.as_deref().map_or_else(|| "Session".to_owned(), krampsta_agent::project_name),
         }));
         all
     }
@@ -151,7 +149,7 @@ impl KrampstaApp {
         self.close_palette();
         match action {
             Action::NewSession => {
-                self.new_session();
+                self.new_session_without_project();
             }
             Action::OpenFolder => self.choose_project(tx),
             Action::SearchSessions => {

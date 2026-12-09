@@ -54,9 +54,8 @@ pub struct Group<'a> {
 
 impl KrampstaApp {
     /// The sessions by project: the open workspaces first (by name, so choosing one never moves
-    /// the list), then the others by their latest session, and sessions with no project last. A
-    /// session not tied to a folder yet counts as the open project's (it takes that one when it
-    /// runs). Empty groups are left out, but for open workspaces while nothing is searched.
+    /// the list), then the others by their latest session, and sessions with no project last, under
+    /// "No project". Empty groups are left out, but for open workspaces while nothing is searched.
     pub fn groups(&self) -> Vec<Group<'_>> {
         let open = self.project.as_ref().map(|p| p.root.as_path());
         let mut groups: Vec<Group<'_>> = self
@@ -71,7 +70,7 @@ impl KrampstaApp {
             .collect();
         groups.sort_by_cached_key(|g| g.name.to_lowercase());
         for session in self.sessions.iter().filter(|s| self.shows(s.id)) {
-            let root = session.project.as_deref().or(open);
+            let root = session.project.as_deref();
             match groups.iter_mut().find(|g| g.root == root) {
                 Some(group) => group.sessions.push(session),
                 None => groups.push(Group {
@@ -105,12 +104,23 @@ impl KrampstaApp {
     /// workspaces, the last one on screen.
     pub fn with_project(mut self, project: OpenedProject) -> Self {
         self.add_workspace(Workspace::of(project));
+        self.adopt_untouched();
         self
+    }
+
+    /// While the app is being built, the sessions already there with no folder (the empty one
+    /// at launch, the examples) belong to the workspace on screen. History loads later.
+    fn adopt_untouched(&mut self) {
+        let root = self.project.as_ref().map(|p| p.root.clone());
+        for x in self.sessions.iter_mut().filter(|x| x.project.is_none()) {
+            x.project.clone_from(&root);
+        }
     }
 
     /// Shows the example project (stills): the same folder on every machine, with no tools.
     pub fn with_sample_project(mut self) -> Self {
         self.project = Some(crate::sample::project());
+        self.adopt_untouched();
         self
     }
 
@@ -319,7 +329,7 @@ mod tests {
         let first = app.tools_for(Some(Path::new("/code/first"))).unwrap();
         assert!(Arc::ptr_eq(&first, &first_tools) && !Arc::ptr_eq(&first, &second_tools));
         assert!(app.tools_for(Some(Path::new("/code/closed"))).is_none());
-        assert!(Arc::ptr_eq(&app.tools_for(None).unwrap(), &second_tools), "no folder: the one on screen");
+        assert!(app.tools_for(None).is_none(), "no folder: no folder's tools");
     }
 
     /// A session from an earlier launch in `root`.
@@ -338,20 +348,23 @@ mod tests {
     #[test]
     fn sessions_group_by_project_open_one_first_then_by_their_latest_session() {
         let mut app = app();
-        // The two samples aren't tied to a folder: they count as the open project's.
+        // The two samples were there when it opened: they are its.
         from(&mut app, "/code/rune", "Older rune work");
         from(&mut app, "/code/other", "Other work");
         from(&mut app, "/code/rune", "Newer rune work");
         app.new_session();
-        assert_eq!(group_names(&app), [("first".into(), 3), ("rune".into(), 2), ("other".into(), 1)]);
+        app.new_session_without_project();
+        assert_eq!(
+            group_names(&app),
+            [("first".into(), 3), ("rune".into(), 2), ("other".into(), 1), ("No project".into(), 1)]
+        );
         let rune = &app.groups()[1];
         assert_eq!(rune.sessions[0].title, "Newer rune work", "newest first inside a group");
     }
 
     #[test]
     fn with_no_project_open_untied_sessions_go_last_under_no_project() {
-        let mut app = app();
-        app.project = None;
+        let mut app = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant()))).with_sample_sessions();
         from(&mut app, "/code/rune", "Rune work");
         let names = group_names(&app);
         assert_eq!(names.last(), Some(&("No project".into(), 2)));
@@ -383,13 +396,18 @@ mod tests {
     }
 
     #[test]
-    fn an_untied_session_takes_the_open_project_when_it_runs() {
+    fn a_session_without_a_project_stays_so_while_a_workspace_is_open() {
         let mut app = app();
-        let sample = app.sessions.iter().find(|s| s.project.is_none()).map(|s| s.id).unwrap();
-        app.select(sample);
+        let loose = app.new_session_without_project();
+        assert_eq!(app.groups().last().map(|g| (g.name.as_str(), g.sessions[0].id)), Some(("No project", loose)));
         app.set_draft("hello");
         app.send().unwrap();
-        assert_eq!(app.session(sample).and_then(|s| s.project.clone()), Some(PathBuf::from("/code/first")));
+        assert_eq!(app.session(loose).and_then(|s| s.project.clone()), None, "it never takes the open folder");
+        assert!(app.tools_for(app.root_of(loose).as_deref()).is_none(), "and runs with no tools");
+
+        // A workspace's "+" makes one in it.
+        app.new_session_in(Path::new("/code/first"));
+        assert_eq!(app.current().and_then(|s| s.project.clone()), Some(PathBuf::from("/code/first")));
     }
 
     #[test]

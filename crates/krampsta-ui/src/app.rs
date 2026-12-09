@@ -75,7 +75,7 @@ pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.is_command('n') && !ev.mods.shift {
-        s.new_session();
+        s.new_session_without_project();
         return true;
     }
     if ev.is_command('k') && !ev.mods.shift {
@@ -400,6 +400,9 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     // No folder open: the row invites opening one.
     ("no-project", |s| {
         s.project = None;
+        for x in &mut s.sessions {
+            x.project = None;
+        }
         s.opening_project = None;
     }),
     ("opening-project", |s| {

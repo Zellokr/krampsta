@@ -114,6 +114,8 @@ pub struct KrampstaApp {
     pub project: Option<ProjectInfo>,
     /// The tools of the workspace on screen. None: its runs have no tools.
     pub(crate) tools: Option<Arc<dyn Toolbox>>,
+    /// What a session with no folder runs with: the MCP servers' tools, whatever is on screen.
+    pub(crate) loose_tools: Option<Arc<dyn Toolbox>>,
     /// The other open workspaces, their sessions still running (`workspaces.rs`).
     pub(crate) parked: Vec<crate::workspaces::Workspace>,
     /// The last request number handed out (`next_ask`).
@@ -161,9 +163,13 @@ pub struct KrampstaApp {
 }
 
 impl KrampstaApp {
-    /// Lets runs started from now on call `tools` (the project folder's).
+    /// The tools of sessions with no folder (the MCP servers'), which stay theirs as folders
+    /// open; while none is open, the screen's too. Call it before `with_project`.
     pub fn with_tools(mut self, tools: Arc<dyn Toolbox>) -> Self {
-        self.tools = Some(tools);
+        self.loose_tools = Some(tools.clone());
+        if self.project.is_none() {
+            self.tools = Some(tools);
+        }
         self
     }
 
@@ -171,6 +177,11 @@ impl KrampstaApp {
     /// real app starts from the user's own history).
     pub fn with_sample_sessions(mut self) -> Self {
         self.sessions = sample::sessions(&self.ids);
+        // The examples belong to the example project, when it shows.
+        let root = self.project.as_ref().map(|p| p.root.clone());
+        for x in &mut self.sessions {
+            x.project.clone_from(&root);
+        }
         if let Some(first) = self.sessions.first() {
             self.selected = first.id;
         }
@@ -292,6 +303,7 @@ impl KrampstaApp {
             store: None,
             project: None,
             tools: None,
+            loose_tools: None,
             parked: Vec::new(),
             asks: 0,
             collapsed_groups: HashSet::new(),
@@ -367,13 +379,26 @@ impl KrampstaApp {
         }
     }
 
-    /// Adds an empty session at the top and selects it.
+    /// Adds an empty session in the workspace on screen (none open: with no folder) at the top
+    /// and selects it.
     pub fn new_session(&mut self) -> SessionId {
+        let root = self.project.as_ref().map(|p| p.root.clone());
+        self.add_session(root)
+    }
+
+    /// Adds an empty session tied to no folder, whatever is open: it talks with the model, with
+    /// no tools. "New session" at the top of the sidebar, `Ctrl+N` and the palette make these;
+    /// a workspace's "+" makes one in it.
+    pub fn new_session_without_project(&mut self) -> SessionId {
+        self.add_session(None)
+    }
+
+    fn add_session(&mut self, project: Option<std::path::PathBuf>) -> SessionId {
         // A new session matches no query: it shows, so the search goes.
         self.clear_search();
         let id = SessionId(self.ids.next());
         let mut session = Session::new(id);
-        session.project = self.project.as_ref().map(|p| p.root.clone());
+        session.project = project;
         // The new session shows: its project's sessions unfold.
         self.collapsed_groups.remove(&session.project);
         self.sessions.insert(0, session);
@@ -425,7 +450,6 @@ impl KrampstaApp {
         if let Some(name) = self.foreign_project(id) {
             return Err(SendError::OtherProject(name));
         }
-        let open = self.project.as_ref().map(|p| p.root.clone());
         let Selection { provider, model } = self.engine.selection.clone();
         let image = match source {
             Source::Draft => self.check_attachment(id).map_err(SendError::Engine)?,
@@ -433,10 +457,6 @@ impl KrampstaApp {
         };
         let session = self.session_mut(id).ok_or(SessionError::EmptyMessage)?;
         let message = session.submit_with_image(text, image, run)?;
-        // A session not tied to a folder yet works in the open one from now on.
-        if session.project.is_none() {
-            session.project = open;
-        }
         // Its tokens are counted against the model it runs with, for what it costs.
         if let Some(model) = &model {
             session.bill_to(&provider, model);

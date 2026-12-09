@@ -25,8 +25,7 @@ pub struct Session {
     pub title: String,
     pub messages: Vec<Message>,
     pub status: AgentStatus,
-    /// The project folder it works in. None: not tied to one yet (it takes the project open
-    /// when it next runs).
+    /// The project folder it works in. None: no folder, so its runs have no tools.
     pub project: Option<PathBuf>,
     /// Yolo mode: whatever would ask the user is allowed and proposed changes are written at
     /// once, without review (rules that deny still deny). The user turns it on per session.

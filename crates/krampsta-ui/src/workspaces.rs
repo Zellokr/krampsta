@@ -89,10 +89,10 @@ impl KrampstaApp {
         self.parked.iter().position(|w| w.project.as_ref().is_some_and(|p| p.root == root))
     }
 
-    /// The tools of the workspace a session in `root` runs with (none: the one on screen).
+    /// The tools a session in `root` runs with: its workspace's, or with no folder the loose ones.
     pub(crate) fn tools_for(&self, root: Option<&Path>) -> Option<Arc<dyn Toolbox>> {
         match root {
-            None => self.tools.clone(),
+            None => self.loose_tools.clone(),
             Some(root) if self.is_shown(root) => self.tools.clone(),
             Some(root) => self.parked_index(root).and_then(|i| self.parked[i].tools.clone()),
         }
@@ -104,7 +104,7 @@ impl KrampstaApp {
     }
 
     /// Runs `f` with `root`'s workspace on screen, and puts back the one that was. None when
-    /// `root` isn't open. A session with no folder belongs to the one on screen. Cheap (a few
+    /// `root` isn't open. No folder: the one on screen. Cheap (a few
     /// swaps), and `f` must not redraw the changes panel: that panel shows the one on screen.
     pub(crate) fn in_workspace<R>(&mut self, root: Option<&Path>, f: impl FnOnce(&mut Self) -> R) -> Option<R> {
         let Some(root) = root.filter(|r| !self.is_shown(r)) else { return Some(f(self)) };

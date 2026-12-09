@@ -32,7 +32,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         .detail(NEW_SHORTCUT)
         .height(32.0)
         .on_select(|s: &mut KrampstaApp, _: &mut Tx| {
-            s.new_session();
+            s.new_session_without_project();
         })
         .build(k)
         .key(keys::NEW_SESSION);

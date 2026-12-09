@@ -82,7 +82,9 @@ lee aquí la sección de lo que vayas a tocar.
   - `projects.rs` (abrir una carpeta: diálogo nativo con `tx.open_folder`, se abre con el
     `ProjectOpener` en el host y sólo entonces se añade como workspace; `groups` agrupa las
     sesiones por `Session::project`, los workspaces abiertos primero, y una sesión sin proyecto
-    adopta el de la pantalla al enviar), `workspaces.rs` (varias carpetas abiertas a la vez: la de
+    sigue así, bajo «No project», con `loose_tools`: las de los servidores MCP, sin carpeta; sólo
+    las que ya estaban al construir la app, la vacía del arranque y los ejemplos, pasan al
+    proyecto con que arranca), `workspaces.rs` (varias carpetas abiertas a la vez: la de
     la pantalla vive en los campos de siempre, `project`, `tools`, `review`, `repo` y `files`, y
     las demás esperan en `parked` con sus agentes trabajando; lo que llega para una de ellas, una
     propuesta, una escritura o lo que escribe el yolo, se hace con ella puesta en pantalla un
