@@ -334,3 +334,8 @@ pub const DIAGRAM_HINT: &str = "krampsta-diagram-hint";
 pub fn diagram_open(message: krampsta_core::MessageId, part: usize, block: usize) -> String {
     format!("krampsta-diagram-open-{message}-{part}-{block}")
 }
+
+/// A reply's diagram itself, which a press opens in the viewer too.
+pub fn diagram_card(message: krampsta_core::MessageId, part: usize, block: usize) -> String {
+    format!("krampsta-diagram-card-{message}-{part}-{block}")
+}

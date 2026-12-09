@@ -85,3 +85,16 @@ fn the_viewer_zooms_with_its_keys_and_fits_again() {
     let (refit, fitted) = rt.state.diagram_zoom().unwrap();
     assert!(fitted && (refit - fit).abs() < 0.01, "0 fits again: {fit} → {refit}");
 }
+
+#[test]
+fn a_press_on_the_diagram_itself_opens_it_too() {
+    let mut rt = scene("mermaid");
+    let card = rt
+        .elements()
+        .into_iter()
+        .filter_map(|e| e.key)
+        .find(|k| k.starts_with("krampsta-diagram-card-"))
+        .expect("the diagram in the reply");
+    click(&mut rt, &card);
+    assert!(element(&rt, keys::DIAGRAM_CANVAS).is_some(), "a press on it opens the viewer");
+}
