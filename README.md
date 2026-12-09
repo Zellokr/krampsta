@@ -164,6 +164,25 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   `Ctrl+Shift+T`/`⇧⌘T` reabrir lo último cerrado (una pestaña o la carpeta de un workspace; vuelve
   en pantalla), `Enter` enviar, `Shift+Enter` nueva línea. `Ctrl+K`/`⌘K` abre la **paleta de comandos**: escribe parte del nombre de un comando o de
   una sesión; las flechas eligen, Enter lo ejecuta y Escape la cierra.
+- **Tecla líder y atajos propios**: `Ctrl+Space` (`⌥Space` en macOS, donde `⌘Space` es Spotlight) y después una tecla ejecuta un
+  comando sin soltar el teclado: `n` nueva sesión, `t` reabrir lo cerrado, `g` Git, `e` Files, `p`
+  la paleta… Al pulsarla aparece una tarjeta con las teclas posibles; Escape la cancela, y la tecla
+  que sigue nunca se escribe en el composer. Los atajos se cambian en `keymap.json`, junto a
+  `settings.json` (`%APPDATA%\krampsta` en Windows, `~/.config/krampsta` en Linux,
+  `~/Library/Application Support/krampsta` en macOS), que sólo lista lo que cambia:
+
+  ```json
+  {
+    "leader": "Ctrl+Space",
+    "bindings": { "Ctrl+P": "palette", "leader x": "close_tab", "Ctrl+J": null }
+  }
+  ```
+
+  `Ctrl` es `⌘` en macOS; `null` deja la tecla sin nada. Los comandos: `new_session`,
+  `open_folder`, `palette`, `search_sessions`, `toggle_sidebar`, `toggle_panel`, `show_changes`,
+  `show_git`, `show_files`, `split`, `close_tab`, `reopen`, `settings`, `theme_dark`,
+  `theme_light` y `theme_system`. Se lee al arrancar; lo que no entiende lo dice bajo el
+  composer y usa el resto. La paleta muestra el atajo de cada comando tal como quedó.
 
 | Running | Completed | Failed |
 | --- | --- | --- |

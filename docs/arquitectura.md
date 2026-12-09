@@ -153,6 +153,12 @@ lee aquí la sección de lo que vayas a tocar.
     la imagen con `Image::wait`.
   - `costs.rs` (coste por sesión: tokens por modelo, `Session::by_model`, por los precios por
     millón que pone el usuario; sólo proveedores `Cloud`, sin precios de serie).
+  - `keymap.rs` (atajos: `Command` con su nombre en `keymap.json`, `Chord`, secuencias `leader x`;
+    `Keymap::default` y `from_json`, que lee el archivo y lista lo que no entiende; `main.rs` lo lee
+    junto a `settings.json`. `on_key` ejecuta las combinaciones con `run_shortcut`; la líder va en
+    `App::on_key_capture` para que la tecla siguiente no llegue al campo enfocado, y
+    `views/leader.rs` muestra las teclas posibles mientras espera. La paleta ejecuta los mismos
+    `Command`).
   - `stats.rs` (uso de todas las sesiones por día y por proyecto, para Settings › Usage,
     `views/usage.rs`: cada ejecución se fecha al empezar con `Session::date_run` y sus tokens van a
     `Session::by_day`, por día y modelo; el día es el local, con `chrono`, o el que fija una escena).

@@ -30,6 +30,8 @@ pub const USAGE: &str = "krampsta-usage";
 /// The usage lists in settings (`views/usage.rs`).
 pub const USAGE_BY_DAY: &str = "krampsta-usage-by-day";
 pub const USAGE_BY_PROJECT: &str = "krampsta-usage-by-project";
+/// The card listing the keys after the leader (`views/leader.rs`).
+pub const LEADER_HINT: &str = "krampsta-leader-hint";
 pub const RUN_ERROR: &str = "krampsta-run-error";
 /// The shimmering "working" lines: before the reply starts, and while it has no text yet.
 pub const STARTING: &str = "krampsta-starting";

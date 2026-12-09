@@ -19,6 +19,7 @@ use krampsta_mcp::{McpServers, ToolSet};
 use krampsta_tools::WorkspaceOpener;
 use krampsta_ui::KrampstaApp;
 use krampsta_ui::attention::WindowSlot;
+use krampsta_ui::keymap::Keymap;
 use krampsta_ui::prefs::Prefs;
 
 mod notify;
@@ -96,6 +97,24 @@ fn prefs(file: Option<&Path>) -> Result<Prefs, String> {
     }
 }
 
+/// The shortcuts: the defaults, changed by `keymap.json` beside `settings.json` when there is
+/// one. The second value says what in it couldn't be used, and why.
+fn keymap(settings: Option<&Path>) -> (Keymap, Option<String>) {
+    let Some(file) = settings.and_then(Path::parent).map(|dir| dir.join("keymap.json")) else {
+        return (Keymap::default(), None);
+    };
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Keymap::default(), None),
+        Err(e) => return (Keymap::default(), Some(format!("{} can't be read: {e}", file.display()))),
+    };
+    match Keymap::from_json(&text) {
+        Ok((keymap, problems)) if problems.is_empty() => (keymap, None),
+        Ok((keymap, problems)) => (keymap, Some(format!("keymap.json: {}", problems.join("; ")))),
+        Err(why) => (Keymap::default(), Some(why)),
+    }
+}
+
 /// Where sessions and settings are saved.
 fn store(settings: Option<&Path>) -> Option<Arc<dyn SessionStore>> {
     let Some(dir) = krampsta_store::default_dir() else {
@@ -128,6 +147,8 @@ fn main() {
     let made = window.clone();
     rune::App::new(krampsta_ui::spec())
         .chrome(krampsta_ui::chrome())
+        // The leader key (`keymap.rs`), before any control: the key after it never types.
+        .on_key_capture(krampsta_ui::keymap::on_key_capture)
         .on_window(move |w: &rune::WindowHandle| *made.borrow_mut() = Some(w.clone()))
         .init(move || {
             let mut app = KrampstaApp::new(catalog()).with_attention(Box::new(notify::SystemAttention { window }));
@@ -174,7 +195,9 @@ fn main() {
             // `KRAMPSTA_PROVIDER` picks the provider over the one used last.
             let engine = std::env::var_os("KRAMPSTA_PROVIDER").is_none();
             app = app.with_prefs(prefs, engine);
-            if let Some(why) = problem {
+            let (keys, keys_problem) = keymap(settings.as_deref());
+            app = app.with_keymap(keys);
+            for why in [problem, keys_problem].into_iter().flatten() {
                 eprintln!("krampsta: {why}");
                 app.notice = Some(why);
             }

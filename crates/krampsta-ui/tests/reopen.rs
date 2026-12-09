@@ -43,5 +43,7 @@ fn ctrl_shift_t_reopens_the_tab_ctrl_w_closed() {
     assert!(chord(&mut rt, 't', true));
     assert!(tab_shown(&rt, &keys::tab(b)), "Ctrl+Shift+T brought it back");
     assert_eq!(rt.state.selected, b, "active");
-    assert!(!chord(&mut rt, 't', true), "nothing else to reopen");
+    let tabs = rt.state.tabs.clone();
+    chord(&mut rt, 't', true);
+    assert_eq!(rt.state.tabs, tabs, "nothing else to reopen");
 }

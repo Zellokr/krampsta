@@ -6,9 +6,8 @@
 use krampsta_core::SessionId;
 use rune::{TextEdit, Tx};
 
-use crate::files::Inspector;
-use crate::state::{KrampstaApp, Screen};
-use crate::theme::ThemeChoice;
+use crate::keymap::Command;
+use crate::state::KrampstaApp;
 
 /// The most rows the palette shows: the best matches.
 pub const MAX_SHOWN: usize = 12;
@@ -16,17 +15,7 @@ pub const MAX_SHOWN: usize = 12;
 /// What a row does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    NewSession,
-    OpenFolder,
-    SearchSessions,
-    ToggleSidebar,
-    TogglePanel,
-    Show(Inspector),
-    Split,
-    CloseTab,
-    Reopen,
-    Settings,
-    Theme(ThemeChoice),
+    Run(Command),
     Session(SessionId),
 }
 
@@ -47,11 +36,6 @@ pub struct Palette {
     pub entries: Vec<Entry>,
     /// The row Return runs.
     pub active: usize,
-}
-
-/// `win` on Windows and Linux, `mac` on macOS.
-fn keys(win: &str, mac: &str) -> String {
-    if cfg!(target_os = "macos") { mac } else { win }.to_owned()
 }
 
 impl KrampstaApp {
@@ -110,24 +94,12 @@ impl KrampstaApp {
 
     /// Every command, then every session.
     fn palette_candidates(&self) -> Vec<Entry> {
-        let entry = |action, label: &str, detail: String| Entry { action, label: label.to_owned(), detail };
-        let mut all = vec![
-            entry(Action::NewSession, "New session", keys("Ctrl+N", "⌘N")),
-            entry(Action::OpenFolder, "Open folder…", keys("Ctrl+O", "⌘O")),
-            entry(Action::SearchSessions, "Search sessions", keys("Ctrl+Shift+F", "⇧⌘F")),
-            entry(Action::ToggleSidebar, "Show or hide the sidebar", keys("Ctrl+Shift+B", "⇧⌘B")),
-            entry(Action::TogglePanel, "Show or hide the right panel", keys("Ctrl+J", "⌘J")),
-            entry(Action::Show(Inspector::Changes), "Show the proposed changes", String::new()),
-            entry(Action::Show(Inspector::Git), "Show what differs from the last commit (Git)", String::new()),
-            entry(Action::Show(Inspector::Files), "Show the project's files", String::new()),
-            entry(Action::Split, "Split the conversation", keys("Ctrl+\\", "⌘\\")),
-            entry(Action::CloseTab, "Close the tab", keys("Ctrl+W", "⌘W")),
-            entry(Action::Reopen, "Reopen the last closed tab or folder", keys("Ctrl+Shift+T", "⇧⌘T")),
-            entry(Action::Settings, "Open settings", keys("Ctrl+,", "⌘,")),
-            entry(Action::Theme(ThemeChoice::Dark), "Theme: dark", String::new()),
-            entry(Action::Theme(ThemeChoice::Light), "Theme: light", String::new()),
-            entry(Action::Theme(ThemeChoice::System), "Theme: as the system", String::new()),
-        ];
+        // Every command but the palette itself, with the shortcut `keymap.json` gives it.
+        let mut all: Vec<Entry> = Command::ALL
+            .into_iter()
+            .filter(|c| *c != Command::Palette)
+            .map(|c| Entry { action: Action::Run(c), label: c.label().to_owned(), detail: self.keymap.shortcut(c) })
+            .collect();
         all.extend(self.sessions.iter().map(|s| Entry {
             action: Action::Session(s.id),
             label: s.title.clone(),
@@ -150,29 +122,7 @@ impl KrampstaApp {
         let Some(action) = self.palette.entries.get(index).map(|e| e.action) else { return };
         self.close_palette();
         match action {
-            Action::NewSession => {
-                self.new_session_without_project();
-            }
-            Action::OpenFolder => self.choose_project(tx),
-            Action::SearchSessions => {
-                if !self.sidebar.is_open() {
-                    self.sidebar.toggle();
-                }
-                self.focus_search();
-            }
-            Action::ToggleSidebar => self.sidebar.toggle(),
-            Action::TogglePanel => self.toggle_changes(),
-            Action::Show(inspector) => self.show_inspector(inspector),
-            Action::Split => {
-                self.screen = Screen::Chat;
-                self.toggle_split();
-            }
-            Action::CloseTab => self.close_tab(self.selected),
-            Action::Reopen => {
-                self.reopen_closed();
-            }
-            Action::Settings => self.open_settings(),
-            Action::Theme(theme) => self.theme = theme,
+            Action::Run(command) => self.run_command(command, tx),
             Action::Session(id) => self.select(id),
         }
     }
@@ -194,6 +144,7 @@ mod tests {
     use krampsta_agent::{MockCatalog, MockConfig};
 
     use super::*;
+    use crate::theme::ThemeChoice;
 
     fn app() -> KrampstaApp {
         KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant()))).with_sample_sessions()
@@ -219,7 +170,7 @@ mod tests {
         query(&mut app, "theme li");
         assert_eq!(labels(&app), ["Theme: light"]);
         query(&mut app, "git");
-        assert_eq!(app.palette.entries[0].action, Action::Show(Inspector::Git));
+        assert_eq!(app.palette.entries[0].action, Action::Run(Command::ShowGit));
         query(&mut app, "jitter");
         assert!(matches!(app.palette.entries[0].action, Action::Session(_)), "sessions by title");
         query(&mut app, "zzz nothing");

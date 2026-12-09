@@ -6,6 +6,7 @@ pub mod diagram;
 pub mod files;
 pub mod git;
 pub mod inspector;
+pub mod leader;
 pub mod mcp;
 pub mod palette;
 pub mod settings;

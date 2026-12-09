@@ -70,18 +70,6 @@ pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_picker();
         return true;
     }
-    if shell::is_sidebar_toggle(ev) {
-        s.sidebar.toggle();
-        return true;
-    }
-    if ev.is_command('n') && !ev.mods.shift {
-        s.new_session_without_project();
-        return true;
-    }
-    if ev.is_command('k') && !ev.mods.shift {
-        s.toggle_palette();
-        return true;
-    }
     if ev.key == Key::Escape && s.palette.open {
         s.close_palette();
         return true;
@@ -90,34 +78,8 @@ pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_diagram();
         return true;
     }
-    if ev.is_command('f') && ev.mods.shift {
-        if !s.sidebar.is_open() {
-            s.sidebar.toggle();
-        }
-        s.focus_search();
-        return true;
-    }
-    if ev.is_command('\\') && s.screen == Screen::Chat {
-        s.toggle_split();
-        return true;
-    }
-    if ev.is_command('w') && !ev.mods.shift && s.screen == Screen::Chat {
-        s.close_tab(s.selected);
-        return true;
-    }
-    if ev.is_command('t') && ev.mods.shift && s.screen == Screen::Chat {
-        return s.reopen_closed();
-    }
-    if ev.is_command('o') && !ev.mods.shift {
-        s.choose_project(tx);
-        return true;
-    }
-    if ev.is_command('j') {
-        s.toggle_changes();
-        return true;
-    }
-    if ev.is_command(',') {
-        s.open_settings();
+    // The shortcuts in `keymap.json` (`keymap.rs`).
+    if s.run_shortcut(ev, tx) {
         return true;
     }
     if ev.key == Key::Escape && s.screen == Screen::Settings {
@@ -141,6 +103,7 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>) -> El {
     crate::approvals::dialog(s, k, &mut layer);
     crate::views::palette::dialog(s, k, &mut layer);
     crate::views::diagram::dialog(s, cx, k, &mut layer);
+    crate::views::leader::hint(s, k, &mut layer);
     // The root's rect is the window: refit the side panes whenever its width changes.
     let base = rune::el()
         .key("krampsta-root")
@@ -221,6 +184,10 @@ const SCENES: &[Scene] = &[
     ("interleaved", crate::scenes::interleaved),
     ("user-command", crate::scenes::user_command),
     ("pasted", crate::scenes::pasted),
+    ("leader", |s| {
+        // Ctrl+Space pressed: the keys that can follow, over the composer.
+        s.leader_pending = true;
+    }),
     ("queued", crate::scenes::queued),
     ("stop-armed", crate::scenes::stop_armed),
     ("rewind", crate::scenes::rewind),

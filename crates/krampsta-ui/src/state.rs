@@ -130,6 +130,9 @@ pub struct KrampstaApp {
     pub(crate) closed: Vec<crate::reopen::Closed>,
     /// What day it is, when fixed (scenes, tests); else the clock says (`stats.rs`).
     pub(crate) today: Option<krampsta_core::Day>,
+    /// The shortcuts (`keymap.rs`), and whether the leader waits for its next key.
+    pub keymap: crate::keymap::Keymap,
+    pub(crate) leader_pending: bool,
     /// What each billed model costs, as the user set it (provider, model).
     pub prices: BTreeMap<(String, String), Price>,
     /// The price fields the settings show, prepared as they open.
@@ -317,6 +320,8 @@ impl KrampstaApp {
             reopening: HashSet::new(),
             closed: Vec::new(),
             today: None,
+            keymap: crate::keymap::Keymap::default(),
+            leader_pending: false,
             prices: BTreeMap::new(),
             price_fields: Vec::new(),
             price_scratch: TextEdit::new(""),
