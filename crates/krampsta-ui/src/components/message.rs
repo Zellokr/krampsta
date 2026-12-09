@@ -1,7 +1,7 @@
 //! A message in the transcript: the user's on the right in a bubble, the agent's on the left
-//! as Markdown with its tool calls above.
+//! as Markdown with each tool call where it came in the text.
 
-use krampsta_core::{Message, MessageRole, SessionId};
+use krampsta_core::{Message, MessageRole, Part, SessionId};
 use rune::{El, ImageMenu, Tx, col, el, icon, row, text};
 use rune_kit::markdown::MarkdownStyle;
 use rune_kit::{Kit, Markdown, Spinner};
@@ -71,50 +71,63 @@ fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, 
     if !m.reasoning.is_empty() {
         out = out.child(reasoning::view(m, streaming, s.open_reasoning.contains(&m.id), k));
     }
-    if !m.tool_calls.is_empty() {
-        let cards = m.tool_calls.iter().map(|c| {
-            let pending = m.run.is_some_and(|run| s.commands_with_pending_changes.contains(&(run, c.id.clone())));
-            let change = s.card_diffs.get(&c.id);
-            tool_card::view(c, m.result_for(c), m.live_output_for(c), s.open_tools.contains(&c.id), pending, change, k)
-        });
-        out = out.child(col().w_full().gap(8.0).children(cards));
+    // While it streams, the text comes out at a steady pace (`pace.rs`), not as it arrives; a
+    // card waits for the text written before it.
+    let parts = m.parts(s.shown_len(session, m.id, m.content.len()));
+    if !parts.iter().any(|p| matches!(p, Part::Text(_))) && streaming && m.reasoning.is_empty() {
+        // Still waiting for words (with reasoning streaming, its "Thinking" header says so).
+        // Cards come first, as they did before any text.
+        out = out.children(parts.iter().map(|p| part(s, session, m, p, 0, false, k)));
+        return out.child(working(k));
     }
-    // While it streams, the text comes out at a steady pace (`pace.rs`), not as it arrives.
-    let shown = &m.content[..s.shown_len(session, m.id, m.content.len())];
-    if shown.is_empty() {
-        // With reasoning streaming, its "Thinking" header shows the model is at work instead.
-        if streaming && m.reasoning.is_empty() {
-            out = out.child(working(k));
-        }
-    } else {
-        // Each word fades in as it comes out; a finished message mounts whole.
-        let style = MarkdownStyle::from_kit(k).diagram_max_width(s.text_width());
-        let mut body = Markdown::new(shown.to_owned())
-            .style(style)
-            .streaming(streaming)
-            .reveal(theme::WORD_FADE)
-            .selectable(true)
-            .on_link_tx(move |s: &mut KrampstaApp, url: &str, tx: &mut Tx| s.open_link(session, url, tx));
-        // The project's images show inline (`md_media.rs`); a press opens the file.
-        if let Some(images) = s.markdown_images(session) {
-            body = body.images(images).image_frame(move |el, frame| {
-                let src = frame.src.to_owned();
-                // Right-click: Copy Image and Copy Image Address, as a browser offers.
-                el.image_menu(ImageMenu::new(frame.image).address(frame.src))
-                    .role("button")
-                    .label(frame.alt.to_owned())
-                    .on_press(move |s: &mut KrampstaApp| s.open_project_file(session, &src))
+    let last = parts.len().saturating_sub(1);
+    // Only the text that is still arriving streams: earlier stretches are whole.
+    out.children(parts.iter().enumerate().map(|(i, p)| part(s, session, m, p, i, streaming && i == last, k)))
+}
+
+/// One stretch of the reply: its text as Markdown, or the cards of calls made together.
+/// `index` tells its code blocks apart from the other stretches'.
+fn part(s: &KrampstaApp, session: SessionId, m: &Message, p: &Part<'_>, index: usize, streaming: bool, k: &Kit) -> El {
+    match p {
+        Part::Calls(calls) => {
+            let cards = calls.iter().map(|c| {
+                let pending = m.run.is_some_and(|run| s.commands_with_pending_changes.contains(&(run, c.id.clone())));
+                let change = s.card_diffs.get(&c.id);
+                let open = s.open_tools.contains(&c.id);
+                tool_card::view(c, m.result_for(c), m.live_output_for(c), open, pending, change, k)
             });
+            col().w_full().gap(8.0).children(cards)
         }
-        // A Copy button on each code block; only replies that have one pay for the kit's copy.
-        if shown.contains("```") {
-            let (id, kit) = (m.id, std::rc::Rc::new(k.clone()));
-            let copied = s.copied_code.filter(|(message, _)| *message == id).map(|(_, index)| index);
-            body = body.code_frame(move |card, c| code_copy::frame(card, c, id, copied, &kit));
+        Part::Text(shown) => {
+            // Each word fades in as it comes out; a finished message mounts whole.
+            let style = MarkdownStyle::from_kit(k).diagram_max_width(s.text_width());
+            let mut body = Markdown::new((*shown).to_owned())
+                .style(style)
+                .streaming(streaming)
+                .reveal(theme::WORD_FADE)
+                .selectable(true)
+                .on_link_tx(move |s: &mut KrampstaApp, url: &str, tx: &mut Tx| s.open_link(session, url, tx));
+            // The project's images show inline (`md_media.rs`); a press opens the file.
+            if let Some(images) = s.markdown_images(session) {
+                body = body.images(images).image_frame(move |el, frame| {
+                    let src = frame.src.to_owned();
+                    // Right-click: Copy Image and Copy Image Address, as a browser offers.
+                    el.image_menu(ImageMenu::new(frame.image).address(frame.src))
+                        .role("button")
+                        .label(frame.alt.to_owned())
+                        .on_press(move |s: &mut KrampstaApp| s.open_project_file(session, &src))
+                });
+            }
+            // A Copy button on each code block; only stretches that have one pay for the kit's copy.
+            if shown.contains("```") {
+                let (id, kit) = (m.id, std::rc::Rc::new(k.clone()));
+                let copied = s.copied_code.filter(|c| c.message == id && c.part == index).map(|c| c.block);
+                body = body.code_frame(move |card, c| code_copy::frame(card, c, id, index, copied, &kit));
+            }
+            // Its own key: the stretches before it never shift what it has revealed.
+            col().key(keys::message_part(m.id, index)).w_full().child(body.build(k))
         }
-        out = out.child(body.build(k));
     }
-    out
 }
 
 /// Waiting for the reply's first words. Not reasoning: that one is the "Thinking" block.

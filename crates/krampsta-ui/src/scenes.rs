@@ -60,6 +60,53 @@ pub fn stop_armed(s: &mut KrampstaApp) {
     s.view_mut(id).stop_armed = Some(f64::INFINITY);
 }
 
+/// A finished reply that wrote between its commands: each card shows after the text before it.
+pub fn interleaved(s: &mut KrampstaApp) {
+    let run = staged(s, "Why does the build fail?");
+    let command = |id: &str, line: &str| ToolCall {
+        id: ToolCallId(id.into()),
+        name: "run_command".into(),
+        arguments: serde_json::json!({ "command": line }).to_string(),
+    };
+    let done = |id: &str, output: &str, is_error: bool| ToolResult {
+        call_id: ToolCallId(id.into()),
+        output: output.into(),
+        is_error,
+        image: None,
+    };
+    let build = command("scene-build", "cargo build");
+    let test = command("scene-test", "cargo test config");
+    apply(
+        s,
+        &[
+            AgentEvent::TextDelta { run, text: "I'll build first to see the error.\n\n".into() },
+            AgentEvent::ToolCallStarted { run, call: build },
+            AgentEvent::ToolCallFinished {
+                run,
+                result: done("scene-build", "error[E0063]: missing field `timeout` in `Config`", true),
+            },
+            AgentEvent::TextDelta {
+                run,
+                text: "`Config` gained a `timeout` field that `load` never sets. Let me see which tests \
+                       depend on it.\n\n"
+                    .into(),
+            },
+            AgentEvent::ToolCallStarted { run, call: test },
+            AgentEvent::ToolCallFinished {
+                run,
+                result: done("scene-test", "test result: FAILED. 2 passed; 2 failed", true),
+            },
+            AgentEvent::TextDelta {
+                run,
+                text: "Two tests fail for the same reason. Setting `timeout` to its default in `load` \
+                       fixes the build and both tests."
+                    .into(),
+            },
+            AgentEvent::Completed { run },
+        ],
+    );
+}
+
 /// A long conversation summed up before the last run, its summary open.
 pub fn summary(s: &mut KrampstaApp) {
     s.new_session();

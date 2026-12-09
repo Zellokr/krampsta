@@ -10,7 +10,11 @@ lee aquí la sección de lo que vayas a tocar.
   `Session::apply` es la única forma de cambiar una sesión a partir de eventos. `checkpoint`
   (`FileWrite`: lo que Krampsta escribió para una sesión, por el turno que lo propuso;
   `Session::rewind` quita la conversación desde un mensaje del usuario y devuelve un `Restore` por
-  archivo, con lo que tenía antes de la primera escritura y lo último que se escribió).
+  archivo, con lo que tenía antes de la primera escritura y lo último que se escribió). Una
+  respuesta es un `Message` con todo su texto en `content` y sus llamadas en `tool_calls`;
+  `tool_text_at` apunta cuánto texto había al empezar cada llamada, y `Message::parts` corta el
+  texto por ahí para que el chat dibuje texto, tarjetas, texto… en el orden en que llegaron (un
+  mensaje guardado sin ese dato pone las tarjetas primero).
 - `crates/krampsta-agent` — `AgentEngine` (contrato), `RunContext`, `AgentHost` (tokio, canal +
   notificador, cambio de motor, listas de modelos, archivos y diff del repo en segundo plano),
   `EngineCatalog` (qué proveedores y modelos hay, cómo construir un motor), `MockAgent`,
@@ -66,7 +70,9 @@ lee aquí la sección de lo que vayas a tocar.
   `krampsta-agent`; un JSON por sesión, escrito por un hilo propio, de forma atómica; las imágenes
   de los mensajes, en `images/<sesión>-<mensaje>.png`, escritas una vez), `load` (lectura
   bloqueante, fuera del hilo de la UI) y `format` (la forma en disco, versionada, separada del
-  dominio; versión 2: el rol `summary`; `writes`, opcional, guarda los checkpoints). No depende de Rune.
+  dominio; versión 2: el rol `summary`; `writes`, opcional, guarda los checkpoints; `text_at`,
+  opcional en cada llamada, su sitio en el texto). Un campo opcional nuevo no sube la versión: una
+  versión anterior lo ignora al leer. No depende de Rune.
 - `crates/krampsta-ui` — `KrampstaApp` (estado, `state.rs`), `app.rs` (spec, vista raíz, poll,
   teclas, escenas), `views/` (pantallas y paneles), `components/` (piezas) y, por capacidad:
   - `picker.rs` (selector de proveedor y modelo), `accounts.rs` (diálogo de inicio de sesión),
@@ -144,7 +150,8 @@ lee aquí la sección de lo que vayas a tocar.
   - `components/inline_diff.rs` (el cambio de un `edit_file` dentro de su tarjeta: diff compacto
     de sólo lectura; `ChangeProposed` lleva el `call` y `pump` guarda su `FileDiff` en
     `card_diffs`), `components/code_copy.rs` (el botón Copy de cada bloque de código, por
-    `Markdown::code_frame`; un bloque que aún llega lleva la franja sin botón, para que nada salte).
+    `Markdown::code_frame`; un bloque que aún llega lleva la franja sin botón, para que nada salte;
+    `CodeBlock` lo identifica por mensaje, tramo de texto entre tarjetas y posición en el tramo).
   - `theme.rs` (único sitio de colores), `keys.rs` (claves estables), `sample.rs` (ejemplos sólo
     para capturas y tests: `with_sample_sessions`; la app real arranca con una sesión vacía y el
     historial).

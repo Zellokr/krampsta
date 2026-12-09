@@ -359,6 +359,8 @@ mod tests {
         s.bill_to("openai", "gpt-test");
         s.apply(&AgentEvent::Started { run });
         s.apply(&AgentEvent::ReasoningDelta { run, text: "Looking".into() });
+        // Text before the call: where it came in the text is saved too.
+        s.apply(&AgentEvent::TextDelta { run, text: "Let me look.\n\n".into() });
         let call = ToolCall { id: ToolCallId("c1".into()), name: "list_files".into(), arguments: "{}".into() };
         s.apply(&AgentEvent::ToolCallStarted { run, call: call.clone() });
         s.apply(&AgentEvent::ToolCallFinished {
@@ -388,7 +390,31 @@ mod tests {
 
         let loaded = load(dir.path());
         assert!(loaded.failures.is_empty(), "{:?}", loaded.failures);
+        let reply = loaded.sessions[0].messages.last().unwrap();
+        assert_eq!(reply.tool_text_at, ["Let me look.\n\n".len()]);
         assert_eq!(loaded.sessions, vec![session]);
+    }
+
+    #[test]
+    fn calls_saved_without_their_place_in_the_text_load_first() {
+        let dir = tempfile::tempdir().unwrap();
+        save_all(dir.path(), &[worked_session(7)]);
+        // As a build from before the field wrote it.
+        let file = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| p.extension().is_some_and(|x| x == "json"))
+            .unwrap();
+        let json = std::fs::read_to_string(&file).unwrap();
+        let old = json.replace(",\n          \"text_at\": 14", "");
+        assert_ne!(old, json, "the place was saved");
+        std::fs::write(&file, old).unwrap();
+
+        let loaded = load(dir.path());
+        assert!(loaded.failures.is_empty(), "{:?}", loaded.failures);
+        let reply = loaded.sessions[0].messages.last().unwrap();
+        assert_eq!(reply.tool_calls.len(), 1);
+        assert!(reply.tool_text_at.is_empty(), "the view shows its calls first");
     }
 
     #[test]

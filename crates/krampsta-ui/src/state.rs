@@ -133,7 +133,7 @@ pub struct KrampstaApp {
     /// The project's files, as the "Files" view shows them.
     pub files: crate::files::ProjectTree,
     /// The code block copied last (its message and place), whose button says "Copied".
-    pub copied_code: Option<(MessageId, usize)>,
+    pub copied_code: Option<crate::components::code_copy::CodeBlock>,
     /// Calling the person back while the window is behind: whether it is, and who needs them.
     pub attention: crate::attention::Attention,
     /// The command palette (Ctrl+K).

@@ -208,6 +208,7 @@ const SCENES: &[Scene] = &[
     ("reasoning", scene_reasoning),
     ("summary", crate::scenes::summary),
     ("plan", crate::scenes::plan),
+    ("interleaved", crate::scenes::interleaved),
     ("queued", crate::scenes::queued),
     ("stop-armed", crate::scenes::stop_armed),
     ("rewind", crate::scenes::rewind),
@@ -376,7 +377,12 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
             .sessions
             .first()
             .and_then(|x| x.messages.iter().rev().find(|m| m.role == krampsta_core::MessageRole::Assistant));
-        s.copied_code = reply.map(|m| (m.id, 0));
+        // Its first block, in the stretch of text that holds it (after the tool card).
+        s.copied_code = reply.and_then(|m| {
+            let parts = m.parts(m.content.len());
+            let part = parts.iter().position(|p| matches!(p, krampsta_core::Part::Text(t) if t.contains("```")))?;
+            Some(crate::components::code_copy::CodeBlock { message: m.id, part, block: 0 })
+        });
     }),
     ("files", crate::files::scene),
     // The "Git" view: the example changes, written and not committed yet, and a binary file.

@@ -177,7 +177,12 @@ impl Session {
             }
             AgentEvent::TextDelta { text, .. } => self.assistant_message(run).content.push_str(text),
             AgentEvent::ReasoningDelta { text, .. } => self.assistant_message(run).reasoning.push_str(text),
-            AgentEvent::ToolCallStarted { call, .. } => self.assistant_message(run).tool_calls.push(call.clone()),
+            AgentEvent::ToolCallStarted { call, .. } => {
+                let message = self.assistant_message(run);
+                // After the text written so far: the conversation shows it there.
+                message.tool_text_at.push(message.content.len());
+                message.tool_calls.push(call.clone());
+            }
             AgentEvent::ToolCallFinished { result, .. } => {
                 let message = self.assistant_message(run);
                 // The result replaces what the call showed while running.
@@ -329,6 +334,7 @@ mod tests {
         assert_eq!(reply.role, MessageRole::Assistant);
         assert_eq!(reply.content, "Hello there");
         assert_eq!(reply.tool_calls.len(), 1);
+        assert_eq!(reply.tool_text_at, [0], "the call came before any text");
         assert_eq!(reply.result_for(&call).map(|r| r.output.as_str()), Some("src/"));
         assert_eq!(s.status, AgentStatus::Completed);
         assert_eq!(s.active_run(), None);

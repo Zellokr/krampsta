@@ -107,6 +107,10 @@ pub struct SavedCall {
     pub id: String,
     pub name: String,
     pub arguments: String,
+    /// Where in the message's text it came (`Message::tool_text_at`); absent in sessions saved
+    /// before it was kept, which show their calls before the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_at: Option<usize>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -210,7 +214,13 @@ impl SavedMessage {
             tool_calls: m
                 .tool_calls
                 .iter()
-                .map(|c| SavedCall { id: c.id.0.clone(), name: c.name.clone(), arguments: c.arguments.clone() })
+                .enumerate()
+                .map(|(i, c)| SavedCall {
+                    id: c.id.0.clone(),
+                    name: c.name.clone(),
+                    arguments: c.arguments.clone(),
+                    text_at: m.tool_text_at.get(i).copied(),
+                })
                 .collect(),
             tool_results: m
                 .tool_results
@@ -232,6 +242,9 @@ impl SavedMessage {
         message.image_png = self.image_png.map(Into::into);
         message.reasoning = self.reasoning;
         message.run = self.run.map(RunId);
+        // All or nothing: a message either knows where each call came or shows them first.
+        message.tool_text_at =
+            self.tool_calls.iter().map(|c| c.text_at).collect::<Option<Vec<_>>>().unwrap_or_default();
         message.tool_calls = self
             .tool_calls
             .into_iter()

@@ -280,6 +280,11 @@ pub fn palette_item(index: usize) -> String {
 }
 
 /// A code block's Copy button, in a message.
-pub fn code_copy(message: krampsta_core::MessageId, index: usize) -> String {
-    format!("krampsta-code-copy-{message}-{index}")
+pub fn code_copy(block: crate::components::code_copy::CodeBlock) -> String {
+    format!("krampsta-code-copy-{}-{}-{}", block.message, block.part, block.block)
+}
+
+/// A stretch of a reply's text, between its tool calls (`Message::parts`).
+pub fn message_part(id: krampsta_core::MessageId, part: usize) -> String {
+    format!("krampsta-message-{id}-part-{part}")
 }
