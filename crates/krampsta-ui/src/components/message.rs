@@ -99,8 +99,10 @@ fn part(s: &KrampstaApp, session: SessionId, m: &Message, p: &Part<'_>, index: u
             col().w_full().gap(8.0).children(cards)
         }
         Part::Text(shown) => {
+            // A diagram wider than the column shrinks until it fits whole (by default it stops at 75%
+            // and cuts its sides); the viewer shows it at full size.
+            let style = MarkdownStyle::from_kit(k).diagram_max_width(s.text_width()).diagram_min_scale(0.0);
             // Each word fades in as it comes out; a finished message mounts whole.
-            let style = MarkdownStyle::from_kit(k).diagram_max_width(s.text_width());
             let mut body = Markdown::new((*shown).to_owned())
                 .style(style)
                 .streaming(streaming)
