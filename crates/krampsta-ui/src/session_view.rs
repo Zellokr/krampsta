@@ -5,11 +5,10 @@
 use std::collections::HashMap;
 
 use krampsta_core::{MessageId, SessionId};
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 use rune_kit::ZoomPan;
-use rune_kit::zoom_pan::ZoomPanGeom;
 
-use crate::components::diagram_open::DiagramId;
+use crate::components::diagram_open::{DiagramId, Start, first_view};
 use crate::images::{DraftImage, MessageImage, SentImage};
 use crate::pace::Pace;
 use crate::state::KrampstaApp;
@@ -93,13 +92,27 @@ impl KrampstaApp {
         self.views.get(&session).and_then(|v| v.diagrams.get(&id))
     }
 
-    /// That view, made on the first gesture already measured as its canvas is (`geom`).
-    pub(crate) fn inline_diagram_mut(&mut self, session: SessionId, id: DiagramId, geom: ZoomPanGeom) -> &mut ZoomPan {
-        self.view_mut(session).diagrams.entry(id).or_insert_with(|| {
-            let zoom = ZoomPan::default();
-            zoom.measure(geom);
-            zoom
-        })
+    /// That view, made on the first gesture measured as its canvas is and held at the scale it
+    /// first showed at (`start`).
+    pub(crate) fn inline_diagram_mut(
+        &mut self,
+        session: SessionId,
+        id: DiagramId,
+        start: Start,
+        tx: &mut Tx,
+    ) -> &mut ZoomPan {
+        self.view_mut(session).diagrams.entry(id).or_insert_with(|| first_view(start, Some(tx)))
+    }
+
+    /// That view for the canvas's own handlers, which every gesture reaches after
+    /// [`Self::inline_diagram_mut`] made it.
+    pub(crate) fn inline_diagram_lens(&mut self, session: SessionId, id: DiagramId, start: Start) -> &mut ZoomPan {
+        self.view_mut(session).diagrams.entry(id).or_insert_with(|| first_view(start, None))
+    }
+
+    /// The scales of the selected session's diagrams that were moved (tests).
+    pub fn inline_diagram_scales(&self) -> Vec<f32> {
+        self.views.get(&self.selected).map(|v| v.diagrams.values().map(|z| z.scale()).collect()).unwrap_or_default()
     }
 
     /// The pans of the selected session's diagrams that were moved, in points (tests).

@@ -339,3 +339,13 @@ pub fn diagram_open(message: krampsta_core::MessageId, part: usize, block: usize
 pub fn diagram_card(message: krampsta_core::MessageId, part: usize, block: usize) -> String {
     format!("krampsta-diagram-card-{message}-{part}-{block}")
 }
+
+/// The zoom-in button of a reply's diagram.
+pub fn diagram_zoom_in(message: krampsta_core::MessageId, part: usize, block: usize) -> String {
+    format!("krampsta-diagram-zoom-in-{message}-{part}-{block}")
+}
+
+/// The zoom-out button of a reply's diagram.
+pub fn diagram_zoom_out(message: krampsta_core::MessageId, part: usize, block: usize) -> String {
+    format!("krampsta-diagram-zoom-out-{message}-{part}-{block}")
+}

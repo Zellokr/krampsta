@@ -166,3 +166,39 @@ fn shift_wheel_and_the_arrows_move_the_viewer_sideways() {
     let back = moves_x(&mut rt, |rt| rt.key(KeyEvent { key: Key::Left, mods: Mods::default() }));
     assert!(back.signum() == -right.signum(), "Left moves it back: {back}");
 }
+
+#[test]
+fn a_diagram_in_the_reply_zooms_in_and_out() {
+    let mut rt = scene("diagram");
+    rt.update(|s, _| s.close_diagram());
+    settle(&mut rt);
+    let find = |rt: &Runtime<KrampstaApp>, prefix: &str| {
+        rt.elements().into_iter().filter_map(|e| e.key).find(|k| k.starts_with(prefix)).unwrap()
+    };
+    let scale = |rt: &Runtime<KrampstaApp>| rt.state.inline_diagram_scales().first().copied();
+    let (zoom_in, zoom_out) = (find(&rt, "krampsta-diagram-zoom-in-"), find(&rt, "krampsta-diagram-zoom-out-"));
+    click(&mut rt, &zoom_in);
+    let first = scale(&rt).expect("the button zooms it");
+    assert!(first > 0.76, "it zooms in from where it first showed: {first}");
+    for _ in 0..10 {
+        click(&mut rt, &zoom_out);
+    }
+    let out = scale(&rt).unwrap();
+    assert!(out < 0.7, "it zooms out past where it first showed, to see it whole: {out}");
+    click(&mut rt, &zoom_out);
+    assert!((scale(&rt).unwrap() - out).abs() < 0.001, "and no further");
+    // Ctrl+wheel zooms about the pointer, both ways.
+    let (x, y) = rt.find(&find(&rt, "krampsta-diagram-card-")).unwrap();
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    rt.wheel_event(WheelEvent::new(0.0, 30.0).at(x, y).mods(ctrl));
+    settle(&mut rt);
+    let wheeled = scale(&rt).unwrap();
+    rt.wheel_event(WheelEvent::new(0.0, -30.0).at(x, y).mods(ctrl));
+    settle(&mut rt);
+    let back = scale(&rt).unwrap();
+    assert!(
+        (wheeled - out).abs() > 0.01 && (back - out).abs() < 0.01,
+        "Ctrl+wheel zooms and comes back: {out} {wheeled} {back}"
+    );
+    assert!(element(&rt, keys::DIAGRAM).is_none(), "zooming does not open the viewer");
+}

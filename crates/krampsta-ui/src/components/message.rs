@@ -104,7 +104,7 @@ fn part(s: &KrampstaApp, session: SessionId, m: &Message, p: &Part<'_>, index: u
             // Each word fades in as it comes out; a finished message mounts whole.
             // Once written whole, its diagrams are canvases to move around (`diagram_open.rs`).
             let inline = (!streaming && shown.contains("```mermaid"))
-                .then(|| diagram_open::canvases(s, session, m.id, index, shown, &style));
+                .then(|| diagram_open::canvases(s, session, m.id, index, shown, &style, k));
             let mut body = Markdown::new((*shown).to_owned())
                 .style(style)
                 .streaming(streaming)
