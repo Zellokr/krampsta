@@ -32,8 +32,9 @@ pub enum GitDone {
     WorktreeRemoved(Option<String>),
     /// The new commit's short hash and subject.
     Committed(String),
-    /// A commit message the engine proposed ([`AgentHost::propose_commit_message`]).
-    Message(String),
+    /// A commit message the engine proposed ([`AgentHost::propose_commit_message`]), and the
+    /// tokens it took.
+    Message(String, krampsta_core::Usage),
 }
 
 /// The answer to [`AgentHost::git`]: which request it answers, and how it went.
@@ -95,7 +96,7 @@ impl AgentHost {
             let result = match read.unwrap_or_else(|e| Err(format!("Git stopped abnormally: {e}"))) {
                 Ok(context) => crate::commit::propose(engine, &handle, context, cancel)
                     .await
-                    .map(GitDone::Message)
+                    .map(|(message, usage)| GitDone::Message(message, usage))
                     .map_err(|e| e.to_string()),
                 Err(why) => Err(why),
             };

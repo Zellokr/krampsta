@@ -124,6 +124,8 @@ pub struct KrampstaApp {
     pub collapsed_groups: HashSet<Option<PathBuf>>,
     /// The names and colours picked for workspaces, by folder (`looks.rs`).
     pub looks: std::collections::BTreeMap<PathBuf, crate::looks::Look>,
+    /// Tokens no session counts, such as a commit message's (`side_usage.rs`).
+    pub side_usage: Vec<crate::side_usage::SideUsage>,
     /// The folder being opened in the background, if one is.
     pub opening_project: Option<PathBuf>,
     /// Folders open when the app last closed, opening again off screen (`workspaces.rs`).
@@ -321,6 +323,7 @@ impl KrampstaApp {
             asks: 0,
             collapsed_groups: HashSet::new(),
             looks: std::collections::BTreeMap::new(),
+            side_usage: Vec::new(),
             opening_project: None,
             reopening: HashSet::new(),
             closed: Vec::new(),

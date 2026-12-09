@@ -193,6 +193,10 @@ lee aquí la sección de lo que vayas a tocar.
   - `stats.rs` (uso de todas las sesiones por día y por proyecto, para Settings › Usage,
     `views/usage.rs`: cada ejecución se fecha al empezar con `Session::date_run` y sus tokens van a
     `Session::by_day`, por día y modelo; el día es el local, con `chrono`, o el que fija una escena).
+  - `side_usage.rs` (tokens que no son de ninguna sesión, como los del mensaje de commit: el
+    agente los devuelve con `GitDone::Message`, se suman por día, proyecto y modelo en
+    `KrampstaApp::side_usage`, se guardan en `Prefs::side_usage` y `stats.rs` los cuenta como los
+    de una sesión). `Cost::Unpriced` lleva la parte con precio, que se muestra como «$1.80 + no price».
   - `attention.rs` (también pide una notificación del sistema con `WindowAttention::notify`, que por
     defecto no hace nada: la implementa `krampsta-app/src/notify.rs` con `rune-notify`, en un hilo
     propio porque en Linux la primera llamada espera al bus de sesión; los tests nunca notifican).

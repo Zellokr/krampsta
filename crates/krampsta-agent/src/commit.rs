@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use krampsta_core::{AgentEvent, Message, MessageId, MessageRole, RunId, SessionId};
+use krampsta_core::{AgentEvent, Message, MessageId, MessageRole, RunId, SessionId, Usage};
 
 use crate::CancellationToken;
 use crate::engine::{AgentEngine, AgentError, RunContext, RunRequest};
@@ -17,13 +17,13 @@ body, wrapped at 72 columns, saying what changed and why, never how the diff loo
 only: no quotes, no code fence, no commentary.";
 
 /// Asks `engine` for a commit message for `context`. Its text, cleaned of a fence or quotes the
-/// model may have put around it anyway.
+/// model may have put around it anyway, and the tokens the request used (no session counts them).
 pub async fn propose(
     engine: Arc<dyn AgentEngine>,
     handle: &tokio::runtime::Handle,
     context: String,
     cancel: CancellationToken,
-) -> Result<String, AgentError> {
+) -> Result<(String, Usage), AgentError> {
     let (events, received) = std::sync::mpsc::channel();
     let (session, run) = (SessionId(0), RunId(0));
     let ctx = RunContext::new(session, run, events, Arc::new(|| {}), cancel, None, Default::default());
@@ -35,10 +35,12 @@ pub async fn propose(
         Ok(result) => result,
         Err(join) => Err(AgentError::Provider(format!("engine task ended abnormally: {join}"))),
     };
-    let mut text = String::new();
+    let (mut text, mut usage) = (String::new(), Usage::default());
     for event in received.try_iter() {
-        if let AgentEvent::TextDelta { text: delta, .. } = event.event {
-            text.push_str(&delta);
+        match event.event {
+            AgentEvent::TextDelta { text: delta, .. } => text.push_str(&delta),
+            AgentEvent::Usage { usage: used, .. } => usage += used,
+            _ => {}
         }
     }
     result?;
@@ -47,7 +49,7 @@ pub async fn propose(
     if message.is_empty() {
         return Err(AgentError::Provider("the model wrote no commit message".into()));
     }
-    Ok(message)
+    Ok((message, usage))
 }
 
 /// `reply` without a code fence or quotes around it, and without trailing spaces on its lines.

@@ -15,6 +15,8 @@ pub struct CommitForm {
     pub message: TextEdit,
     /// The message the agent is writing: the request's number and how to stop it.
     pub(crate) writing: Option<(u64, CancellationToken)>,
+    /// Where and with which model it is being written, to count its tokens there.
+    pub(crate) writing_for: Option<(Option<std::path::PathBuf>, String, Option<String>)>,
     /// The commit Git is making, by its request's number.
     pub(crate) committing: Option<u64>,
     /// The last commit made here, as Git names it (short hash and subject), until the next edit.
@@ -47,6 +49,9 @@ impl KrampstaApp {
         let ask = self.next_ask();
         let cancel = CancellationToken::new();
         self.repo.commit.writing = Some((ask, cancel.clone()));
+        let root = self.project.as_ref().map(|p| p.root.clone());
+        let billed = self.engine.selection.clone();
+        self.repo.commit.writing_for = Some((root, billed.provider, billed.model));
         self.repo.commit.done = None;
         if let Err(e) = self.agent.propose_commit_message(self.tools.clone(), ask, cancel) {
             self.repo.commit.writing = None;
@@ -81,8 +86,14 @@ impl KrampstaApp {
         let commit = &mut self.repo.commit;
         if commit.writing.as_ref().is_some_and(|(asked, _)| *asked == ask) {
             commit.writing = None;
+            let spent = commit.writing_for.take();
             match result {
-                Ok(GitDone::Message(message)) => {
+                Ok(GitDone::Message(message, usage)) => {
+                    // No session counts these tokens: they go to the usage lists apart.
+                    if let Some((root, provider, model)) = spent {
+                        self.count_side_usage(root, provider, model, *usage);
+                    }
+                    let commit = &mut self.repo.commit;
                     let focused = commit.message.focused;
                     commit.message = TextEdit::new(message.as_str());
                     commit.message.set_caret(message.len());
@@ -141,7 +152,7 @@ mod tests {
         let mut app = app();
         app.write_commit_message();
         let (ask, _) = app.repo.commit.writing.clone().unwrap();
-        app.land_git(vec![GitAnswer { ask, result: Ok(GitDone::Message("Add jitter".into())) }]);
+        app.land_git(vec![GitAnswer { ask, result: Ok(GitDone::Message("Add jitter".into(), Default::default())) }]);
         assert_eq!(app.repo.commit.message.text, "Add jitter");
         assert!(!app.repo.commit.is_writing());
 

@@ -59,6 +59,10 @@ fn the_agent_writes_the_message_and_commit_hands_it_to_git() {
     let written = app.repo.commit.message.text.clone();
     assert!(!written.trim().is_empty(), "the simulated engine wrote something");
     assert_eq!(app.notice, None);
+    // Its tokens count apart, in the workspace it was written for.
+    assert_eq!(app.side_usage.len(), 1, "the request's tokens are counted");
+    assert_eq!(app.side_usage[0].project.as_deref(), Some(std::path::Path::new("/code/app")));
+    assert!(!app.side_usage[0].usage().is_empty());
 
     app.commit_message().text = "Add jitter to the retry backoff".into();
     app.commit_changes();

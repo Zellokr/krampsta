@@ -162,7 +162,7 @@ impl KrampstaApp {
                     self.refresh_branches();
                 }
                 Ok(
-                    GitDone::Worktree(_) | GitDone::Committed(_) | GitDone::Message(_) | GitDone::WorktreeRemoved(_),
+                    GitDone::Worktree(_) | GitDone::Committed(_) | GitDone::Message(..) | GitDone::WorktreeRemoved(_),
                 ) => {}
                 Err(why) if self.repo.branches.switching.take().is_some() => self.notice = Some(why),
                 Err(why) => self.repo.branches.listing = Listing::Failed(why),

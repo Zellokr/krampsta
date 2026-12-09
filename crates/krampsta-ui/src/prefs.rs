@@ -43,6 +43,8 @@ pub struct Prefs {
     pub prices: Vec<SavedPrice>,
     /// The names and colours picked for workspaces, by folder (`looks.rs`).
     pub looks: BTreeMap<PathBuf, crate::looks::Look>,
+    /// Tokens no session counts (`side_usage.rs`).
+    pub side_usage: Vec<crate::side_usage::SideUsage>,
 }
 
 /// A model's price as the settings file keeps it (dollars per million tokens).
@@ -101,6 +103,7 @@ impl KrampstaApp {
         }
         self.collapsed_groups = prefs.collapsed.iter().cloned().collect();
         self.looks = prefs.looks.clone();
+        self.side_usage = prefs.side_usage.clone();
         // The workspaces open at close come back off screen, the one on screen then too when
         // the app was started in another folder.
         let roots: Vec<PathBuf> = prefs.workspaces.iter().chain(&prefs.project).cloned().collect();
@@ -141,6 +144,7 @@ impl KrampstaApp {
                 })
                 .collect(),
             looks: self.looks.clone(),
+            side_usage: self.side_usage.clone(),
         }
     }
 
@@ -160,6 +164,7 @@ impl KrampstaApp {
             && p.collapsed.len() == self.collapsed_groups.len()
             && p.collapsed.iter().all(|g| self.collapsed_groups.contains(g))
             && p.looks == self.looks
+            && p.side_usage == self.side_usage
             // `saved` always comes from `prefs_now`, in the map's (sorted) order.
             && p.prices.len() == self.prices.len()
             && p.prices.iter().zip(&self.prices).all(|(saved, ((provider, model), price))| {

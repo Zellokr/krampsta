@@ -75,7 +75,10 @@ impl KrampstaApp {
         let today = self.today();
         let since = today.plus(1 - DAYS);
         let mut days: Vec<(Day, Usage, Cost)> = Vec::new();
-        for used in self.sessions.iter().flat_map(|s| &s.by_day).filter(|d| d.day >= since && d.day <= today) {
+        // With the tokens no session counts (`side_usage.rs`).
+        let side: Vec<DayUsage> = self.side_usage.iter().map(|s| s.day_usage()).collect();
+        let all = self.sessions.iter().flat_map(|s| &s.by_day).chain(&side);
+        for used in all.filter(|d| d.day >= since && d.day <= today) {
             let cost = self.day_cost(used);
             match days.iter_mut().find(|(day, ..)| *day == used.day) {
                 Some((_, usage, total)) => {
@@ -102,6 +105,16 @@ impl KrampstaApp {
                     *total = total.plus(cost);
                 }
                 None => projects.push((root, session.usage, cost)),
+            }
+        }
+        for side in &self.side_usage {
+            let (usage, cost) = (side.usage(), self.day_cost(&side.day_usage()));
+            match projects.iter_mut().find(|(r, ..)| *r == side.project()) {
+                Some((_, total_usage, total)) => {
+                    *total_usage += usage;
+                    *total = total.plus(cost);
+                }
+                None => projects.push((side.project(), usage, cost)),
             }
         }
         projects.sort_by_key(|(_, usage, _)| std::cmp::Reverse(usage.input + usage.output));
@@ -167,6 +180,22 @@ mod tests {
         s.apply(&AgentEvent::Usage { run: RunId(id), usage: Usage { input, output } });
         s.apply(&AgentEvent::Completed { run: RunId(id) });
         s
+    }
+
+    #[test]
+    fn tokens_spent_on_the_side_count_in_their_day_and_project() {
+        let mut app = app();
+        app.sessions = vec![ran(1, Some("/code/api"), today(), Some("gpt"), 1_000_000, 0)];
+        let used = Usage { input: 0, output: 100_000 };
+        app.count_side_usage(Some(PathBuf::from("/code/api")), "openai".into(), Some("gpt".into()), used);
+        app.count_side_usage(Some(PathBuf::from("/code/web")), "openai".into(), Some("other".into()), used);
+        let days = app.usage_by_day();
+        assert_eq!(days[0].usage, Usage { input: 1_000_000, output: 200_000 });
+        assert_eq!(days[0].cost, Cost::Unpriced(2.0), "$1 + $1 priced, and a model with no price");
+        let projects = app.usage_by_project();
+        let api = projects.iter().find(|p| p.label == "api").unwrap();
+        assert_eq!((api.usage, api.cost), (Usage { input: 1_000_000, output: 100_000 }, Cost::Known(2.0)));
+        assert!(projects.iter().any(|p| p.label == "web"), "a project only the side tokens touched");
     }
 
     #[test]

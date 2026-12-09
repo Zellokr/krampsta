@@ -180,6 +180,7 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   serie), y Settings › Usage suma todas las sesiones: tokens y coste por día (los últimos 30) y por
   proyecto. Los días cuentan desde esta versión; las sesiones anteriores suman sólo por proyecto.
   Si algún modelo usado no tiene precio, el coste dice la parte conocida («$1.80 + no price»).
+  Los tokens que gasta escribir un mensaje de commit también cuentan, en su proyecto y su día.
 - **Aviso en segundo plano**: si una ejecución termina o un comando pide permiso con la ventana
   detrás, el botón de la barra de tareas parpadea y cuenta las sesiones que te esperan (en macOS,
   el número sale en el Dock); al volver a la ventana se apaga. Además sale una notificación del

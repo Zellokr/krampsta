@@ -50,6 +50,7 @@ mod scenes;
 pub mod search;
 pub mod servers;
 pub mod session_view;
+pub mod side_usage;
 pub mod state;
 pub mod stats;
 pub mod tabs;
