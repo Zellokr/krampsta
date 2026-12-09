@@ -6,7 +6,7 @@ use rune::{El, Tx, col, el, row, text};
 use rune_kit::diff::DiffView;
 use rune_kit::{
     Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Select, SelectAppearance,
-    TextInput,
+    TextArea, TextInput,
 };
 
 use crate::components::empty::Empty;
@@ -49,7 +49,7 @@ pub fn refresh(k: &Kit) -> El {
 
 pub fn body(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     let bar = branch_bar(s, k, layer);
-    col().w_full().grow(1.0).min_h(0.0).children(bar).child(diff(s, k))
+    col().w_full().grow(1.0).min_h(0.0).children(bar).children(commit_box(s, k)).child(diff(s, k))
 }
 
 /// What differs from the last commit, or why nothing shows.
@@ -176,4 +176,67 @@ fn branch_bar(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
             .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap());
     }
     Some(bar.child(el().w_full().h(1.0).fill(k.c.border_weak).mt(0.0)))
+}
+
+/// Under the branch bar, while there is something to commit: the message (which the agent can
+/// write from the diff) and Commit. After a commit, the line naming it. `commit.rs` does the rest.
+fn commit_box(s: &KrampstaApp, k: &Kit) -> Option<El> {
+    let repo = &s.repo;
+    let form = &repo.commit;
+    let changed = !repo.diff.files().is_empty() || !repo.skipped.is_empty();
+    if matches!(repo.listing, Listing::Failed(_)) || !(changed || form.done.is_some() || form.is_committing()) {
+        return None;
+    }
+    let mut part = col().w_full().px(12.0).py(8.0).gap(8.0);
+    if changed || form.is_committing() {
+        let writing = form.is_writing();
+        let committing = form.is_committing();
+        let message = TextArea::new(&form.message)
+            .placeholder(if writing { "Krampsta is writing the message…" } else { "Commit message" })
+            .label("Commit message")
+            .width(None)
+            .auto_grow(2, 8)
+            .return_inserts_newline(true)
+            .read_only(writing)
+            .on_edit(|s: &mut KrampstaApp| s.commit_message())
+            .on_submit(|s: &mut KrampstaApp, _: &mut Tx| s.commit_changes())
+            .build(k)
+            .key(keys::GIT_COMMIT_MESSAGE);
+        let write = Button::new(if writing { "Stop writing" } else { "Write message" })
+            .icon(if writing { &icons::STOP } else { &icons::PENCIL })
+            .variant(ButtonVariant::GhostMuted)
+            .control_size(ControlSize::Small)
+            .help("Have the agent write the message from the diff, with the model picked in the composer")
+            .disabled(committing)
+            .on_press(|s: &mut KrampstaApp| s.write_commit_message())
+            .build(k)
+            .key(keys::GIT_COMMIT_WRITE);
+        let commit = Button::new(if committing { "Committing…" } else { "Commit" })
+            .icon(&icons::CHECK)
+            .variant(if committing { ButtonVariant::Loading } else { ButtonVariant::Submit })
+            .control_size(ControlSize::Small)
+            .help(if cfg!(target_os = "macos") {
+                "Commit every change shown (⌘Return)"
+            } else {
+                "Commit every change shown (Ctrl+Enter)"
+            })
+            .disabled(committing || writing || form.message.text.trim().is_empty())
+            .on_press(|s: &mut KrampstaApp| s.commit_changes())
+            .build(k)
+            .key(keys::GIT_COMMIT);
+        part = part
+            .child(message)
+            .child(row().w_full().gap(8.0).items_center().child(write).child(row().grow(1.0)).child(commit));
+    }
+    if let Some(done) = &form.done {
+        part = part.child(
+            row()
+                .key(keys::GIT_COMMIT_DONE)
+                .gap(6.0)
+                .items_center()
+                .child(text("Committed").font(k.ty.small_medium).color(k.c.success.icon))
+                .child(text(done.clone()).font(k.ty.small).color(k.c.text_muted).truncate().shrink().min_w(0.0)),
+        );
+    }
+    Some(part.child(el().w_full().h(1.0).fill(k.c.border_weak)))
 }

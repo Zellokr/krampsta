@@ -47,7 +47,12 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   y la saca, desde la actual, en una carpeta propia junto al repositorio
   (`<repositorio>.worktrees/<rama>`), que se abre como otro workspace con una sesión nueva: dos
   agentes trabajan a la vez sin pisarse los archivos. Una rama que ya está en otro worktree no
-  sale en el selector (Git no deja sacarla dos veces). Y a **Files**: el árbol
+  sale en el selector (Git no deja sacarla dos veces). Debajo, mientras hay algo que confirmar, el mensaje del
+  **commit**: «Write message» hace que el agente lo escriba a partir del diff (con el modelo elegido
+  en el composer y el estilo de los últimos commits; pulsarlo otra vez lo para), y **Commit**
+  (`Ctrl+Enter` / `⌘Return` en el campo) confirma todo lo que difiere en la carpeta del proyecto,
+  archivos nuevos incluidos, sin tocar el resto del repositorio. No con un agente trabajando en
+  ese workspace; si Git se niega (falta tu nombre, un hook falla), lo dice y el mensaje se queda. Y a **Files**: el árbol
   de archivos del proyecto (`Tree` de rune-kit), como lo deja `.gitignore`, con un filtro y una marca
   en los archivos (y carpetas) con cambios propuestos; abrir un archivo (doble clic o Enter) añade
   su ruta al mensaje.

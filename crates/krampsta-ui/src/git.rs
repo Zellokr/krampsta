@@ -20,6 +20,8 @@ pub struct RepoView {
     pub truncated: bool,
     /// The repository's branches (`branches.rs`).
     pub branches: crate::branches::Branches,
+    /// The commit box (`commit.rs`).
+    pub commit: crate::commit::CommitForm,
     /// The number of the last request; answers to older ones are dropped.
     ask: u64,
 }
@@ -35,6 +37,7 @@ impl Default for RepoView {
             skipped: Vec::new(),
             truncated: false,
             branches: crate::branches::Branches::default(),
+            commit: crate::commit::CommitForm::default(),
             ask: 0,
         }
     }

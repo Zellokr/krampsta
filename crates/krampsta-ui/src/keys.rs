@@ -380,3 +380,10 @@ pub const MENTIONS: &str = "krampsta-mentions";
 pub fn mention(index: usize) -> String {
     format!("krampsta-mention-{index}")
 }
+
+/// The commit box over the Git view's diff (`commit.rs`): the message, the button that has the
+/// agent write it, Commit, and the line naming the commit just made.
+pub const GIT_COMMIT_MESSAGE: &str = "krampsta-git-commit-message";
+pub const GIT_COMMIT_WRITE: &str = "krampsta-git-commit-write";
+pub const GIT_COMMIT: &str = "krampsta-git-commit";
+pub const GIT_COMMIT_DONE: &str = "krampsta-git-commit-done";

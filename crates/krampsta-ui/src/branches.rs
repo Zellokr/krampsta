@@ -117,6 +117,10 @@ impl KrampstaApp {
     pub(crate) fn land_git(&mut self, answers: Vec<GitAnswer>) -> bool {
         let mut changed = false;
         for GitAnswer { ask, result } in answers {
+            if self.land_commit(ask, &result) {
+                changed = true;
+                continue;
+            }
             if self.worktree.making.as_ref().is_some_and(|(made, _)| *made == ask) {
                 self.worktree.making = None;
                 changed = true;
@@ -149,7 +153,7 @@ impl KrampstaApp {
                     self.disk_changed();
                     self.refresh_branches();
                 }
-                Ok(GitDone::Worktree(_)) => {}
+                Ok(GitDone::Worktree(_) | GitDone::Committed(_) | GitDone::Message(_)) => {}
                 Err(why) if self.repo.branches.switching.take().is_some() => self.notice = Some(why),
                 Err(why) => self.repo.branches.listing = Listing::Failed(why),
             }

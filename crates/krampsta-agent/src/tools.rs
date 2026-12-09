@@ -198,4 +198,18 @@ pub trait Toolbox: Send + Sync + 'static {
         let _ = branch;
         Err("no project folder is open".into())
     }
+
+    /// What the agent reads to propose a commit message: the project's uncommitted changes as a
+    /// unified diff (capped), the new files' names and the last commits' subjects. Blocking, as
+    /// `repo_diff`.
+    fn commit_context(&self) -> Result<String, String> {
+        Err("no project folder is open".into())
+    }
+
+    /// Commits everything that differs in the project folder, new files too, with `message`;
+    /// the new commit's short hash and subject. Blocking, as `repo_diff`.
+    fn commit(&self, message: &str) -> Result<String, String> {
+        let _ = message;
+        Err("no project folder is open".into())
+    }
 }

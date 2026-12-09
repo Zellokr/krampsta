@@ -102,6 +102,14 @@ impl Toolbox for ToolSet {
         self.local.as_ref().ok_or_else(no_folder)?.add_worktree(branch)
     }
 
+    fn commit_context(&self) -> Result<String, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.commit_context()
+    }
+
+    fn commit(&self, message: &str) -> Result<String, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.commit(message)
+    }
+
     fn files(&self) -> Result<ProjectFiles, String> {
         match &self.local {
             Some(local) => local.files(),

@@ -15,6 +15,7 @@
 
 mod catalog;
 pub mod command;
+pub mod commit;
 pub mod compact;
 mod engine;
 mod host;

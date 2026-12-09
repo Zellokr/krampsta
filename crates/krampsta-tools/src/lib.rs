@@ -7,6 +7,7 @@
 
 mod branches;
 mod command;
+mod commit;
 mod edit;
 mod fetch;
 mod git;
@@ -324,6 +325,14 @@ impl Toolbox for Workspace {
 
     fn add_worktree(&self, branch: &str) -> Result<std::path::PathBuf, String> {
         branches::add_worktree(&self.project, branch)
+    }
+
+    fn commit_context(&self) -> Result<String, String> {
+        commit::context(&self.project)
+    }
+
+    fn commit(&self, message: &str) -> Result<String, String> {
+        commit::commit(&self.project, message)
     }
 
     fn files(&self) -> Result<ProjectFiles, String> {

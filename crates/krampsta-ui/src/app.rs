@@ -369,6 +369,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     // The "Git" view: the example changes, written and not committed yet, and a binary file.
     ("git", crate::git::scene),
     ("worktree", crate::git::worktree_scene),
+    ("commit", crate::commit::scene),
     ("mcp-servers", |s| {
         // Settings shows the providers too: the stills assign them, never the machine's own.
         stage_accounts(s, false);

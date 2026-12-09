@@ -25,7 +25,9 @@ lee aquí la sección de lo que vayas a tocar.
   en orden, en un hilo bloqueante, y responde con un `Restored`), `ToolServers` (cómo ve la UI los servidores MCP: estado por servidor y
   versión; `FixedServers` para escenas y tests), `replay` (qué vuelve al modelo de los turnos
   anteriores: sus herramientas recortadas por antigüedad, y el resumen en lugar de lo que cubre;
-  `HISTORY_BUDGET`), `compact` (resumir la conversación antes de una ejecución) y `plan`
+  `HISTORY_BUDGET`), `compact` (resumir la conversación antes de una ejecución), `commit` (el mensaje de commit
+  que propone el motor elegido: una petición oculta sin herramientas ni sesión, como la del resumen,
+  con lo que da `Toolbox::commit_context`; `AgentHost::propose_commit_message`) y `plan`
   (`update_plan`: el plan del modelo para una tarea de varios pasos; no guarda nada, cada llamada
   lleva el plan entero y la tarjeta lo dibuja desde sus argumentos con `Plan::parse`). No depende de Rune.
 - `crates/krampsta-providers` — motores reales: `sse` (parser), `http` (cliente `reqwest`, petición
@@ -119,7 +121,11 @@ lee aquí la sección de lo que vayas a tocar.
     repositorio y lo abre como workspace con una sesión nueva. Git corre en las herramientas
     (`Toolbox::branches`, `switch_branch`, `add_worktree`, en `krampsta-tools/src/branches.rs`)
     por `AgentHost::git` (`host/git.rs`) y vuelve por `pump`; las ramas viven en el `RepoView`
-    de cada workspace); el panel con su selector es `views/inspector.rs`.
+    de cada workspace), `commit.rs` (bajo la barra de ramas: el mensaje, que escribe el agente con
+    `AgentHost::propose_commit_message`, y Commit, `GitAsk::Commit`; las dos respuestas llegan con las
+    de Git, `land_commit`, y el `CommitForm` vive en el `RepoView`; en las herramientas,
+    `krampsta-tools/src/commit.rs`: `git add --all -- .` y `git commit --only -- .`, para no llevarse
+    lo preparado fuera del proyecto); el panel con su selector es `views/inspector.rs`.
   - `components/summary.rs` (el resumen de mensajes anteriores en el chat: una línea con su
     cabecera, plegada; se abre como el razonamiento, con `open_reasoning`).
   - `rewind.rs` (volver a antes de un mensaje del usuario: `Confirm::Rewind` en `menus.rs`, el

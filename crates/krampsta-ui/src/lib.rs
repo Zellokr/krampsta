@@ -17,6 +17,7 @@ pub mod approvals;
 pub mod attention;
 pub mod branches;
 pub mod changes;
+pub mod commit;
 pub mod components;
 pub mod costs;
 pub mod diagram;
