@@ -23,8 +23,12 @@ use crate::theme;
 const NEW_SHORTCUT: &str = if cfg!(target_os = "macos") { "⌘N" } else { "Ctrl+N" };
 const OPEN_SHORTCUT: &str = if cfg!(target_os = "macos") { "⌘O" } else { "Ctrl+O" };
 
-/// The fold chevron's width: the indent guide runs under its middle.
+/// The fold chevron's width.
 const FOLD: f32 = 20.0;
+
+/// Where the indent guide runs: under the middle of the project's badge (the chevron, the row's
+/// inset and half the badge), so its sessions start under the project's name and read as its.
+const GUIDE: f32 = FOLD + 8.0 + 8.0;
 
 pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     let new = SidebarRow::new("New session")
@@ -170,9 +174,9 @@ fn workspace(s: &KrampstaApp, g: Group<'_>, k: &Kit, layer: &mut Vec<El>) -> El 
         } else {
             g.sessions.iter().map(|x| session_row(s, x, k, layer)).collect()
         };
-        // The guide runs under the chevron, as a file tree's does.
+        // The guide runs under the badge, as a file tree's under its folder.
         let guide = col().w_full().gap(2.0).border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_weak).children(rows);
-        block = block.child(col().w_full().pl(FOLD / 2.0).child(guide));
+        block = block.child(col().w_full().pl(GUIDE).child(guide));
     }
     block
 }
