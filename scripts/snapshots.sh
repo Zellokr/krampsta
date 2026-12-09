@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Renders Krampsta's reference stills headlessly into assets/screenshots/ (no window, real renderer).
-# Usage: scripts/snapshots.sh            (Git Bash on Windows works)
+# Usage: scripts/snapshots.sh [--check]    (Git Bash on Windows works)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build -p krampsta-app
@@ -27,3 +27,13 @@ snap mermaid 1200x800 --scene mermaid --at 1.0
 snap mcp-add 1200x1200 --scene mcp-add
 snap send-message 1200x800 --script scripts/send-message.json --at mark:end
 "$BIN" --tree "$OUT/krampsta-tree.json" --size 1200x800 > /dev/null && echo "  $OUT/krampsta-tree.json"
+# Stills are deterministic, so the committed ones are the reference: only those listed here
+# changed (M) or are new (??), and only they need a look. `--check` fails when any did.
+changed=$(git status --porcelain -- "$OUT"/*.png)
+if [ -z "$changed" ]; then
+  echo "No still changed."
+else
+  echo "Changed stills (look at these, then commit the good ones):"
+  echo "$changed"
+  [ "${1:-}" = "--check" ] && exit 1
+fi

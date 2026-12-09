@@ -69,16 +69,17 @@ Detalles que ya costaron una iteración:
 
 ## 3. Mirar las capturas
 
-Abre cada PNG con la herramienta de lectura de imágenes y míralo entero. No des por buena una
-escena que no has mirado. Repasa en cada una:
+Abre con la herramienta de lectura de imágenes las capturas que el script lista como cambiadas
+(paso 4) y las de las pantallas que tocaste, y míralas enteras. Si cambias el tema o el layout
+general, míralas todas. No des por buena una escena que no has mirado. Repasa en cada una:
 
 1. **Solapes**: título de la barra contra la píldora de estado y el botón de cambios; texto
    contra iconos; paneles contra el contenido.
 2. **Texto cortado o mal partido**: palabras sueltas por línea (columna demasiado estrecha),
    títulos sin «…», código que se sale del bloque.
 3. **Contenido crudo**: `**`, `` ` ``, `_` visibles fuera del Markdown (previews, títulos).
-4. **Fuera de la ventana**: composer, píldora y transcript dentro de los bordes; nada tapado
-   por la sidebar o el panel de cambios.
+4. **Fuera de la ventana**: `tests/scenes.rs` ya comprueba que ninguna escena dibuja fuera, a
+   1200×800 y a la ventana mínima; a ojo, que nada quede tapado por la sidebar o el panel de cambios.
 5. **Estados**: cada uno se distingue (spinner en `running`, punto verde en `completed`, tarjeta
    con borde rojo en `failed`, «Run cancelled.» en `cancelled`) y la fila de la sidebar lo refleja.
 6. **Tema**: solo tokens del kit OpenCode (`theme.rs`); nada de colores sueltos. Contraste del
@@ -91,20 +92,17 @@ Si dudas de una medida, abre el árbol (`--tree`) y compara los `rect`/`visible`
 
 ## 4. Comparar antes y después
 
-Las capturas versionadas son la referencia. Tras `scripts/snapshots.sh`:
-
-```bash
-git status --short assets/screenshots/
-```
-
-Como el render es determinista, solo deben aparecer modificadas las capturas de las pantallas
-que querías cambiar. Una captura modificada que no esperabas es una regresión: mírala.
+Las capturas versionadas son la referencia. Al terminar, `scripts/snapshots.sh` lista las que
+cambiaron (`M`) o son nuevas (`??`) respecto a git; con `--check` además falla si hay alguna.
+Como el render es determinista, solo deben aparecer las de las pantallas que querías cambiar.
+Una captura modificada que no esperabas es una regresión: mírala.
 
 ## 5. Cerrar
 
 - Corrige, vuelve al paso 1 y repite hasta que todo esté limpio.
 - Si el cambio añade un estado visual nuevo, añade su escena a `SCENES` en
-  `crates/krampsta-ui/src/app.rs` y a la lista de `scripts/snapshots.sh`.
+  `crates/krampsta-ui/src/app.rs` y a la lista de `scripts/snapshots.sh`. `tests/scenes.rs` la
+  recorre sola.
 - Si añade una interacción, cúbrela en `crates/krampsta-ui/tests/ui.rs` (clic por clave
   `krampsta-*`, `Ime::Commit` para teclear, `pump_until_finished` para el agente).
 - Al informar, di qué escenas miraste y qué corregiste; si no pudiste renderizar (sin GPU),

@@ -299,6 +299,7 @@ pub const SESSION_SEARCH_EMPTY: &str = "krampsta-session-search-empty";
 pub const PALETTE: &str = "krampsta-palette";
 pub const PALETTE_INPUT: &str = "krampsta-palette-input";
 pub const PALETTE_EMPTY: &str = "krampsta-palette-empty";
+pub const PALETTE_LIST: &str = "krampsta-palette-list";
 
 pub fn palette_item(index: usize) -> String {
     format!("krampsta-palette-item-{index}")

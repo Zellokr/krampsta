@@ -1,7 +1,7 @@
 //! The command palette's dialog: a field, and under it the rows that match (a name, and a
 //! shortcut or project on the right), the active one filled. What it does lives in `palette.rs`.
 
-use rune::{El, Key, Tx, col, row, text};
+use rune::{El, Key, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Dialog, Kit, TextInput};
 
 use crate::keys;
@@ -22,10 +22,12 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
         .on_key(|s: &mut KrampstaApp, ev, tx: &mut Tx| match ev.key {
             Key::Up => {
                 s.palette_move(-1);
+                tx.scroll_into_view(keys::palette_item(s.palette.active));
                 true
             }
             Key::Down => {
                 s.palette_move(1);
+                tx.scroll_into_view(keys::palette_item(s.palette.active));
                 true
             }
             Key::Enter => {
@@ -62,13 +64,21 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
         }
         if active { line.fill(k.c.layer_02) } else { line }
     });
-    let mut list = col().w_full().gap(2.0).children(rows);
+    // The rows scroll when the window is too short for all of them; the field stays put.
+    let mut list = col()
+        .key(keys::PALETTE_LIST)
+        .w_full()
+        .gap(2.0)
+        .shrink()
+        .min_h(0.0)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .children(rows);
     if palette.entries.is_empty() {
         list = list.child(
             text("Nothing matches").font(k.ty.small).color(k.c.text_faint).px(10.0).py(8.0).key(keys::PALETTE_EMPTY),
         );
     }
-    let body = col().w_full().gap(8.0).px(12.0).pb(12.0).child(field).child(list);
+    let body = col().w_full().gap(8.0).px(12.0).pb(12.0).shrink().min_h(0.0).child(field).child(list);
     Dialog::new(keys::PALETTE, "Commands")
         .open(true)
         .fit()

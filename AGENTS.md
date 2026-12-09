@@ -28,7 +28,7 @@ cargo fmt --all -- --check
 cargo check --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-bash scripts/snapshots.sh   # y mira las PNG: compilar no prueba que la UI esté bien
+bash scripts/snapshots.sh   # lista las capturas que cambiaron: míralas, compilar no basta
 ```
 
 ## Rune y la UI
@@ -50,6 +50,25 @@ bash scripts/snapshots.sh   # y mira las PNG: compilar no prueba que la UI esté
   `verify-ui`.
 - Parches: `[patch.crates-io]` del `Cargo.toml` raíz replica los de Rune, todos al mismo SHA.
   Para actualizar, «Actualizar Rune» del README.
+
+### Trampas conocidas
+
+Errores que ya costaron tiempo, con su arreglo. Añade aquí el siguiente, en una línea.
+
+- Un `Dialog::fit()` se limita al alto de la ventana, pero su contenido no encoge solo: la lista
+  larga va en un `.scroll(..)` con `.shrink().min_h(0.0)` (y su columna padre igual). **Sin
+  `.grow`**: en un diálogo `fit`, `.grow` deja la lista en 0 pt.
+- Una lista que se recorre con flechas desde otro control (un campo) no sigue a la fila activa
+  sola: llama a `tx.scroll_into_view(clave_de_la_fila)` en el manejador de la tecla.
+- Nada encoge por defecto: en una fila, sólo cede lo que lleva `.shrink()`; texto que puede
+  cortarse, `.shrink().truncate()`.
+- `ElementInfo::visible` es un rect `[x, y, w, h]`, no un `bool`. En los tests, `Runtime` no
+  ejecuta `poll` ni `on_key` de `AppSpec` (llama a `s.pump()` tú) y una tecla sólo llega al
+  control con foco: haz clic en él antes, aunque la escena marque `focused`.
+- Windows bloquea el `.exe` en marcha: con Krampsta abierto, compila o captura con
+  `CARGO_TARGET_DIR=target/snapshots`.
+- Mensajes `rune: … (debug builds only)` en la salida de tests o capturas: son avisos de layout
+  reales (p. ej. un scroll de 0 pt). Arréglalos, no los ignores.
 
 ## Agente, herramientas y permisos
 
@@ -80,7 +99,7 @@ bash scripts/snapshots.sh   # y mira las PNG: compilar no prueba que la UI esté
   a `spawn_blocking`; canales acotados salvo razón escrita.
 - Tests unitarios al final de cada archivo; de interacción en `crates/krampsta-ui/tests/` con
   `rune::Runtime` (ver `tests/ui.rs`: `click`, `type_text` con `Ime::Commit`, `press`,
-  `pump_until_finished`). Los `tests/*.rs` empiezan con `#![allow(clippy::unwrap_used, clippy::expect_used)]`.
+  `pump_until_finished`); `tests/scenes.rs` recorre todas las escenas a dos tamaños. Los `tests/*.rs` empiezan con `#![allow(clippy::unwrap_used, clippy::expect_used)]`.
 - Lints: no añadas `#[allow]` nuevos; si hace falta, `#[expect(lint, reason = "…")]` local.
 - Optimiza sólo con medidas (`criterion`, `dhat`, flamegraph), y pon el número antes/después en el
   commit. Más detalle de Rust idiomático en `docs/arquitectura.md`.
