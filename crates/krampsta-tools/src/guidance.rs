@@ -36,9 +36,14 @@ pub struct Skill {
 /// The project's guidance for the model, or `None` when it has neither rules nor skills. Blocks
 /// (it reads files): called when the project is opened, off the UI thread.
 pub fn read(project: &Project) -> Option<String> {
+    read_all(project).0
+}
+
+/// [`read`]'s text and the skills it lists, for the composer's `/` list.
+pub fn read_all(project: &Project) -> (Option<String>, Vec<Skill>) {
     let rules = read_rules(project);
     let skills = find_skills(project);
-    compose(rules.as_deref(), &skills)
+    (compose(rules.as_deref(), &skills), skills)
 }
 
 /// The text the model gets.

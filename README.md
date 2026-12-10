@@ -109,6 +109,12 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   adjunta como al pegarla (una por mensaje; un JPEG se envía como PNG). Un archivo del proyecto se
   menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un
   aviso, porque el agente no podría leerlo.
+- **Comandos y skills con `/`**: escribe `/` al principio del composer y una lista ofrece los
+  comandos de Krampsta (los de la paleta, como `/new-session` o `/show-git`, y `/compact` para
+  resumir la conversación ya) y las skills del proyecto (`.agents/skills`, `.claude/skills`), filtrados
+  por lo que escribes. ↑/↓ eligen, Enter o Tab lo toma y Escape la cierra. Un comando se ejecuta y
+  el `/` desaparece; una skill deja «Use the … skill (ruta): » para que sigas escribiendo. Un texto
+  que no coincide con nada (`/fail` al agente simulado) se envía tal cual.
 - **Contexto usado**: junto al interruptor «Yolo», un anillo con el porcentaje del contexto que ocupa
   la conversación (desde el último resumen). A partir del 75 % se pone en amarillo: es donde se
   resume sola antes de la siguiente ejecución. Pulsarlo la resume ya, dejando entera la última

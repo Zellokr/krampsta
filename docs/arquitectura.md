@@ -161,6 +161,10 @@ lee aquí la sección de lo que vayas a tocar.
   - `drop.rs` (archivos soltados en el composer con `El::on_drop_files`: una imagen va al hilo de
     imágenes, `Job::DraftFile`, que convierte un JPEG en PNG; un archivo del proyecto se menciona con
     `mention_in_draft`, que comparte con la vista «Files»).
+  - `slash.rs` (`/` al principio del composer: los comandos de `keymap::Command` con su nombre
+    `keymap.json` con guiones, `/compact`, y las skills que da `Toolbox::skills`, leídas al abrir el
+    proyecto con `guidance::read_all`; la lista se calcula al editar el borrador y vive en
+    `SessionView::slash`; sus teclas van antes que las del composer, en `composer_key`).
   - `context.rs` (el anillo de contexto junto al composer: `replay::estimated_bytes` frente a
     `HISTORY_BUDGET`, calculado en `pump` y al seleccionar una sesión cuando cambian sus mensajes o
     su estado, en `SessionView::context`; pulsarlo llama a `AgentHost::compact`, una ejecución que

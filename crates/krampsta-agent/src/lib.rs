@@ -47,5 +47,6 @@ pub use servers::{FixedServers, NewServer, ServerKind, ServerState, ServerStatus
 pub use store::{History, MemoryStore, SessionStore};
 pub use tokio_util::sync::CancellationToken;
 pub use tools::{
-    Access, Approval, Branch, Call, Decision, ProjectFiles, RepoChange, RepoDiff, ToolOutput, ToolSpec, Toolbox,
+    Access, Approval, Branch, Call, Decision, ProjectFiles, RepoChange, RepoDiff, SkillRef, ToolOutput, ToolSpec,
+    Toolbox,
 };

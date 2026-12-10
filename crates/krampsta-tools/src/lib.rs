@@ -69,6 +69,8 @@ pub struct Workspace {
     check_target: Option<PathBuf>,
     /// The project's `AGENTS.md` and skill list, read at open (see [`guidance`]).
     guidance: Option<Arc<str>>,
+    /// Its skills, by name (`Toolbox::skills`).
+    skills: Arc<[krampsta_agent::SkillRef]>,
 }
 
 impl Workspace {
@@ -92,7 +94,12 @@ impl Workspace {
     /// Tools over `root` whose rules and log live in `config` (tests pass a temporary folder).
     pub fn open_with(root: impl AsRef<Path>, config: Option<PathBuf>) -> std::io::Result<Self> {
         let project = Project::open(root)?;
-        let guidance = guidance::read(&project).map(Arc::from);
+        let (guidance, skills) = guidance::read_all(&project);
+        let guidance = guidance.map(Arc::from);
+        let skills = skills
+            .into_iter()
+            .map(|s| krampsta_agent::SkillRef { name: s.name, description: s.description, path: s.path })
+            .collect();
         Ok(Workspace {
             project,
             specs: specs(),
@@ -100,6 +107,7 @@ impl Workspace {
             rules: Permissions::open_with(config),
             check_target: None,
             guidance,
+            skills,
         })
     }
 
@@ -227,6 +235,10 @@ impl Toolbox for Workspace {
 
     fn guidance(&self) -> Option<Arc<str>> {
         self.guidance.clone()
+    }
+
+    fn skills(&self) -> Arc<[krampsta_agent::SkillRef]> {
+        self.skills.clone()
     }
 
     fn run(&self, name: &str, arguments: &str, call: &Call<'_>) -> Result<ToolOutput, String> {
@@ -519,6 +531,13 @@ mod tests {
         let guidance = tools.guidance().expect("the project has rules");
         assert!(guidance.contains("Use tabs."), "{guidance}");
         assert!(guidance.contains("- validate (.agents/skills/validate/SKILL.md): Check a fix."), "{guidance}");
+        // And by name, for the composer's `/` list.
+        let skills = tools.skills();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(
+            (skills[0].name.as_str(), skills[0].path.as_str()),
+            ("validate", ".agents/skills/validate/SKILL.md")
+        );
         let read =
             run(&tools, "read_file", r#"{"path": ".agents/skills/validate/SKILL.md"}"#, &CancellationToken::new());
         assert!(read.expect("the guide reads").text.contains("Run `just ci`."));

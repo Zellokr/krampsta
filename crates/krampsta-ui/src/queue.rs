@@ -102,6 +102,10 @@ impl KrampstaApp {
         if self.mention_key(session, ev) {
             return true;
         }
+        // And the `/` list (`slash.rs`).
+        if self.slash_key(session, ev, tx) {
+            return true;
+        }
         // ↑ and ↓ bring back earlier prompts (`recall.rs`).
         if self.recall_key(session, ev) {
             return true;

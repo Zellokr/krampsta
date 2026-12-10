@@ -56,6 +56,8 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
             s.notice = None;
             // An `@word` at the caret offers the project's files (`mentions.rs`).
             s.update_mention(session);
+            // A `/word` that starts the draft offers commands and skills (`slash.rs`).
+            s.update_slash(session);
         })
         .on_submit(move |s: &mut KrampstaApp, _: &mut Tx| {
             s.focus_session(session);
@@ -142,6 +144,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         (None, None) => text("Enter to send · Shift+Enter for a new line").font(k.ty.small).color(k.c.text_faint),
     };
     mentions(s, session, k, layer);
+    slash_list(s, session, k, layer);
     // The pickers keep their width; the hint gives way (and truncates) instead.
     let mut pickers = row()
         .gap(2.0)
@@ -452,4 +455,53 @@ fn context_ring(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
         chip = chip.hover(k.c.hover).on_press(move |s: &mut KrampstaApp| s.compact_now(session));
     }
     Some(chip)
+}
+
+/// The commands and skills a `/word` that starts the draft matches, in a list over the
+/// composer (`slash.rs`).
+fn slash_list(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>) {
+    let Some(slash) = s.slash(session) else { return };
+    let draft = s.draft_of(session);
+    // Edits the list doesn't hear about (a send, a recalled prompt) leave it out of date.
+    let (start, caret) = draft.range();
+    let current = start == caret && crate::slash::token(&draft.text, caret) == Some(slash.query.as_str());
+    if !draft.focused || !current {
+        return;
+    }
+    let rows = slash.matches.iter().enumerate().map(|(i, item)| {
+        let kind = match item.action {
+            crate::slash::SlashAction::Skill { .. } => "Skill",
+            _ => "",
+        };
+        let line = row()
+            .key(keys::slash_item(i))
+            .role("option")
+            .label(format!("{} — {}", item.name, item.detail))
+            .w_full()
+            .px(8.0)
+            .py(5.0)
+            .gap(10.0)
+            .items_center()
+            .radius(k.radius.sm)
+            .hover(k.c.hover)
+            .on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| s.pick_slash(session, i, tx))
+            .child(text(item.name.clone()).font(k.ty.ui_medium).color(k.c.text_base))
+            .child(text(item.detail.clone()).font(k.ty.small).color(k.c.text_faint).truncate().shrink().min_w(0.0))
+            .child(el().grow(1.0))
+            .child(text(kind).font(k.ty.small).color(k.c.text_faint));
+        if i == slash.active { line.fill(k.c.layer_02) } else { line }
+    });
+    let card = col()
+        .key(keys::SLASH)
+        .role("listbox")
+        .label("Commands and skills")
+        .w(420.0)
+        .padding(4.0)
+        .gap(2.0)
+        .radius(k.radius.md)
+        .fill(k.c.layer_01)
+        .border(1.0, k.c.border_base)
+        .children(rows);
+    let card = k.elevate(card, &k.elevation.md);
+    layer.push(card.anchored(keys::composer_field(session), Side::Top, Align::Start, 6.0));
 }

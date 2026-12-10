@@ -45,6 +45,10 @@ pub struct SessionView {
     pub(crate) mention: Option<crate::mentions::Mention>,
     /// The `@` whose list Escape closed (its offset), so it stays closed while typed on.
     pub(crate) mention_closed: Option<usize>,
+    /// The `/word` that starts the draft and its matches (`slash.rs`).
+    pub(crate) slash: Option<crate::slash::Slash>,
+    /// Escape closed the `/` list: it stays closed until the draft no longer starts with `/`.
+    pub(crate) slash_closed: bool,
     /// The files it changed, over its composer (`touched.rs`).
     pub(crate) touched: crate::touched::Touched,
     /// How much of the context its conversation takes (`context.rs`).
@@ -68,6 +72,8 @@ impl Default for SessionView {
             diagrams: HashMap::new(),
             mention: None,
             mention_closed: None,
+            slash: None,
+            slash_closed: false,
             touched: crate::touched::Touched::default(),
             context: crate::context::ContextUse::default(),
         }

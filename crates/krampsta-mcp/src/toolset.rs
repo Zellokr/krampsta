@@ -41,6 +41,10 @@ impl Toolbox for ToolSet {
         self.local.as_ref().and_then(|l| l.guidance())
     }
 
+    fn skills(&self) -> Arc<[krampsta_agent::SkillRef]> {
+        self.local.as_ref().map_or_else(|| Arc::from([]), |l| l.skills())
+    }
+
     fn run(&self, name: &str, arguments: &str, call: &Call<'_>) -> Result<ToolOutput, String> {
         if name.starts_with(PREFIX) {
             return self.mcp.call(name, arguments, call.cancel);

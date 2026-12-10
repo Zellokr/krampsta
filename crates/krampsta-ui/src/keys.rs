@@ -419,3 +419,9 @@ pub fn comment_delete(index: usize) -> String {
 /// The ring beside the composer with how much of the context the conversation takes
 /// (`context.rs`); pressing it sums the conversation up.
 pub const CONTEXT: &str = "krampsta-context";
+
+/// The `/` list over the composer (`slash.rs`), and each of its rows.
+pub const SLASH: &str = "krampsta-slash";
+pub fn slash_item(index: usize) -> String {
+    format!("krampsta-slash-{index}")
+}

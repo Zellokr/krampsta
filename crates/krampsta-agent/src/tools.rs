@@ -118,6 +118,14 @@ pub struct Call<'a> {
     pub output: &'a (dyn Fn(&str) + Send + Sync),
 }
 
+/// A skill the project offers: its name, what it is for, and its guide (a path in the project).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillRef {
+    pub name: String,
+    pub description: String,
+    pub path: String,
+}
+
 /// Runs tools. Calls block (file I/O, processes): the host runs them on a blocking thread, never
 /// on the async workers or the UI thread.
 pub trait Toolbox: Send + Sync + 'static {
@@ -129,6 +137,12 @@ pub trait Toolbox: Send + Sync + 'static {
     /// I/O. A toolbox that wraps another passes its guidance on.
     fn guidance(&self) -> Option<Arc<str>> {
         None
+    }
+
+    /// The skills the project offers (`.agents/skills`), by name, read when it was opened: for
+    /// the composer's `/` list. Cheap: no I/O. A toolbox that wraps another passes them on.
+    fn skills(&self) -> Arc<[SkillRef]> {
+        Arc::from([])
     }
 
     /// Runs `name` with its JSON `arguments`. `Err` is a readable reason, which the model also
