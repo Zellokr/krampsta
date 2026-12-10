@@ -18,6 +18,8 @@ const READS: [&str; 1] = ["read_file"];
 pub struct Marks {
     /// The sessions whose agent read it, in the order they first did.
     pub read_by: Vec<SessionId>,
+    /// The sessions whose agent changed it, in the order they did.
+    pub changed_by: Vec<SessionId>,
     /// Lines added and removed by the agents, written or proposed.
     pub adds: usize,
     pub dels: usize,
@@ -104,6 +106,9 @@ impl KrampstaApp {
                 for f in &v.touched.files {
                     let marks = files.entry(tree_path(&f.path, root.as_deref())).or_default();
                     marks.changed = true;
+                    if !marks.changed_by.contains(&x.id) {
+                        marks.changed_by.push(x.id);
+                    }
                     marks.adds += f.adds;
                     marks.dels += f.dels;
                 }

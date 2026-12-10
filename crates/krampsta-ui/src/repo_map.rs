@@ -4,6 +4,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use krampsta_core::SessionId;
+use rune::Tx;
+use rune_kit::ZoomPan;
+
 use crate::center::Center;
 use crate::files::Listing;
 use crate::state::KrampstaApp;
@@ -28,12 +32,16 @@ impl Node {
 
 /// The map's state: the tree of the last file list, how it colours files, and the files that
 /// differ from the last commit.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct RepoMap {
     pub root: Node,
     pub color: ColorBy,
     /// From the last Git diff (`git.rs` lands it), as the tree names files.
     pub git: HashSet<String>,
+    /// How the map is zoomed and panned (`rune_kit::Canvas`); fits the pane until touched.
+    pub zoom: ZoomPan,
+    /// The file pressed last, its actions under the map.
+    pub picked: Option<String>,
 }
 
 /// What the rectangles' colours say.
@@ -220,9 +228,51 @@ impl KrampstaApp {
         marks
     }
 
-    /// Builds the map's tree again from the file list just landed.
+    /// Builds the map's tree again from the file list just landed. A picked file that went
+    /// goes from under the map too.
     pub(crate) fn rebuild_repo_map(&mut self) {
         self.repo_map.root = tree(&self.files.paths, &self.files.sizes);
+        if self.repo_map.picked.as_ref().is_some_and(|p| !self.files.paths.contains(p)) {
+            self.repo_map.picked = None;
+        }
+    }
+
+    /// Picks `path` on the map, or lets it go if it was picked.
+    pub fn pick_on_map(&mut self, path: &str) {
+        let same = self.repo_map.picked.as_deref() == Some(path);
+        self.repo_map.picked = if same { None } else { Some(path.to_owned()) };
+    }
+
+    /// Zooms the map onto `rect` (a folder's, in the map's own points).
+    pub fn zoom_map_to(&mut self, rect: [f32; 4], tx: &mut Tx) {
+        self.repo_map.zoom.fit_rect(rect, tx);
+    }
+
+    /// The sessions whose agent read or changed `path` this launch, those that changed it first.
+    pub fn map_sessions(&self, path: &str) -> Vec<SessionId> {
+        let Some(marks) = self.agent_map.files.get(path) else { return Vec::new() };
+        let mut out = marks.changed_by.clone();
+        out.extend(marks.read_by.iter().filter(|id| !marks.changed_by.contains(id)));
+        out.retain(|id| self.session(*id).is_some());
+        out
+    }
+
+    /// Mentions `path` in the selected session's message, back in its conversation.
+    pub fn mention_from_map(&mut self, path: &str) {
+        self.center = Center::Conversation;
+        self.open_file(path);
+    }
+
+    /// Shows `path` in the "Files" tree: the panel open, its folders open, the file chosen.
+    pub fn reveal_in_files(&mut self, path: &str) {
+        self.show_inspector(crate::files::Inspector::Files);
+        let mut at = 0;
+        while let Some(slash) = path[at..].find('/') {
+            at += slash;
+            self.files.model.set_expanded(&path[..at], true);
+            at += 1;
+        }
+        self.files.model.select(path);
     }
 }
 
@@ -244,6 +294,8 @@ pub(crate) fn scene_activity(s: &mut KrampstaApp) {
     s.repo_map.color = ColorBy::Activity;
     // Its question stays on its card: the still is the map.
     s.approvals.clear();
+    // The file being read, picked: its actions under the map.
+    s.repo_map.picked = Some("src/net/client.rs".to_owned());
 }
 
 /// The sample files' sizes, the tree built from them and the map in the middle.

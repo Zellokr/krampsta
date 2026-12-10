@@ -573,7 +573,15 @@ pub const REPO_MAP_AREA: &str = "krampsta-repo-map-area";
 pub const REPO_MAP_TOGGLE: &str = "krampsta-repo-map-toggle";
 pub const REPO_MAP_COLOR: &str = "krampsta-repo-map-color";
 pub const REPO_MAP_LEGEND: &str = "krampsta-repo-map-legend";
+pub const REPO_MAP_PICKED: &str = "krampsta-repo-map-picked";
+pub const REPO_MAP_MENTION: &str = "krampsta-repo-map-mention";
+pub const REPO_MAP_REVEAL: &str = "krampsta-repo-map-reveal";
 
 pub fn repo_map_block(path: &str) -> String {
     format!("krampsta-repo-map-{path}")
+}
+
+/// The picked file's button that goes to session `id`.
+pub fn repo_map_session(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-repo-map-session-{id}")
 }

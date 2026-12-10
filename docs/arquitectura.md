@@ -251,7 +251,12 @@ lee aquí la sección de lo que vayas a tocar.
     `rune::memo::layout_size`, como elementos con posición absoluta, hasta `MAX_BLOCKS`; por
     actividad, `map_marks` junta en cada pasada de la vista lo que espera revisión, lo de
     `agent_map` y `RepoMap::git`, las rutas del último diff de Git que `land_repo` le deja, y pide
-    ese diff si el mapa lo necesita y no está leído).
+    ese diff si el mapa lo necesita y no está leído. El mapa va en un `rune_kit::Canvas` con
+    `RepoMap::zoom`, contenido del tamaño del panel; se construye para la escala que tiene, con
+    tamaños de pantalla divididos por ella, y reparte `MAX_BLOCKS` por niveles. Los rectángulos
+    reciben el arrastre con `on_drag` y lo pasan a `ZoomPan::handle_drag`: un `on_press` le
+    quitaría el gesto al lienzo; si no se movió, es un clic que elige el archivo, `picked`, o
+    encuadra la carpeta con `fit_rect`, que necesita `grows(true)` para pasar de escala 1).
   - `agent_map.rs` (qué leyeron con `read_file` y cambiaron los agentes de este arranque en el
     workspace en pantalla, por ruta del árbol; se recalcula en `pump` sólo si cambia su sello, y
     `views/files.rs` lo pinta: ojo y `+/−` en archivos, ojo en carpetas).

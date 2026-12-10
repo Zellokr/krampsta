@@ -45,6 +45,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   colorea por tipo (código, tests, documentación, configuración, multimedia). Al pasar el ratón
   dice su ruta, su tamaño y qué le pasó; las carpetas demasiado pequeñas para abrirse salen como
   un bloque, del color de lo más urgente que tienen dentro.
+  El mapa se acerca y se desplaza: arrastrar lo mueve, `Ctrl`+rueda o pellizcar acerca, pulsar
+  una carpeta la encuadra y doble clic (o `0`) lo encaja entero; al acercar se abren carpetas y
+  salen nombres que no cabían, con el texto siempre del mismo tamaño. Pulsar un archivo lo elige,
+  y debajo del mapa salen su ruta y tamaño, «Mention in the message», «Show in Files» y un botón
+  para ir a cada sesión que lo leyó o lo cambió.
 - **Varios proyectos a la vez**: abrir otra carpeta la añade como workspace sin cerrar las
   demás, y sus agentes siguen trabajando. Cada sesión usa las herramientas de su carpeta, y lo
   que propone espera en el panel de cambios de su workspace. Elegir una sesión pone su workspace

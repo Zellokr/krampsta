@@ -1,13 +1,16 @@
 //! The repository map in the middle of the window: every file a rectangle whose area is its
-//! size, inside its folder's, coloured by what happened to it (the agents' reads and changes, Git, the
-//! review) or by kind. Laid out from the space the area got on the last
-//! frame (`rune::memo::layout_size`), so it follows the window; the tree comes ready from
-//! `repo_map.rs`.
+//! size, inside its folder's, coloured by what happened to it (the agents' reads and changes,
+//! Git, the review) or by kind. It lies in a zoom-and-pan canvas (`rune_kit::Canvas`) laid out
+//! at the pane's size (`rune::memo::layout_size`, the last frame's): zoomed in, folders open and
+//! names show that didn't fit, while names, borders and gaps keep their size on screen. Pressing
+//! a folder zooms onto it; pressing a file picks it, with its actions under the map. The tree
+//! comes ready from `repo_map.rs`.
 
 use std::collections::HashMap;
+use std::collections::VecDeque;
 
-use rune::{Color, El, Tx, col, oklch, row, text};
-use rune_kit::{Kit, SegmentedControl, Spinner};
+use rune::{Color, Drag, El, Phase, TextStyle, Tx, WheelEvent, col, oklch, row, text};
+use rune_kit::{Button, ButtonVariant, Canvas, ControlSize, Kit, SegmentedControl, Spinner};
 
 use crate::components::empty::Empty;
 use crate::components::icons;
@@ -18,13 +21,20 @@ use crate::state::KrampstaApp;
 use crate::theme;
 
 /// The most rectangles drawn: past it, folders show as one block each.
-const MAX_BLOCKS: usize = 2_500;
-/// A folder shows its name, and what it holds inside, from this size up.
+const MAX_BLOCKS: usize = 3_000;
+/// A folder shows its name, and what it holds inside, from this size up (on screen).
 const FOLDER_MIN: [f32; 2] = [56.0, 40.0];
-/// The folder name's band.
+/// The folder name's band (on screen).
 const FOLDER_HEAD: f32 = 18.0;
-/// A file shows its name from this size up.
+/// A file shows its name from this size up (on screen).
 const LABEL_MIN: [f32; 2] = [48.0, 20.0];
+/// The map's size before its first layout is measured.
+const FIRST_SIZE: [f32; 2] = [800.0, 560.0];
+/// The deepest zoom.
+const MAX_SCALE: f32 = 24.0;
+/// A press that travels less than this (window points) before it is let go is a click; more, a
+/// drag that moves the map.
+const CLICK_TRAVEL: f32 = 4.0;
 
 pub fn view(s: &KrampstaApp, k: &Kit) -> El {
     let root = &s.repo_map.root;
@@ -51,11 +61,17 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
     let body = match &s.files.listing {
         Listing::Failed(why) => message(k, "Couldn't list the files", why),
         Listing::Ready if root.files == 0 => message(k, "No files", "This folder has no files to map."),
-        Listing::Ready => area(root, &Paint { k, color: s.repo_map.color, marks: s.map_marks() }),
+        Listing::Ready => area(s, root, k),
         Listing::Stale | Listing::Loading => {
             col().w_full().grow(1.0).items_center().justify_center().child(Spinner::new().build(k))
         }
     };
+    let hint = text("Drag moves · Ctrl+wheel or pinch zooms · a folder zooms in · double-click fits")
+        .font(k.ty.small)
+        .color(k.c.text_faint)
+        .truncate()
+        .shrink()
+        .min_w(0.0);
     col()
         .key(keys::REPO_MAP)
         .w_full()
@@ -63,10 +79,12 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         .min_h(0.0)
         .px(24.0)
         .pt(20.0)
-        .pb(24.0)
-        .gap(14.0)
+        .pb(20.0)
+        .gap(12.0)
         .child(col().w_full().gap(8.0).child(header).child(legend(s.repo_map.color, k)))
         .child(body)
+        .children(picked(s, k))
+        .child(hint)
 }
 
 fn message(k: &Kit, title: &str, why: &str) -> El {
@@ -74,61 +92,96 @@ fn message(k: &Kit, title: &str, why: &str) -> El {
     col().w_full().items_center().pt(100.0).child(empty)
 }
 
-/// The rectangles, laid out in the area's size on the last frame (none on the first).
-fn area(root: &Node, paint: &Paint) -> El {
-    let mut blocks = Vec::new();
-    if let Some([w, h]) = rune::memo::layout_size(keys::REPO_MAP_AREA) {
-        let mut budget = MAX_BLOCKS;
-        place(root, [0.0, 0.0, w, h], paint, &mut budget, &mut blocks);
-    }
-    col().key(keys::REPO_MAP_AREA).w_full().grow(1.0).min_h(0.0).clip_rounded(4.0).children(blocks)
+/// The canvas: the rectangles laid out at the pane's size, for the scale they draw at.
+fn area(s: &KrampstaApp, root: &Node, k: &Kit) -> El {
+    let pane = rune::memo::layout_size(keys::REPO_MAP_AREA).unwrap_or(FIRST_SIZE);
+    // Fitted, the map is the pane's size and draws at 1; zoomed, at the scale the view holds.
+    let scale = s.repo_map.zoom.scale().max(0.01);
+    let paint = Paint {
+        k,
+        color: s.repo_map.color,
+        marks: s.map_marks(),
+        u: 1.0 / scale,
+        picked: s.repo_map.picked.as_deref(),
+    };
+    let content = col().w(pane[0]).h(pane[1]).children(place(root, [0.0, 0.0, pane[0], pane[1]], &paint));
+    Canvas::new(|s: &mut KrampstaApp| &mut s.repo_map.zoom, pane, content)
+        .key(keys::REPO_MAP_AREA)
+        .label("Repository map")
+        .min_scale(1.0)
+        .max_scale(MAX_SCALE)
+        // So zooming onto a folder may draw it larger than its own size.
+        .grows(true)
+        .build(&s.repo_map.zoom, pane)
+        // Shift turns a mouse wheel sideways, as in the diagram viewer.
+        .on_wheel(|s: &mut KrampstaApp, e: WheelEvent, tx: &mut Tx| {
+            s.repo_map.zoom.handle_wheel(crate::views::diagram::sideways(e), tx)
+        })
+        .grow(1.0)
+        .min_h(0.0)
+        .radius(4.0)
 }
 
-/// `node`'s children inside `rect`, then what each folder holds inside its own.
-fn place(node: &Node, rect: [f32; 4], paint: &Paint, budget: &mut usize, out: &mut Vec<El>) {
-    let sizes: Vec<u64> = node.children.iter().map(|c| c.size).collect();
-    for (child, r) in node.children.iter().zip(squarify(&sizes, rect)) {
-        if r[2] < 2.0 || r[3] < 2.0 || *budget == 0 {
-            continue;
-        }
-        *budget -= 1;
-        let opens = child.is_dir() && r[2] >= FOLDER_MIN[0] && r[3] >= FOLDER_MIN[1] && *budget > child.children.len();
-        if opens {
-            out.push(folder(child, r, paint.k));
-            let inner = [r[0] + 2.0, r[1] + FOLDER_HEAD, r[2] - 4.0, r[3] - FOLDER_HEAD - 2.0];
-            place(child, inner, paint, budget, out);
-        } else {
-            out.push(block(child, r, paint));
+/// Every rectangle under `root` in `rect`, a level at a time, so the budget runs out evenly
+/// across the map rather than deep in its first folder.
+fn place(root: &Node, rect: [f32; 4], paint: &Paint) -> Vec<El> {
+    let u = paint.u;
+    let mut out = Vec::new();
+    let mut budget = MAX_BLOCKS;
+    let mut queue: VecDeque<(&Node, [f32; 4])> = VecDeque::from([(root, rect)]);
+    while let Some((node, rect)) = queue.pop_front() {
+        let sizes: Vec<u64> = node.children.iter().map(|c| c.size).collect();
+        for (child, r) in node.children.iter().zip(squarify(&sizes, rect)) {
+            if r[2] < 2.0 * u || r[3] < 2.0 * u || budget == 0 {
+                continue;
+            }
+            budget -= 1;
+            let opens = child.is_dir() && r[2] >= FOLDER_MIN[0] * u && r[3] >= FOLDER_MIN[1] * u;
+            if opens {
+                out.push(folder(child, r, paint));
+                let inner = [r[0] + 2.0 * u, r[1] + FOLDER_HEAD * u, r[2] - 4.0 * u, r[3] - (FOLDER_HEAD + 2.0) * u];
+                queue.push_back((child, inner));
+            } else {
+                out.push(block(child, r, paint));
+            }
         }
     }
+    out
 }
 
-/// A folder big enough to show what it holds: a frame with its name on top.
-fn folder(node: &Node, r: [f32; 4], k: &Kit) -> El {
-    let help = format!("{}/ · {} files · {}", node.path, node.files, size_text(node.size));
+/// A folder big enough to show what it holds: a frame with its name on top; pressing it zooms
+/// onto it.
+fn folder(node: &Node, r: [f32; 4], paint: &Paint) -> El {
+    let (k, u) = (paint.k, paint.u);
+    let help = format!("{}/ · {} files · {} · press to zoom in", node.path, node.files, size_text(node.size));
     col()
         .key(keys::repo_map_block(&node.path))
         .absolute(r[0], r[1])
         .w(r[2])
         .h(r[3])
-        .border(1.0, k.c.border_weak)
-        .radius(3.0)
-        .px(5.0)
+        .border(u, k.c.border_weak)
+        .radius(3.0 * u)
+        .px(5.0 * u)
         .help(help)
         .child(
             text(format!("{}/", node.name))
-                .font(k.ty.text_xsmall)
+                .font(paint.font())
                 .color(k.c.text_muted)
-                .h(FOLDER_HEAD)
+                .h(FOLDER_HEAD * u)
                 .truncate()
                 .shrink()
-                .min_w(0.0),
+                .min_w(0.0)
+                // Only the name band takes the press: inside, the files take theirs.
+                .on_drag(move |s: &mut KrampstaApp, d: &mut Drag, tx: &mut Tx| {
+                    drag_or_click(s, d, tx, |s, tx| s.zoom_map_to(r, tx));
+                }),
         )
 }
 
-/// A file, or a folder too small to open: one filled block.
+/// A file, or a folder too small to open: one filled block. Pressing a file picks it; a
+/// folder zooms onto it.
 fn block(node: &Node, r: [f32; 4], paint: &Paint) -> El {
-    let k = paint.k;
+    let (k, u) = (paint.k, paint.u);
     let (fill, mark, mut help) = if node.is_dir() {
         let mark = paint.inside(&node.path);
         let fill = mark.map_or(k.c.surface_raised, |m| k.c.surface_raised.mix(activity_color(m.activity, k), 0.8));
@@ -147,23 +200,96 @@ fn block(node: &Node, r: [f32; 4], paint: &Paint) -> El {
     // A point of gap between neighbours.
     let mut el = col()
         .key(keys::repo_map_block(&node.path))
-        .absolute(r[0] + 0.5, r[1] + 0.5)
-        .w((r[2] - 1.0).max(1.0))
-        .h((r[3] - 1.0).max(1.0))
+        .absolute(r[0] + 0.5 * u, r[1] + 0.5 * u)
+        .w((r[2] - u).max(u))
+        .h((r[3] - u).max(u))
         .fill(fill)
-        .radius(2.0)
+        .radius(2.0 * u)
         .hover(fill.mix(k.c.text_strong, 0.18))
         .help(help)
-        .px(5.0)
-        .py(3.0);
-    if r[2] >= LABEL_MIN[0] && r[3] >= LABEL_MIN[1] {
+        .px(5.0 * u)
+        .py(3.0 * u);
+    if r[2] >= LABEL_MIN[0] * u && r[3] >= LABEL_MIN[1] * u {
         let name = if node.is_dir() { format!("{}/", node.name) } else { node.name.clone() };
         // Dark ink on a light fill (a bright mark, the light theme), light ink on a dark one.
         let ink = if fill.to_oklab()[0] > 0.62 { oklch(0.24, 0.0, 0.0) } else { oklch(0.94, 0.0, 0.0) };
-        el = el.child(text(name).font(k.ty.text_xsmall).color(ink).truncate().shrink().min_w(0.0));
+        el = el.child(text(name).font(paint.font()).color(ink).truncate().shrink().min_w(0.0));
     }
-    // What an agent reads right now: outlined.
-    if mark.is_some_and(|m| m.now) { el.border(2.0, k.c.text_strong) } else { el }
+    let dir = node.is_dir();
+    let path = node.path.clone();
+    el = el.on_drag(move |s: &mut KrampstaApp, d: &mut Drag, tx: &mut Tx| {
+        drag_or_click(s, d, tx, |s, tx| if dir { s.zoom_map_to(r, tx) } else { s.pick_on_map(&path) });
+    });
+    // The picked file, and what an agent reads right now: outlined.
+    if paint.picked == Some(node.path.as_str()) {
+        // A violet none of the marks takes.
+        el.border(3.0 * u, oklch(0.68, 0.17, 300.0))
+    } else if mark.is_some_and(|m| m.now) {
+        el.border(2.0 * u, k.c.text_strong)
+    } else {
+        el
+    }
+}
+
+/// A press on a rectangle: a drag moves the map, as one on its background does (a pressable
+/// rectangle would keep the gesture from the canvas); let go before it travels, `click`.
+fn drag_or_click(s: &mut KrampstaApp, d: &Drag, tx: &mut Tx, click: impl FnOnce(&mut KrampstaApp, &mut Tx)) {
+    s.repo_map.zoom.handle_drag(d, tx);
+    let still = d.dx.abs().max(d.dy.abs()) < CLICK_TRAVEL;
+    if d.phase == Phase::Up && !d.cancelled() && still {
+        click(s, tx);
+    }
+}
+
+/// The picked file's bar under the map: its path and size, and what to do with it.
+fn picked(s: &KrampstaApp, k: &Kit) -> Option<El> {
+    let path = s.repo_map.picked.clone()?;
+    let size = s.files.paths.iter().position(|p| *p == path).and_then(|i| s.files.sizes.get(i)).copied();
+    let mut about = path.clone();
+    if let Some(bytes) = size {
+        about.push_str(" · ");
+        about.push_str(&size_text(bytes));
+    }
+    if let Some(mark) = s.map_marks().get(path.as_str()) {
+        about.push_str(" · ");
+        about.push_str(mark.activity.label());
+    }
+    let (mention, reveal) = (path.clone(), path.clone());
+    let sessions = s.map_sessions(&path).into_iter().filter_map(|id| s.session(id)).map(|x| {
+        let id = x.id;
+        Button::new(format!("Go to “{}”", x.title))
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .on_press(move |s: &mut KrampstaApp| s.open_agent(id))
+            .build(k)
+            .key(keys::repo_map_session(id))
+    });
+    Some(
+        row()
+            .key(keys::REPO_MAP_PICKED)
+            .w_full()
+            .gap(8.0)
+            .items_center()
+            .flex_wrap()
+            .child(text(about).font(k.ty.small_medium).color(k.c.text_strong).truncate().shrink().min_w(0.0))
+            .child(
+                Button::new("Mention in the message")
+                    .variant(ButtonVariant::Outline)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |s: &mut KrampstaApp| s.mention_from_map(&mention))
+                    .build(k)
+                    .key(keys::REPO_MAP_MENTION),
+            )
+            .child(
+                Button::new("Show in Files")
+                    .variant(ButtonVariant::Outline)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |s: &mut KrampstaApp| s.reveal_in_files(&reveal))
+                    .build(k)
+                    .key(keys::REPO_MAP_REVEAL),
+            )
+            .children(sessions),
+    )
 }
 
 /// What the rectangles are painted with: the kit, the colouring and the files' marks.
@@ -171,9 +297,19 @@ struct Paint<'a> {
     k: &'a Kit,
     color: ColorBy,
     marks: HashMap<&'a str, Mark>,
+    /// A point on screen in the map's own points: 1 over the scale it draws at.
+    u: f32,
+    picked: Option<&'a str>,
 }
 
 impl Paint<'_> {
+    /// The names' type, sized to read the same at any zoom.
+    fn font(&self) -> TextStyle {
+        let base = self.k.ty.text_xsmall;
+        let line = if base.line_height > 0.0 { base.line_height } else { base.size * 1.25 };
+        TextStyle { size: base.size * self.u, line_height: line * self.u, ..base }
+    }
+
     /// A file's fill, and its mark if the map colours by activity.
     fn file(&self, path: &str) -> (Color, Option<Mark>) {
         let base = kind(path).color(self.k.dark);

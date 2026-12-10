@@ -88,3 +88,57 @@ fn the_map_colours_by_activity_or_by_kind_as_picked() {
     assert_eq!(rt.state.repo_map.color, ColorBy::Kind);
     assert!(says(&rt, "Tests") && !says(&rt, "Waiting for review"), "the legend says what the colours mean now");
 }
+
+#[test]
+fn pressing_a_folder_zooms_onto_it_and_a_drag_then_moves_without_picking() {
+    let mut rt = scene("repo-map");
+    let net = rect(&rt, &keys::repo_map_block("src/net"));
+    let before = rect(&rt, &keys::repo_map_block("src/net/mod.rs"));
+    // Its name band, at the top.
+    rt.pointer_down(net[0] + 12.0, net[1] + 6.0);
+    rt.pointer_up(net[0] + 12.0, net[1] + 6.0);
+    settle(&mut rt);
+    assert!(rt.state.repo_map.zoom.scale() > 1.5, "zoomed in: {}", rt.state.repo_map.zoom.scale());
+    let after = rect(&rt, &keys::repo_map_block("src/net/mod.rs"));
+    assert!(after[2] * after[3] > before[2] * before[3] * 2.0, "its files drawn larger");
+
+    let (_, pan) = rt.state.repo_map.zoom.resolved();
+    let client = rect(&rt, &keys::repo_map_block("src/net/client.rs"));
+    let (x, y) = (client[0] + client[2] / 2.0, client[1] + client[3] / 2.0);
+    rt.pointer_down(x, y);
+    for step in 1..=10 {
+        rt.pointer_move(x - 12.0 * step as f32, y);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(x - 120.0, y);
+    settle(&mut rt);
+    let (_, moved) = rt.state.repo_map.zoom.resolved();
+    assert!((moved[0] - pan[0]).abs() > 50.0, "the drag panned: {pan:?} to {moved:?}");
+    assert_eq!(rt.state.repo_map.picked, None, "a drag picks nothing");
+}
+
+#[test]
+fn a_pressed_file_offers_its_sessions_the_message_and_the_files_tree() {
+    let mut rt = scene("repo-map");
+    click(&mut rt, &keys::repo_map_block("src/lib.rs"));
+    assert_eq!(rt.state.repo_map.picked.as_deref(), Some("src/lib.rs"));
+    assert!(rt.find(keys::REPO_MAP_PICKED).is_some(), "its bar under the map");
+
+    click(&mut rt, keys::REPO_MAP_REVEAL);
+    assert_eq!(rt.state.inspector, krampsta_ui::files::Inspector::Files);
+    assert_eq!(rt.state.files.model.cursor(), Some("src/lib.rs"), "chosen in the tree");
+
+    click(&mut rt, keys::REPO_MAP_MENTION);
+    assert_eq!(rt.state.center, Center::Conversation, "back to the conversation");
+    assert!(rt.state.draft().text.contains("src/lib.rs"), "mentioned: {}", rt.state.draft().text);
+}
+
+#[test]
+fn a_file_an_agent_read_goes_to_that_agents_session() {
+    let mut rt = scene("repo-map-activity");
+    let reader = rt.state.map_sessions("src/net/client.rs");
+    assert_eq!(reader.len(), 1, "one agent read it");
+    click(&mut rt, &keys::repo_map_session(reader[0]));
+    assert_eq!(rt.state.center, Center::Conversation);
+    assert_eq!(rt.state.selected, reader[0]);
+}
