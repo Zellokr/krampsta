@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::AgentHost;
-use crate::{AgentError, Branch, CancellationToken, CommitLog, GitAction, RepoDiff, Toolbox};
+use crate::{AgentError, Branch, CancellationToken, CommitLog, FileVersions, GitAction, RepoDiff, Toolbox};
 
 /// What to ask Git, through [`AgentHost::git`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +24,8 @@ pub enum GitAsk {
     Show(String),
     /// Doing this to the repository.
     Act(GitAction),
+    /// Both versions of this file, to compare.
+    Versions(String),
 }
 
 /// What Git answered.
@@ -46,6 +48,8 @@ pub enum GitDone {
     Shown(String, RepoDiff),
     /// What an action did, in a line.
     Acted(String),
+    /// A file's two versions (its path).
+    Versions(String, FileVersions),
 }
 
 /// The answer to [`AgentHost::git`]: which request it answers, and how it went.
@@ -77,6 +81,7 @@ impl AgentHost {
                 GitAsk::History(limit) => tools.history(limit).map(GitDone::History),
                 GitAsk::Show(hash) => tools.commit_diff(&hash).map(|diff| GitDone::Shown(hash, diff)),
                 GitAsk::Act(action) => tools.git_action(&action).map(GitDone::Acted),
+                GitAsk::Versions(path) => tools.file_versions(&path).map(|v| GitDone::Versions(path, v)),
             });
             let result = job.await.unwrap_or_else(|e| Err(format!("Git stopped abnormally: {e}")));
             if tx.send(GitAnswer { ask, result }).is_ok() {

@@ -133,6 +133,24 @@ fn diff(s: &KrampstaApp, k: &Kit) -> El {
                 .padding(12.0)
                 .key(keys::GIT_SKIPPED),
         );
+        // The images among them open side by side, old against new.
+        let images = repo.skipped.iter().enumerate().filter(|(_, p)| crate::shot_compare::comparable(p));
+        let buttons: Vec<El> = images
+            .map(|(i, path)| {
+                let name = path.rsplit('/').next().unwrap_or(path);
+                let path = path.clone();
+                Button::new(format!("Compare {name}"))
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Small)
+                    .help("The last commit's version and the folder's, side by side")
+                    .on_press(move |s: &mut KrampstaApp| s.compare_versions(&path))
+                    .build(k)
+                    .key(keys::git_compare(i))
+            })
+            .collect();
+        if !buttons.is_empty() {
+            part = part.child(row().gap(6.0).px(8.0).pb(8.0).flex_wrap().children(buttons));
+        }
     }
     part
 }

@@ -65,6 +65,7 @@ mod scenes;
 pub mod search;
 pub mod servers;
 pub mod session_view;
+pub mod shot_compare;
 pub mod side_usage;
 pub mod slash;
 pub mod state;

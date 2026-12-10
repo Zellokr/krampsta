@@ -79,6 +79,10 @@ pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_diagram();
         return true;
     }
+    if ev.key == Key::Escape && s.compare.is_some() {
+        s.close_compare();
+        return true;
+    }
     // The shortcuts in `keymap.json` (`keymap.rs`).
     if s.run_shortcut(ev, tx) {
         return true;
@@ -108,6 +112,7 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>) -> El {
     crate::approvals::dialog(s, k, &mut layer);
     crate::views::palette::dialog(s, k, &mut layer);
     crate::views::diagram::dialog(s, cx, k, &mut layer);
+    crate::views::shot_compare::dialog(s, cx, k, &mut layer);
     crate::views::leader::hint(s, k, &mut layer);
     // The root's rect is the window: refit the side panes whenever its width changes.
     let base = rune::el()
@@ -473,6 +478,8 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("review-comments", crate::comments::scene),
     // The "Git" view: the example changes, written and not committed yet, and a binary file.
     ("git", crate::git::scene),
+    ("shot-compare", crate::shot_compare::scene),
+    ("shot-compare-differences", crate::shot_compare::scene_differences),
     ("worktree", crate::git::worktree_scene),
     ("commit", crate::commit::scene),
     ("mcp-servers", |s| {

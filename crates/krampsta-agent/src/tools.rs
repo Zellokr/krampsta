@@ -44,6 +44,15 @@ pub struct ProjectFiles {
     pub truncated: bool,
 }
 
+/// A file's two versions, as [`Toolbox::file_versions`] reads them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FileVersions {
+    /// What the last commit holds; `None` if it doesn't have the file (new, untracked).
+    pub before: Option<Arc<[u8]>>,
+    /// What the folder holds; `None` if the file was deleted.
+    pub after: Option<Arc<[u8]>>,
+}
+
 /// One file that differs from the repository's last commit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoChange {
@@ -312,6 +321,14 @@ pub trait Toolbox: Send + Sync + 'static {
     /// capped as `repo_diff`. Blocking, as `repo_diff`.
     fn commit_diff(&self, hash: &str) -> Result<RepoDiff, String> {
         let _ = hash;
+        Err("no project folder is open".into())
+    }
+
+    /// Both versions of file `path` (from the project folder): what the last commit holds and
+    /// what the folder holds, as bytes, to compare a binary file such as an image. Blocking, as
+    /// `repo_diff`.
+    fn file_versions(&self, path: &str) -> Result<FileVersions, String> {
+        let _ = path;
         Err("no project folder is open".into())
     }
 

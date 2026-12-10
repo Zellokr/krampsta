@@ -80,12 +80,18 @@ enum Job {
         index: usize,
         png: Arc<str>,
     },
+    /// An image's two versions to compare (`shot_compare.rs`).
+    Compare {
+        ask: u64,
+        versions: krampsta_agent::FileVersions,
+    },
 }
 
 enum Done {
     Draft { session: SessionId, image: Result<DraftImage, &'static str> },
     Message { session: SessionId, message: MessageId, index: usize, thumb: Option<Pixels> },
     Text { session: SessionId, paste: Result<crate::pastes::Paste, String> },
+    Compare { ask: u64, result: Result<crate::shot_compare::Versions, String> },
 }
 
 /// The decoding thread, started by the first image.
@@ -119,6 +125,15 @@ impl Images {
         worker.jobs.send(job).map_err(|_| "Images can't be read right now.")
     }
 
+    /// Decodes an image's two versions to compare, off the UI thread.
+    pub(crate) fn queue_compare(
+        &mut self,
+        ask: u64,
+        versions: krampsta_agent::FileVersions,
+    ) -> Result<(), &'static str> {
+        self.queue(Job::Compare { ask, versions })
+    }
+
     fn take_done(&mut self) -> Option<Done> {
         self.worker.as_ref()?.done.try_recv().ok()
     }
@@ -136,6 +151,7 @@ fn spawn(notify: Arc<OnceLock<Notifier>>) -> std::io::Result<Worker> {
                 Job::Message { session, message, index, png } => {
                     Done::Message { session, message, index, thumb: thumbnail(&png) }
                 }
+                Job::Compare { ask, versions } => Done::Compare { ask, result: crate::shot_compare::decode(&versions) },
             };
             if outbox.send(result).is_err() {
                 return;
@@ -370,6 +386,7 @@ impl KrampstaApp {
                         *slot = thumb.map_or(MessageImage::Unreadable, MessageImage::Ready);
                     }
                 }
+                Done::Compare { ask, result } => self.land_compare(ask, result),
             }
         }
         changed

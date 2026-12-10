@@ -358,6 +358,19 @@ pub const GIT_WORKTREE_CREATE: &str = "krampsta-git-worktree-create";
 pub const GIT_EMPTY: &str = "krampsta-git-empty";
 pub const GIT_SKIPPED: &str = "krampsta-git-skipped";
 
+/// "Compare" beside an image that changed in the Git panel, by its place among the skipped files.
+pub fn git_compare(index: usize) -> String {
+    format!("krampsta-git-compare-{index}")
+}
+
+pub const COMPARE: &str = "krampsta-compare";
+pub const COMPARE_AREA: &str = "krampsta-compare-area";
+pub const COMPARE_SUMMARY: &str = "krampsta-compare-summary";
+pub const COMPARE_MODE: &str = "krampsta-compare-mode";
+pub const COMPARE_SPLIT: &str = "krampsta-compare-split";
+pub const COMPARE_SLIDER_VIEW: &str = "krampsta-compare-slider-view";
+pub const COMPARE_DIFFERENCES: &str = "krampsta-compare-differences";
+
 /// The sidebar's session search, and the line it shows when nothing matches.
 pub const SESSION_SEARCH: &str = "krampsta-session-search";
 pub const SESSION_SEARCH_EMPTY: &str = "krampsta-session-search-empty";

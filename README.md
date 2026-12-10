@@ -74,7 +74,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   (± **Changes**, la rama **Git**, la carpeta **Files**, la consola **Terminal** y el globo **Browser**;
   el nombre sale al pasar el ratón y lo leen los lectores de pantalla). **Git** muestra lo que difiere
   del último commit (preparado o no, y los archivos sin seguimiento), en un diff de sólo lectura
-  que lee `git`; los binarios o los muy grandes sólo se nombran. Su pestaña **History** muestra los
+  que lee `git`; los binarios o los muy grandes sólo se nombran. Una imagen cambiada (PNG o JPEG) lleva
+  **«Compare …»**: abre la versión del último commit y la de la carpeta, una sobre otra con un
+  deslizador que mueve dónde se juntan, o lado a lado con lo que difiere iluminado (rojo en la vieja,
+  verde en la nueva) por un sombreador en la GPU, y dice qué parte de los píxeles cambió. Su pestaña **History** muestra los
   commits de todas las ramas, los más nuevos arriba, como un grafo, con las ramas, las remotas y las
   etiquetas que los señalan, el autor y cuándo; al pulsar uno se ve lo que cambió respecto a su primer
   padre (hasta 400 commits). Encima, **Fetch** trae lo nuevo de los remotos; **Pull** adelanta la

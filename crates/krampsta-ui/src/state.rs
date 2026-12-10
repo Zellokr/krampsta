@@ -181,6 +181,8 @@ pub struct KrampstaApp {
     pub palette: crate::palette::Palette,
     /// A reply's diagram opened larger (`diagram.rs`).
     pub(crate) diagram: crate::diagram::Viewer,
+    /// An image's two versions compared (`shot_compare.rs`).
+    pub compare: Option<crate::shot_compare::Compare>,
     /// The sidebar's search: its query and the sessions it matches.
     pub search: crate::search::SessionSearch,
     /// The session whose name is being edited in the sidebar.
@@ -378,6 +380,7 @@ impl KrampstaApp {
             attention: crate::attention::Attention::default(),
             palette: crate::palette::Palette::default(),
             diagram: crate::diagram::Viewer::default(),
+            compare: None,
             search: crate::search::SessionSearch::default(),
             renaming: crate::rename::Renaming::default(),
             servers: crate::servers::ServerList::default(),

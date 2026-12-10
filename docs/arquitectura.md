@@ -257,6 +257,12 @@ lee aquí la sección de lo que vayas a tocar.
     reciben el arrastre con `on_drag` y lo pasan a `ZoomPan::handle_drag`: un `on_press` le
     quitaría el gesto al lienzo; si no se movió, es un clic que elige el archivo, `picked`, o
     encuadra la carpeta con `fit_rect`, que necesita `grows(true)` para pasar de escala 1).
+  - `shot_compare.rs` (comparar las dos versiones de una imagen: `Toolbox::file_versions` las lee
+    con `git show` y del disco, por `GitAsk::Versions`; el hilo de imágenes las decodifica, las
+    encoge y cuenta los píxeles que difieren (`differ`). `views/shot_compare.rs` dibuja el
+    diálogo: el deslizador recorta la vieja sobre la nueva; «Differences» pone las dos en un solo
+    elemento con un `ElementShader` WGSL que compara cada píxel con el de la otra mitad. Sin GPU
+    (`CpuPainter`), Rune las dibuja sin sombrear).
   - `map_replay.rs` (repetir una sesión en el mapa: `beats` saca sus pasos de los mensajes, con
     el archivo de cada llamada y el contexto hasta ella, `replay::estimated_bytes`; `poll` avanza
     con el reloj, `step_replay`, y pide el siguiente despertar; mientras dura, `map_marks` da sus

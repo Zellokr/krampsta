@@ -10,7 +10,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use krampsta_agent::{RepoChange, RepoDiff};
+use krampsta_agent::{FileVersions, RepoChange, RepoDiff};
 
 use crate::project::Project;
 
@@ -60,6 +60,35 @@ pub fn repo_diff(project: &Project) -> Result<RepoDiff, String> {
         diff.changes.push(RepoChange { path: path.to_owned(), before: before.map(shared), after: after.map(shared) });
     }
     Ok(diff)
+}
+
+/// The largest version [`file_versions`] reads, in bytes: an image a person would compare.
+pub(crate) const MAX_VERSION: usize = 32 * 1024 * 1024;
+
+/// Both versions of `path` (from the project folder): the last commit's and the folder's.
+pub fn file_versions(project: &Project, path: &str) -> Result<FileVersions, String> {
+    let asked = std::path::Path::new(path);
+    if asked.is_absolute() || asked.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return Err(format!("`{path}` isn't a path inside the project"));
+    }
+    let root = project.root();
+    let prefix = text(git(root, &["rev-parse", "--show-prefix"])?).trim().to_owned();
+    let has_head = git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok();
+    // Git names files with `/` from the repository's root.
+    let in_repo = format!("{prefix}{}", path.replace('\\', "/"));
+    let before = if has_head { git(root, &["show", &format!("HEAD:{in_repo}")]).ok() } else { None };
+    // A deleted file doesn't resolve: it has no version on disk.
+    let after = match project.resolve(path) {
+        Ok(real) => Some(std::fs::read(&real).map_err(|e| format!("couldn't read `{path}`: {e}"))?),
+        Err(_) => None,
+    };
+    if before.as_ref().or(after.as_ref()).is_none() {
+        return Err(format!("`{path}` is neither in the last commit nor in the folder"));
+    }
+    if before.as_ref().is_some_and(|b| b.len() > MAX_VERSION) || after.as_ref().is_some_and(|a| a.len() > MAX_VERSION) {
+        return Err(format!("`{path}` is too big to compare"));
+    }
+    Ok(FileVersions { before: before.map(Into::into), after: after.map(Into::into) })
 }
 
 /// One line of `git status --porcelain=v1 -z`.
@@ -186,6 +215,26 @@ mod tests {
         let plain = tempfile::tempdir().unwrap();
         let error = repo_diff(&Project::open(plain.path()).unwrap()).unwrap_err();
         assert!(error.contains("isn't in a Git repository"), "{error}");
+    }
+
+    #[test]
+    fn both_versions_of_a_file_come_back_as_bytes_new_and_deleted_ones_with_one() {
+        let dir = repo();
+        let root = dir.path();
+        std::fs::write(root.join("app/src/main.rs"), [0u8, 159, 146, 150]).unwrap();
+        std::fs::write(root.join("app/new.png"), [137u8, 80, 78, 71]).unwrap();
+        std::fs::remove_file(root.join("app/gone.txt")).unwrap();
+        let project = Project::open(root.join("app")).unwrap();
+
+        let main = file_versions(&project, "src/main.rs").unwrap();
+        assert_eq!(main.before.as_deref(), Some(&b"fn main() {}\n"[..]), "the commit's, from inside the project");
+        assert_eq!(main.after.as_deref(), Some(&[0u8, 159, 146, 150][..]), "the folder's, bytes as they are");
+        let new = file_versions(&project, "new.png").unwrap();
+        assert!(new.before.is_none() && new.after.is_some());
+        let gone = file_versions(&project, "gone.txt").unwrap();
+        assert!(gone.before.is_some() && gone.after.is_none());
+        assert!(file_versions(&project, "../outside.txt").is_err(), "nothing outside the project");
+        assert!(file_versions(&project, "nowhere.png").is_err());
     }
 
     #[test]

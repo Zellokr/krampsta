@@ -361,6 +361,10 @@ impl Toolbox for Workspace {
         history::commit_diff(&self.project, hash)
     }
 
+    fn file_versions(&self, path: &str) -> Result<krampsta_agent::FileVersions, String> {
+        git::file_versions(&self.project, path)
+    }
+
     fn git_action(&self, action: &krampsta_agent::GitAction) -> Result<String, String> {
         actions::act(&self.project, action)
     }

@@ -120,6 +120,10 @@ impl KrampstaApp {
     pub(crate) fn land_git(&mut self, answers: Vec<GitAnswer>) -> bool {
         let mut changed = false;
         for GitAnswer { ask, result } in answers {
+            if self.land_versions(ask, &result) {
+                changed = true;
+                continue;
+            }
             if self.land_git_action(ask, &result) {
                 changed = true;
                 continue;
@@ -172,6 +176,7 @@ impl KrampstaApp {
                 Ok(
                     GitDone::Worktree(_)
                     | GitDone::Committed(_)
+                    | GitDone::Versions(..)
                     | GitDone::Message(..)
                     | GitDone::WorktreeRemoved(_)
                     | GitDone::History(_)
