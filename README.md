@@ -96,6 +96,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Pegados largos**: pegar 15 líneas o más (o 1.500 caracteres) en el composer no llena el campo:
   el texto queda en un chip («Pasted text · 240 lines»). Pulsarlo lo despliega en el campo y su ×
   lo quita; al enviar, va tras lo que escribiste, separado por una línea en blanco.
+- **Mensajes largos plegados**: en el chat, un mensaje tuyo de más de 12 líneas (o 1.500
+  caracteres) muestra sus 8 primeras y un botón «N more lines» que lo despliega entero («Show less»
+  lo pliega otra vez). La burbuja se ajusta al ancho de la columna.
 - **Escribir mientras el agente trabaja**: Enter con una sesión en marcha deja el mensaje en cola,
   encima del composer (su × lo quita). Cuando la ejecución termina bien, la cola sale sola como el
   mensaje siguiente (varios, separados por una línea en blanco); si falla o la paras, vuelve al

@@ -179,6 +179,11 @@ pub const DELETE_SESSION_CONFIRM: &str = "krampsta-delete-session-confirm";
 pub const DELETE_SESSION_CANCEL: &str = "krampsta-delete-session-cancel";
 
 /// A message's reasoning header (the button that opens and closes it).
+/// The button that unfolds a long message of the user's (old.rs).
+pub fn message_fold(id: krampsta_core::MessageId) -> String {
+    format!("krampsta-message-fold-{id}")
+}
+
 pub fn reasoning(id: krampsta_core::MessageId) -> String {
     format!("krampsta-reasoning-{id}")
 }

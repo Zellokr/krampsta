@@ -146,6 +146,8 @@ lee aquí la sección de lo que vayas a tocar.
     `MAX_CHECKPOINT_BYTES`); el rewind rechaza lo que esos turnos propusieron sin aceptar y pide al
     host devolver los archivos (`Toolbox::restore`, que no toca un archivo cambiado desde entonces).
     Los comandos no se registran: lo que cambien no se deshace.
+  - `fold.rs` (plegar los mensajes largos del usuario: `fold` calcula el corte en la vista sin
+    asignar memoria; lo desplegado va en `SessionView::unfolded`; el botón en `components/message.rs`).
   - `fork.rs` («Fork from here» en el menú de un mensaje del usuario, y `/fork` en `slash.rs`): la
     sesión nueva va primera en la lista, con el mensaje (o lo escrito tras `/fork`) en su composer.
   - `search.rs` (buscar sesiones por título y mensajes desde la sidebar; las coincidencias se

@@ -192,6 +192,7 @@ const SCENES: &[Scene] = &[
     ("queued", crate::scenes::queued),
     ("stop-armed", crate::scenes::stop_armed),
     ("rewind", crate::scenes::rewind),
+    ("folded", crate::scenes::folded),
     ("reply-image", crate::scenes::reply_image),
     ("mermaid", crate::scenes::mermaid),
     // Yolo mode on: the switch on and the warning under the field.

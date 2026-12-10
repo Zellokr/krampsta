@@ -60,6 +60,8 @@ pub struct SessionView {
     pub(crate) plan: crate::plan_pill::PlanPill,
     /// The title the model is writing for it (`titles.rs`).
     pub(crate) titling: Option<crate::titles::Titling>,
+    /// Its long messages the user unfolded (`fold.rs`).
+    pub(crate) unfolded: std::collections::HashSet<MessageId>,
 }
 
 impl Default for SessionView {
@@ -86,6 +88,7 @@ impl Default for SessionView {
             context: crate::context::ContextUse::default(),
             plan: crate::plan_pill::PlanPill::default(),
             titling: None,
+            unfolded: std::collections::HashSet::new(),
         }
     }
 }

@@ -1,7 +1,7 @@
 //! A message in the transcript: the user's on the right in a bubble, the agent's on the left
 //! as Markdown with each tool call where it came in the text.
 
-use krampsta_core::{Message, MessageRole, Part, SessionId};
+use krampsta_core::{Message, MessageId, MessageRole, Part, SessionId};
 use rune::{El, ImageMenu, Tx, col, el, icon, row, text};
 use rune_kit::markdown::MarkdownStyle;
 use rune_kit::{Kit, Markdown, Spinner};
@@ -27,9 +27,12 @@ pub fn view(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, b
 }
 
 fn user(s: &KrampstaApp, session: SessionId, m: &Message, k: &Kit) -> El {
+    // It shrinks to the column when that is narrower than its 600 pt: in a row nothing yields
+    // unless it says so, and long lines would run off the left edge.
     let mut bubble = col()
         .max_w(600.0)
         .min_w(0.0)
+        .shrink()
         .gap(8.0)
         .px(14.0)
         .py(10.0)
@@ -39,7 +42,17 @@ fn user(s: &KrampstaApp, session: SessionId, m: &Message, k: &Kit) -> El {
     if !m.content.is_empty() {
         // A command the user runs (`!cargo test`) reads as one.
         let font = if krampsta_agent::command::parse(&m.content).is_some() { k.ty.mono } else { k.ty.body };
-        bubble = bubble.child(text(m.content.clone()).font(font).color(k.c.text_base).wrap().selectable(true));
+        // A long one shows its first lines until unfolded (`fold.rs`).
+        let folded = crate::fold::fold(&m.content);
+        let open = folded.is_some() && s.is_unfolded(session, m.id);
+        let shown = match folded {
+            Some(f) if !open => &m.content[..f.end],
+            _ => m.content.as_str(),
+        };
+        bubble = bubble.child(text(shown.to_owned()).font(font).color(k.c.text_base).wrap().selectable(true));
+        if let Some(f) = folded {
+            bubble = bubble.child(fold_button(session, m.id, f, open, k));
+        }
     }
     if m.image_png.is_some() {
         // Decoded off the UI thread (`images.rs`); until then, a line says so.
@@ -62,6 +75,31 @@ fn user(s: &KrampstaApp, session: SessionId, m: &Message, k: &Kit) -> El {
         bubble = bubble.child(image);
     }
     row().role("group").label("You").w_full().justify_end().child(bubble)
+}
+
+/// Unfolds a long message ("22 more lines") or folds it again ("Show less").
+fn fold_button(session: SessionId, id: MessageId, f: crate::fold::Fold, open: bool, k: &Kit) -> El {
+    let label = if open { "Show less".to_owned() } else { f.label() };
+    let mut button = row()
+        .key(keys::message_fold(id))
+        .role("button")
+        .label(label.clone())
+        .expanded(open)
+        .focusable(true)
+        .focus_ring(2.0, 0.0, k.c.border_focus)
+        .h(24.0)
+        .px(6.0)
+        .ml(-6.0)
+        .gap(4.0)
+        .items_center()
+        .radius(k.radius.sm)
+        .hover(k.c.hover)
+        .on_press(move |s: &mut KrampstaApp| s.toggle_fold(session, id))
+        .child(text(label).font(k.ty.small).color(k.c.text_muted));
+    if !open {
+        button = button.child(icon(&icons::CHEVRON_DOWN, 12.0).color(k.c.icon_weaker));
+    }
+    row().child(button)
 }
 
 fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, by_user: bool, k: &Kit) -> El {

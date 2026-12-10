@@ -210,6 +210,22 @@ pub fn user_message_menu(s: &mut KrampstaApp) {
     }
 }
 
+/// A long message of the user's (a log pasted under a question), folded after its first lines.
+pub fn folded(s: &mut KrampstaApp) {
+    let log: String = (1..=40)
+        .map(|n| {
+            format!(
+                "[{:02}:14:{:02}] WARN retry {n}/40: connection reset by peer (api.internal:443)\n",
+                9 + n / 60,
+                n % 60
+            )
+        })
+        .collect();
+    let run = staged(s, &format!("Why does the client keep retrying? This is the log:\n\n{log}"));
+    let reply = "Every retry fires at once: `client.rs` waits a fixed 50 ms. Adding jitter spreads them out.";
+    apply(s, &[AgentEvent::TextDelta { run, text: reply.into() }, AgentEvent::Completed { run }]);
+}
+
 /// A reply that shows an image of the project and links to it and to the web. The project is
 /// this repository, so the image (one of its snapshots) is there to show.
 pub fn reply_image(s: &mut KrampstaApp) {

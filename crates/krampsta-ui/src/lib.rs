@@ -26,6 +26,7 @@ pub mod diagram;
 pub mod drop;
 pub mod files;
 pub mod fit;
+mod fold;
 mod fork;
 pub mod git;
 pub mod images;
