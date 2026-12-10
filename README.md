@@ -42,7 +42,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   como archivo aparte (`images/` junto a las sesiones).
 - **Panel derecho**: los cambios que propone el agente, como diff (`rune-kit` `DiffView`): cada
   archivo se acepta o rechaza entero desde su cabecera, y cada bloque desde debajo;
-  se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera cambia a **Git**: lo que difiere
+  se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera elige la vista con tres iconos
+  (± **Changes**, la rama **Git** y la carpeta **Files**; el nombre sale al pasar el ratón y lo
+  leen los lectores de pantalla). **Git** muestra lo que difiere
   del último commit (preparado o no, y los archivos sin seguimiento), en un diff de sólo lectura
   que lee `git`; los binarios o los muy grandes sólo se nombran. Encima, la rama en que estás: elegir otra la
   cambia (no con un agente trabajando ni con cambios propuestos sin revisar en ese workspace; si

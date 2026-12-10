@@ -5,6 +5,7 @@
 use rune::{El, Tx, col, el, row};
 use rune_kit::{Kit, SegmentedControl};
 
+use crate::components::icons;
 use crate::files::Inspector;
 use crate::keys;
 use crate::state::KrampstaApp;
@@ -16,17 +17,20 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         Inspector::Git => 1,
         Inspector::Files => 2,
     };
-    let tabs = SegmentedControl::new(&["Changes", "Git", "Files"], Some(index))
-        .width(Some(252.0))
-        .on_pick(|s: &mut KrampstaApp, i, _: &mut Tx| {
-            s.show_inspector(match i {
-                1 => Inspector::Git,
-                2 => Inspector::Files,
-                _ => Inspector::Changes,
-            });
-        })
-        .build(k)
-        .key(keys::INSPECTOR_TABS);
+    let tabs = SegmentedControl::icons_only(
+        &[("Changes", &icons::REVIEW), ("Git", &icons::BRANCH), ("Files", &icons::FOLDER)],
+        Some(index),
+    )
+    .label("Right panel view")
+    .on_pick(|s: &mut KrampstaApp, i, _: &mut Tx| {
+        s.show_inspector(match i {
+            1 => Inspector::Git,
+            2 => Inspector::Files,
+            _ => Inspector::Changes,
+        });
+    })
+    .build(k)
+    .key(keys::INSPECTOR_TABS);
     // What the view says about itself (counts), and what it offers (refresh).
     let (info, action) = match s.inspector {
         Inspector::Changes => (changes::counts(s, k), None),
