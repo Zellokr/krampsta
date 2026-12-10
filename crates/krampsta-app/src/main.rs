@@ -22,6 +22,7 @@ use krampsta_ui::attention::WindowSlot;
 use krampsta_ui::keymap::Keymap;
 use krampsta_ui::prefs::Prefs;
 
+mod chime;
 mod notify;
 
 /// Opens a folder as the project, its tools joined by the MCP servers'.
@@ -151,7 +152,8 @@ fn main() {
         .on_key_capture(krampsta_ui::keymap::on_key_capture)
         .on_window(move |w: &rune::WindowHandle| *made.borrow_mut() = Some(w.clone()))
         .init(move || {
-            let mut app = KrampstaApp::new(catalog()).with_attention(Box::new(notify::SystemAttention { window }));
+            let mut app = KrampstaApp::new(catalog())
+                .with_attention(Box::new(notify::SystemAttention { window, chime: chime::Chime::default() }));
             if rune::is_headless() {
                 // Stills show the same folder and defaults on every machine, and neither read nor
                 // add to this one's history, settings or MCP servers; the simulated agent needs no

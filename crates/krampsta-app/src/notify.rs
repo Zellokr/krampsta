@@ -23,6 +23,7 @@ pub fn register() {
 /// The window, plus system notifications.
 pub struct SystemAttention {
     pub window: WindowSlot,
+    pub chime: crate::chime::Chime,
 }
 
 impl WindowAttention for SystemAttention {
@@ -44,5 +45,9 @@ impl WindowAttention for SystemAttention {
         if let Err(e) = posted {
             eprintln!("krampsta: the notification couldn't be posted: {e}");
         }
+    }
+
+    fn chime(&self) {
+        self.chime.play();
     }
 }

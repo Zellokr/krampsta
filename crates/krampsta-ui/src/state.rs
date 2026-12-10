@@ -84,6 +84,8 @@ pub struct KrampstaApp {
     pub chat_width: crate::theme::ChatWidth,
     /// The interface size, 1 as designed (`zoom.rs`).
     pub zoom: f32,
+    /// When a session that needs the person makes a sound (`attention.rs`).
+    pub sounds: crate::attention::Sounds,
     pub sidebar: PaneState,
     /// The right-hand changes panel.
     pub changes: PaneState,
@@ -307,6 +309,7 @@ impl KrampstaApp {
             theme: ThemeChoice::Dark,
             chat_width: crate::theme::ChatWidth::Reading,
             zoom: 1.0,
+            sounds: crate::attention::Sounds::Behind,
             sidebar: PaneState::new(264.0).range(200.0, 420.0),
             changes: PaneState::new(440.0).range(320.0, 760.0),
             diff: empty_diff(),

@@ -31,6 +31,7 @@ pub struct Prefs {
     pub chat_width: Option<crate::theme::ChatWidth>,
     /// The interface size (`zoom.rs`).
     pub zoom: Option<f32>,
+    pub sounds: Option<crate::attention::Sounds>,
     pub sidebar_width: Option<f32>,
     pub changes_width: Option<f32>,
     pub provider: Option<String>,
@@ -96,6 +97,9 @@ impl KrampstaApp {
         if let Some(zoom) = prefs.zoom {
             self.zoom = crate::zoom::sane(zoom);
         }
+        if let Some(sounds) = prefs.sounds {
+            self.sounds = sounds;
+        }
         if let Some(w) = prefs.sidebar_width {
             self.sidebar.set_width(w);
         }
@@ -136,6 +140,7 @@ impl KrampstaApp {
             theme: Some(self.theme),
             chat_width: Some(self.chat_width),
             zoom: Some(self.zoom),
+            sounds: Some(self.sounds),
             sidebar_width: Some(self.sidebar.width()),
             changes_width: Some(self.changes.width()),
             provider: Some(provider.clone()),
@@ -166,6 +171,7 @@ impl KrampstaApp {
         p.theme == Some(self.theme)
             && p.chat_width == Some(self.chat_width)
             && p.zoom == Some(self.zoom)
+            && p.sounds == Some(self.sounds)
             && p.sidebar_width == Some(self.sidebar.width())
             && p.changes_width == Some(self.changes.width())
             && p.provider.as_deref() == Some(selection.provider.as_str())
@@ -241,6 +247,7 @@ mod tests {
             changes_width: Some(500.0),
             chat_width: Some(crate::theme::ChatWidth::Full),
             zoom: Some(1.2),
+            sounds: Some(crate::attention::Sounds::Always),
             collapsed: vec![Some("/code/rune".into()), None],
             ..Prefs::default()
         };
@@ -252,6 +259,7 @@ mod tests {
         assert_eq!(app.changes.width(), 500.0);
         assert_eq!(app.chat_width, crate::theme::ChatWidth::Full);
         assert_eq!(app.zoom, 1.2);
+        assert_eq!(app.sounds, crate::attention::Sounds::Always);
         assert!(app.is_group_collapsed(None));
         assert!(app.prefs_match(&app.prefs.saved), "nothing to save right after opening");
     }

@@ -225,6 +225,9 @@ lee aquí la sección de lo que vayas a tocar.
   - `attention.rs` (también pide una notificación del sistema con `WindowAttention::notify`, que por
     defecto no hace nada: la implementa `krampsta-app/src/notify.rs` con `rune-notify`, en un hilo
     propio porque en Linux la primera llamada espera al bus de sesión; los tests nunca notifican).
+  - `attention.rs` también suena (`WindowAttention::chime`, según `Sounds`, que guardan los ajustes):
+    lo implementa `krampsta-app/src/chime.rs`, que sintetiza el aviso y lo toca con el
+    `AudioClipPlayer` de Rune, abierto la primera vez que suena; los tests nunca suenan.
   - `attention.rs` (con la ventana detrás, una ejecución que acaba o un permiso pedido hace
     parpadear el botón de la barra de tareas y lo cuenta, por `WindowAttention`; `main.rs` le da
     la ventana real con `App::on_window`; el foco llega por `on_window_focus` en la raíz de

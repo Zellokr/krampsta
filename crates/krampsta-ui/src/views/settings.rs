@@ -6,6 +6,7 @@ use rune_kit::shell::Page;
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, SegmentedControl, Switch, TextInput};
 
 use crate::accounts::{KeyState, signed_in_user};
+use crate::attention::Sounds;
 use crate::components::engine_picker::{self, Place};
 use crate::components::icons;
 use crate::costs::{PriceField, parse_dollars};
@@ -16,6 +17,7 @@ use crate::theme::{ChatWidth, ThemeChoice};
 
 const THEMES: [ThemeChoice; 3] = [ThemeChoice::Dark, ThemeChoice::Light, ThemeChoice::System];
 const WIDTHS: [ChatWidth; 2] = [ChatWidth::Reading, ChatWidth::Full];
+const SOUNDS: [Sounds; 3] = [Sounds::Off, Sounds::Behind, Sounds::Always];
 
 pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<El>) -> El {
     let theme_index = THEMES.iter().position(|t| *t == s.theme);
@@ -38,6 +40,16 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<
         })
         .build(k)
         .key(keys::SETTING_CHAT_WIDTH);
+    let sounds_index = SOUNDS.iter().position(|x| *x == s.sounds);
+    let sounds = SegmentedControl::new(&["Off", "Behind", "Always"], sounds_index)
+        .width(Some(220.0))
+        .on_pick(|s: &mut KrampstaApp, i, _: &mut Tx| {
+            if let Some(x) = SOUNDS.get(i) {
+                s.sounds = *x;
+            }
+        })
+        .build(k)
+        .key(keys::SETTING_SOUNDS);
     let changes = Switch::new(s.changes.is_open())
         .on_toggle(|s: &mut KrampstaApp| s.toggle_changes())
         .build(k)
@@ -66,6 +78,12 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<
             width,
         ))
         .child(setting(k, "Changes panel", "Show file changes beside the conversation.", changes))
+        .child(setting(
+            k,
+            "Sounds",
+            "A short sound when a run ends or asks for permission: with the window behind, or always.",
+            sounds,
+        ))
         .child(section(k, "Agent").mt(12.0))
         .child(setting(k, "Provider", &provider_hint, provider))
         .child(setting(k, "Model", model_hint, model));
