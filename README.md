@@ -32,7 +32,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Varios proyectos a la vez**: abrir otra carpeta la añade como workspace sin cerrar las
   demás, y sus agentes siguen trabajando. Cada sesión usa las herramientas de su carpeta, y lo
   que propone espera en el panel de cambios de su workspace. Elegir una sesión pone su workspace
-  en pantalla (panel de cambios, Files y Git). Las carpetas abiertas vuelven a abrirse al arrancar.
+  en pantalla (panel de cambios, Files y Git). Las carpetas abiertas vuelven a abrirse al arrancar,
+  y la sesión que tenías en pantalla también (si no hay ninguna, la más reciente del workspace).
 - **Panel principal**: título de la sesión, historial (usuario a la derecha, Krampsta a la
   izquierda con Markdown y bloques de código coloreados, cada uno con su botón **Copy**), indicador
   de estado del agente

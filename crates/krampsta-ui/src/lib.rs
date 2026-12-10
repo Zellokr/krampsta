@@ -53,6 +53,7 @@ pub mod queue;
 pub mod recall;
 pub mod rename;
 pub mod reopen;
+mod resume;
 pub mod rewind;
 pub mod sample;
 mod scenes;

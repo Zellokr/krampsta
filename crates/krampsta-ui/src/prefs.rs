@@ -1,6 +1,6 @@
 //! What the app remembers between launches: the theme, the side panes' widths, the provider
-//! and model (and the model last used with each provider), the project folders open and
-//! the project groups folded away in the sidebar.
+//! and model (and the model last used with each provider), the project folders open,
+//! the project groups folded away in the sidebar and the session on screen.
 //!
 //! The app reads them before its first frame (`krampsta-app`, one small file), so the window
 //! opens as it was left. Saving needs no call at each place that changes one: `poll` compares
@@ -49,6 +49,8 @@ pub struct Prefs {
     pub looks: BTreeMap<PathBuf, crate::looks::Look>,
     /// Tokens no session counts (`side_usage.rs`).
     pub side_usage: Vec<crate::side_usage::SideUsage>,
+    /// The session on screen at close, opened again at launch (`resume.rs`).
+    pub session: Option<u64>,
 }
 
 /// A model's price as the settings file keeps it (dollars per million tokens).
@@ -117,6 +119,7 @@ impl KrampstaApp {
         self.collapsed_groups = prefs.collapsed.iter().cloned().collect();
         self.looks = prefs.looks.clone();
         self.side_usage = prefs.side_usage.clone();
+        self.resume.last = prefs.session.map(krampsta_core::SessionId);
         // The workspaces open at close come back off screen, the one on screen then too when
         // the app was started in another folder.
         let roots: Vec<PathBuf> = prefs.workspaces.iter().chain(&prefs.project).cloned().collect();
@@ -161,6 +164,7 @@ impl KrampstaApp {
                 .collect(),
             looks: self.looks.clone(),
             side_usage: self.side_usage.clone(),
+            session: self.session_to_resume().map(|id| id.0),
         }
     }
 
@@ -184,6 +188,7 @@ impl KrampstaApp {
             && p.collapsed.iter().all(|g| self.collapsed_groups.contains(g))
             && p.looks == self.looks
             && p.side_usage == self.side_usage
+            && p.session == self.session_to_resume().map(|id| id.0)
             // `saved` always comes from `prefs_now`, in the map's (sorted) order.
             && p.prices.len() == self.prices.len()
             && p.prices.iter().zip(&self.prices).all(|(saved, ((provider, model), price))| {

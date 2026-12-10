@@ -307,7 +307,8 @@ lee aquí la sección de lo que vayas a tocar.
     `CodeBlock` lo identifica por mensaje, tramo de texto entre tarjetas y posición en el tramo).
   - `theme.rs` (único sitio de colores, y `ChatWidth`: el ancho de la conversación), `zoom.rs` (el tamaño de la interfaz: `Cx::zoom` en cada vista), `keys.rs` (claves estables), `sample.rs` (ejemplos sólo
     para capturas y tests: `with_sample_sessions`; la app real arranca con una sesión vacía y el
-    historial).
+    historial; al llegar éste, `resume.rs` pone en su lugar la que quedó en pantalla, guardada en
+    `Prefs::session`, si la vacía sigue sin tocar).
 - `crates/krampsta-app` — binario `krampsta`; construye el catálogo, abre el proyecto inicial
   (`krampsta <carpeta>`, el último abierto o la carpeta actual; en headless, el proyecto y las
   sesiones de ejemplo), conecta los servidores MCP y arranca.

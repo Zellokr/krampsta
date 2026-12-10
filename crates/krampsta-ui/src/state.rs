@@ -116,6 +116,8 @@ pub struct KrampstaApp {
     pub(crate) agent: AgentHost,
     /// Where sessions are saved. None: nothing outlives the window (tests, headless scenes).
     pub(crate) store: Option<Arc<dyn SessionStore>>,
+    /// The session to open on once the history lands (`resume.rs`).
+    pub(crate) resume: crate::resume::Resume,
     /// The folder of the workspace on screen (`workspaces.rs`). None: no folder is open.
     pub project: Option<ProjectInfo>,
     /// The tools of the workspace on screen. None: its runs have no tools.
@@ -243,6 +245,7 @@ impl KrampstaApp {
             session.id = id;
         }
         self.store = Some(store);
+        self.resume.waiting = true;
         self
     }
 
@@ -266,6 +269,7 @@ impl KrampstaApp {
         }
         let mut changed = self.sessions.len() != before;
         self.sessions_changed();
+        changed |= self.resume_last();
         if let Some(first) = history.failures.first() {
             for failure in &history.failures {
                 eprintln!("krampsta: {failure}");
@@ -333,6 +337,7 @@ impl KrampstaApp {
             catalog,
             agent,
             store: None,
+            resume: crate::resume::Resume::default(),
             project: None,
             tools: None,
             loose_tools: None,
@@ -786,6 +791,8 @@ mod tests {
         let newer = saved_session(1_700_000_000_500, "Newer");
         let store = Arc::new(krampsta_agent::MemoryStore::with_sessions(vec![newer.clone(), older.clone()]));
         let mut app = app().with_store(store);
+        // Typed in the launch session: it stays on screen (`resume.rs`).
+        app.set_draft("Hi");
         let (open, selected) = (app.sessions.len(), app.selected);
         assert!(app.session(newer.id).is_none(), "nothing is read before load_history");
 
