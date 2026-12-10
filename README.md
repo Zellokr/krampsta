@@ -37,6 +37,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   para. Las que esperan algo salen primero. En el campo de cada tarjeta le escribes sin salir de la
   vista: si trabaja, le llega al momento y lo lee antes de su siguiente paso (como `Ctrl+Enter` en
   el composer); si ha terminado, es su siguiente mensaje.
+- **Mapa del repositorio** (`Ctrl+Shift+M`/`⇧⌘M`, líder y `m`, o su botón de la barra superior):
+  en lugar de la conversación, todos los archivos del proyecto (los que lista «Files») como
+  rectángulos cuya área es su tamaño, dentro del de su carpeta, coloreados por tipo (código,
+  tests, documentación, configuración, multimedia). Al pasar el ratón dice su ruta y su tamaño;
+  las carpetas demasiado pequeñas para abrirse salen como un bloque.
 - **Varios proyectos a la vez**: abrir otra carpeta la añade como workspace sin cerrar las
   demás, y sus agentes siguen trabajando. Cada sesión usa las herramientas de su carpeta, y lo
   que propone espera en el panel de cambios de su workspace. Elegir una sesión pone su workspace

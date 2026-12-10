@@ -47,7 +47,7 @@ const COMMAND_MAX_H: f32 = 240.0;
 /// The dialog for the first call waiting, if any. Closing it denies, as Escape would.
 pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
     // The "Agents" view answers each call on its card instead.
-    let Some(a) = s.approvals.front().filter(|_| !s.agents.open) else { return };
+    let Some(a) = s.approvals.front().filter(|_| !s.agents_shown()) else { return };
     // Commands run in the project folder; any other tool that asks (an MCP server's) is a call.
     let command = a.tool == "run_command";
     let button = |label: &str, variant, decision, key: &str| {

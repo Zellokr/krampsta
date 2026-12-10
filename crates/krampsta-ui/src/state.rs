@@ -118,6 +118,10 @@ pub struct KrampstaApp {
     pub(crate) store: Option<Arc<dyn SessionStore>>,
     /// The session to open on once the history lands (`resume.rs`).
     pub(crate) resume: crate::resume::Resume,
+    /// What fills the middle: the conversation, the "Agents" view or the repository map.
+    pub center: crate::center::Center,
+    /// The repository map's tree of sizes (`repo_map.rs`).
+    pub repo_map: crate::repo_map::RepoMap,
     /// The "Agents" view (`agents.rs`).
     pub agents: crate::agents::Agents,
     /// What the agents read and changed, for the "Files" tree (`agent_map.rs`).
@@ -344,6 +348,8 @@ impl KrampstaApp {
             resume: crate::resume::Resume::default(),
             agents: crate::agents::Agents::default(),
             agent_map: crate::agent_map::AgentMap::default(),
+            center: crate::center::Center::default(),
+            repo_map: crate::repo_map::RepoMap::default(),
             project: None,
             tools: None,
             loose_tools: None,
@@ -475,7 +481,7 @@ impl KrampstaApp {
             self.selected = id;
             self.screen = Screen::Chat;
             // Chosen from the sidebar or a tab: its conversation, not the "Agents" view.
-            self.agents.open = false;
+            self.center = crate::center::Center::Conversation;
             // Its workspace comes on screen, so the panels show its folder.
             if let Some(root) = self.root_of(id) {
                 self.show_workspace(&root);

@@ -10,11 +10,9 @@ use rune::TextEdit;
 
 use crate::state::{KrampstaApp, Source};
 
-/// The view's state: whether it is up, and the sessions that ran this launch.
+/// The view's state: the sessions that ran this launch (whether it is up is `KrampstaApp::center`).
 #[derive(Debug, Default)]
 pub struct Agents {
-    /// The view stands in for the conversation.
-    pub open: bool,
     /// The sessions that started a run since the app opened, the latest first.
     ran: Vec<SessionId>,
     /// Why the last message written on a card couldn't go, and whose card it was.
@@ -31,19 +29,19 @@ impl Agents {
 
 impl KrampstaApp {
     pub fn toggle_agents(&mut self) {
-        self.agents.open = !self.agents.open;
+        self.toggle_center(crate::center::Center::Agents);
     }
 
     /// Shows the view, from Settings too.
     pub fn show_agents(&mut self) {
         self.screen = crate::state::Screen::Chat;
-        self.agents.open = true;
+        self.center = crate::center::Center::Agents;
     }
 
     /// Leaves the view for `session`'s conversation.
     pub fn open_agent(&mut self, session: SessionId) {
         self.select(session);
-        self.agents.open = false;
+        self.center = crate::center::Center::Conversation;
     }
 
     /// The sessions the view shows: those that ran this launch and still exist, the ones that
@@ -229,7 +227,7 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
     if s.changes.is_open() {
         s.toggle_changes();
     }
-    s.agents.open = true;
+    s.center = crate::center::Center::Agents;
 }
 
 #[cfg(test)]
@@ -372,7 +370,7 @@ mod tests {
         app.select(app.sessions.last().unwrap().id);
         app.toggle_agents();
         app.open_agent(id);
-        assert!(!app.agents.open);
+        assert!(!app.agents_shown());
         assert_eq!(app.selected, id);
     }
 }

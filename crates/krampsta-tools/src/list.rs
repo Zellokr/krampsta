@@ -120,6 +120,7 @@ pub const MAX_FILES: usize = 50_000;
 /// skipped), plus the new files the agent proposed that aren't on disk yet, up to [`MAX_FILES`].
 pub fn all_files(project: &Project, pending: &Pending) -> ProjectFiles {
     let mut paths: Vec<String> = Vec::new();
+    let mut sizes: Vec<u64> = Vec::new();
     let mut truncated = false;
     for entry in walker(project.root()).build().filter_map(Result::ok) {
         if !entry.file_type().is_some_and(|t| t.is_file()) {
@@ -130,11 +131,14 @@ pub fn all_files(project: &Project, pending: &Pending) -> ProjectFiles {
             break;
         }
         paths.push(project.show(entry.path()));
+        // The walk already read the entry: its size costs no more I/O. One it can't read counts 0.
+        sizes.push(entry.metadata().map_or(0, |m| m.len()));
     }
     let on_disk: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
     let proposed: Vec<String> = pending.snapshot().into_keys().filter(|p| !on_disk.contains(p.as_str())).collect();
+    sizes.resize(paths.len() + proposed.len(), 0);
     paths.extend(proposed);
-    ProjectFiles { paths, truncated }
+    ProjectFiles { paths, sizes, truncated }
 }
 
 /// A walk that honours `.gitignore` (also outside a git repository), `.ignore` and the global
@@ -192,6 +196,9 @@ mod tests {
         pending.set("README.md", Some("changed".into()));
 
         let mut files = all_files(&p, &pending);
+        assert_eq!(files.sizes.len(), files.paths.len(), "a size for each path");
+        let gitignore = files.paths.iter().position(|p| p == ".gitignore").unwrap();
+        assert_eq!(files.sizes[gitignore], 8, "its bytes on disk");
         files.paths.sort();
         assert_eq!(files.paths, [".gitignore", "README.md", "src/main.rs", "src/new.rs"]);
         assert!(!files.truncated);

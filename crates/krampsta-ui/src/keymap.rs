@@ -40,6 +40,8 @@ pub enum Command {
     ShowBrowser,
     Split,
     Agents,
+    /// The project's files as rectangles by size, in the middle.
+    RepoMap,
     CloseTab,
     Reopen,
     Settings,
@@ -53,7 +55,7 @@ pub enum Command {
 
 impl Command {
     /// Every command, in the order the palette lists them.
-    pub const ALL: [Command; 23] = [
+    pub const ALL: [Command; 24] = [
         Command::NewSession,
         Command::OpenFolder,
         Command::Palette,
@@ -68,6 +70,7 @@ impl Command {
         Command::ShowBrowser,
         Command::Split,
         Command::Agents,
+        Command::RepoMap,
         Command::CloseTab,
         Command::Reopen,
         Command::Settings,
@@ -96,6 +99,7 @@ impl Command {
             Command::ShowTerminal => "show_terminal",
             Command::Split => "split",
             Command::Agents => "agents",
+            Command::RepoMap => "repo_map",
             Command::CloseTab => "close_tab",
             Command::Reopen => "reopen",
             Command::Settings => "settings",
@@ -125,6 +129,7 @@ impl Command {
             Command::ShowTerminal => "Show the terminal",
             Command::Split => "Split the conversation",
             Command::Agents => "Show every agent at work",
+            Command::RepoMap => "Show the repository map",
             Command::CloseTab => "Close the tab",
             Command::Reopen => "Reopen the last closed tab or folder",
             Command::Settings => "Open settings",
@@ -349,6 +354,7 @@ impl Default for Keymap {
             (Chord::ctrl('j'), C::TogglePanel),
             (Chord::ctrl('\\'), C::Split),
             (Chord::ctrl_shift('a'), C::Agents),
+            (Chord::ctrl_shift('m'), C::RepoMap),
             (Chord::ctrl('w'), C::CloseTab),
             (Chord::ctrl_shift('t'), C::Reopen),
             (Chord::ctrl('`'), C::ShowTerminal),
@@ -377,6 +383,7 @@ impl Default for Keymap {
             ('x', C::ShowTerminal),
             ('s', C::Split),
             ('a', C::Agents),
+            ('m', C::RepoMap),
             ('w', C::CloseTab),
             ('t', C::Reopen),
             (',', C::Settings),
@@ -507,6 +514,10 @@ impl KrampstaApp {
             Command::Agents => {
                 self.screen = Screen::Chat;
                 self.toggle_agents();
+            }
+            Command::RepoMap => {
+                self.screen = Screen::Chat;
+                self.toggle_repo_map();
             }
             Command::CloseTab => self.close_tab(self.selected),
             Command::Reopen => {

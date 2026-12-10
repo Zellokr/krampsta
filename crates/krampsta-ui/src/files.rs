@@ -44,6 +44,9 @@ pub struct ProjectTree {
     pub listing: Listing,
     /// Every listed path, for the composer's `@` (`mentions.rs`).
     pub paths: Vec<String>,
+    /// Their sizes in bytes, in the same order, for the repository map (`repo_map.rs`); may be
+    /// shorter when the list didn't say.
+    pub sizes: Vec<u64>,
     /// The list stopped at its cap.
     pub truncated: bool,
     /// The number of the last request; answers to older ones are dropped.
@@ -57,6 +60,7 @@ impl Default for ProjectTree {
             filter: TextEdit::new(""),
             listing: Listing::Stale,
             paths: Vec::new(),
+            sizes: Vec::new(),
             truncated: false,
             ask: 0,
         }
@@ -125,6 +129,8 @@ impl KrampstaApp {
                 }
                 self.files.model = model;
                 self.files.paths = files.paths;
+                self.files.sizes = files.sizes;
+                self.rebuild_repo_map();
                 self.files.truncated = files.truncated;
                 self.files.listing = Listing::Ready;
                 self.apply_file_filter();
@@ -180,8 +186,11 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
         s.propose(change);
     }
     s.files.ask += 1;
-    let files =
-        krampsta_agent::ProjectFiles { paths: paths.iter().map(|p| (*p).to_owned()).collect(), truncated: false };
+    let files = krampsta_agent::ProjectFiles {
+        paths: paths.iter().map(|p| (*p).to_owned()).collect(),
+        sizes: Vec::new(),
+        truncated: false,
+    };
     s.land_files(vec![FileList { ask: s.files.ask, result: Ok(files) }]);
     for open in ["src", "src/net", "config"] {
         s.files.model.set_expanded(open, true);
@@ -217,7 +226,7 @@ mod tests {
 
     fn list(ask: u64, paths: &[&str]) -> FileList {
         let paths = paths.iter().map(|p| (*p).to_owned()).collect();
-        FileList { ask, result: Ok(ProjectFiles { paths, truncated: false }) }
+        FileList { ask, result: Ok(ProjectFiles { paths, sizes: Vec::new(), truncated: false }) }
     }
 
     #[test]

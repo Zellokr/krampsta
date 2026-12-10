@@ -160,7 +160,7 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
         s.toggle_changes();
     }
     // The cards beside the map, as one would watch them.
-    s.agents.open = true;
+    s.center = crate::center::Center::Agents;
     s.refresh_touched();
     s.refresh_agent_map();
 }

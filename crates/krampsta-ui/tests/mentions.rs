@@ -26,7 +26,7 @@ impl Toolbox for Files {
     }
     fn files(&self) -> Result<ProjectFiles, String> {
         let paths = ["Cargo.toml", "docs/manual.md", "src/lib.rs", "src/main.rs"];
-        Ok(ProjectFiles { paths: paths.iter().map(|p| (*p).to_owned()).collect(), truncated: false })
+        Ok(ProjectFiles { paths: paths.iter().map(|p| (*p).to_owned()).collect(), sizes: Vec::new(), truncated: false })
     }
 }
 

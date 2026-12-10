@@ -244,6 +244,11 @@ lee aquí la sección de lo que vayas a tocar.
     `keymap.json` con guiones, `/compact`, y las skills que da `Toolbox::skills`, leídas al abrir el
     proyecto con `guidance::read_all`; la lista se calcula al editar el borrador y vive en
     `SessionView::slash`; sus teclas van antes que las del composer, en `composer_key`).
+  - `center.rs` (`Center`: qué ocupa el centro, la conversación, «Agents» o el mapa) y
+    `repo_map.rs` (el árbol de tamaños del mapa del repositorio, rehecho en `land_files` con los
+    bytes que trae `ProjectFiles::sizes`, y `squarify`, el reparto en rectángulos casi cuadrados;
+    `views/repo_map.rs` lo coloca en el tamaño que tuvo su área el fotograma anterior,
+    `rune::memo::layout_size`, como elementos con posición absoluta, hasta `MAX_BLOCKS`).
   - `agent_map.rs` (qué leyeron con `read_file` y cambiaron los agentes de este arranque en el
     workspace en pantalla, por ruta del árbol; se recalcula en `pump` sólo si cambia su sello, y
     `views/files.rs` lo pinta: ojo y `+/−` en archivos, ojo en carpetas).

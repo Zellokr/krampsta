@@ -35,10 +35,10 @@ fn the_toolbar_button_shows_the_agents_and_goes_back() {
     let mut rt = scene("completed");
     assert!(rt.find(keys::AGENTS).is_none());
     click(&mut rt, keys::AGENTS_TOGGLE);
-    assert!(rt.state.agents.open);
+    assert!(rt.state.agents_shown());
     assert!(rt.find(keys::AGENTS_EMPTY).is_some(), "no agent ran in this launch");
     click(&mut rt, keys::AGENTS_TOGGLE);
-    assert!(!rt.state.agents.open);
+    assert!(!rt.state.agents_shown());
     assert!(rt.find(keys::AGENTS).is_none());
 }
 
@@ -58,7 +58,7 @@ fn open_on_a_card_shows_its_conversation() {
     let mut rt = scene("agents");
     let other = rt.state.agent_sessions()[2].id;
     click(&mut rt, &keys::agent_open(other));
-    assert!(!rt.state.agents.open);
+    assert!(!rt.state.agents_shown());
     assert_eq!(rt.state.selected, other);
     assert!(rt.find(&keys::conversation(other)).is_some());
 }
@@ -74,20 +74,20 @@ fn ctrl_shift_a_shows_the_agents_and_hides_them_again() {
         settle(rt);
     };
     press(&mut rt);
-    assert!(rt.state.agents.open);
+    assert!(rt.state.agents_shown());
     assert!(rt.find(keys::AGENTS).is_some());
     press(&mut rt);
-    assert!(!rt.state.agents.open);
+    assert!(!rt.state.agents_shown());
 }
 
 #[test]
 fn the_sidebar_row_shows_the_agents_and_a_session_row_goes_back() {
     let mut rt = scene("completed");
     click(&mut rt, keys::AGENTS_ROW);
-    assert!(rt.state.agents.open, "the sidebar row shows the view");
+    assert!(rt.state.agents_shown(), "the sidebar row shows the view");
     let other = rt.state.sessions.iter().map(|x| x.id).find(|id| *id != rt.state.selected).unwrap();
     click(&mut rt, &keys::session(other));
-    assert!(!rt.state.agents.open);
+    assert!(!rt.state.agents_shown());
     assert_eq!(rt.state.selected, other);
 }
 
@@ -103,7 +103,7 @@ fn a_message_typed_on_a_card_goes_with_enter_and_the_card_says_it_waits() {
     // The scene's runs aren't really going: the message waits for the run's end.
     assert_eq!(rt.state.queued(working), ["Use the new API"]);
     assert!(rt.find(&keys::agent_sent(working)).is_some(), "the card says it waits");
-    assert!(rt.state.agents.open, "still in the view");
+    assert!(rt.state.agents_shown(), "still in the view");
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn files_map_opens_the_tree_beside_the_cards() {
     assert!(rt.find(keys::FILES_FILTER).is_none(), "the panel is folded");
     click(&mut rt, keys::AGENTS_MAP);
     assert!(rt.state.changes.is_open());
-    assert!(rt.state.agents.open, "the cards stay");
+    assert!(rt.state.agents_shown(), "the cards stay");
     // No files listed in the scene: the tree's own empty state stands in for it.
     assert!(rt.find(keys::FILES_FILTER).is_some() || rt.find(keys::FILES_EMPTY).is_some());
 }

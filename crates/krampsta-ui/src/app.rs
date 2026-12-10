@@ -141,7 +141,7 @@ fn workspace(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec
         .on_press(|s: &mut KrampstaApp| s.toggle_split())
         .build(k)
         .key(keys::SPLIT_TOGGLE);
-    let agents_open = s.agents.open;
+    let agents_open = s.agents_shown();
     let agents_toggle = IconButton::new(&icons::AGENTS)
         .variant(IconButtonVariant::GhostMuted)
         .expanded(agents_open)
@@ -154,6 +154,19 @@ fn workspace(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec
         .on_press(|s: &mut KrampstaApp| s.toggle_agents())
         .build(k)
         .key(keys::AGENTS_TOGGLE);
+    let map_open = s.center == crate::center::Center::Map;
+    let map_toggle = IconButton::new(&icons::REPO_MAP)
+        .variant(IconButtonVariant::GhostMuted)
+        .expanded(map_open)
+        .label(if map_open { "Back to the conversation" } else { "Show the repository map" })
+        .help(match (map_open, cfg!(target_os = "macos")) {
+            (true, _) => "Back to the conversation",
+            (false, true) => "Repository map (⇧⌘M)",
+            (false, false) => "Repository map (Ctrl+Shift+M)",
+        })
+        .on_press(|s: &mut KrampstaApp| s.toggle_repo_map())
+        .build(k)
+        .key(keys::REPO_MAP_TOGGLE);
     // The open sessions' tabs fill the leading side (the active one names the session) and
     // scroll when they don't fit, so they never run under the pill.
     let toolbar =
@@ -163,11 +176,16 @@ fn workspace(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec
                 .items_center()
                 .child(status::pill(&status, k))
                 .child(agents_toggle)
+                .child(map_toggle)
                 .child(split_toggle)
                 .child(toggle),
         );
     // The "Agents" view stands in for the conversation; the side panes stay.
-    let center = if s.agents.open { crate::views::agents::view(s, k) } else { crate::panes::view(s, k, layer) };
+    let center = match s.center {
+        crate::center::Center::Conversation => crate::panes::view(s, k, layer),
+        crate::center::Center::Agents => crate::views::agents::view(s, k),
+        crate::center::Center::Map => crate::views::repo_map::view(s, k),
+    };
     SplitView::new(center)
         .sidebar(&s.sidebar, |s: &mut KrampstaApp| &mut s.sidebar, sidebar::view(s, k, layer))
         .inspector(&s.changes, |s: &mut KrampstaApp| &mut s.changes, inspector::view(s, k, layer))
@@ -391,8 +409,9 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("image", crate::images::scene),
     // Two sessions side by side: a finished conversation (active) and the welcome beside it.
     ("agents", crate::agents::scene),
-    ("agents-empty", |s| s.agents.open = true),
+    ("agents-empty", |s| s.center = crate::center::Center::Agents),
     ("agents-map", crate::agent_map::scene),
+    ("repo-map", crate::repo_map::scene),
     // The session's steps over the composer: its prompt, the calls, one failed.
     ("timeline", |s| {
         scene_tools(s);

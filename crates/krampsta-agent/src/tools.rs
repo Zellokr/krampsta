@@ -37,6 +37,9 @@ impl From<String> for ToolOutput {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProjectFiles {
     pub paths: Vec<String>,
+    /// Each path's size in bytes, in the same order (0 for a file not on disk yet); empty when
+    /// not known.
+    pub sizes: Vec<u64>,
     /// The list stopped at its cap: there are more.
     pub truncated: bool,
 }

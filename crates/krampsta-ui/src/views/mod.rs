@@ -12,6 +12,7 @@ pub mod inspector;
 pub mod leader;
 pub mod mcp;
 pub mod palette;
+pub mod repo_map;
 pub mod settings;
 pub mod sidebar;
 pub mod terminal;

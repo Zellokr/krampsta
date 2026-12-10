@@ -103,7 +103,7 @@ fn agents_row(s: &KrampstaApp, k: &Kit) -> El {
         .icon(&icons::AGENTS)
         .detail(AGENTS_SHORTCUT)
         .height(32.0)
-        .selected(s.screen == Screen::Chat && s.agents.open)
+        .selected(s.screen == Screen::Chat && s.agents_shown())
         .on_select(|s: &mut KrampstaApp, _: &mut Tx| s.show_agents());
     if working > 0 {
         agents = agents.badge(working.to_string());
@@ -273,7 +273,7 @@ fn asking(s: &KrampstaApp, x: &Session) -> bool {
 
 fn session_row(s: &KrampstaApp, x: &Session, k: &Kit, layer: &mut Vec<El>) -> El {
     let id = x.id;
-    let selected = s.screen == Screen::Chat && !s.agents.open && s.selected == id;
+    let selected = s.screen == Screen::Chat && s.center == crate::center::Center::Conversation && s.selected == id;
     let mut row_ = SidebarRow::new(x.title.clone())
         .selected(selected)
         .on_select(move |s: &mut KrampstaApp, _: &mut Tx| s.select(id))
