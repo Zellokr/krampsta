@@ -120,6 +120,10 @@ impl KrampstaApp {
     pub(crate) fn land_git(&mut self, answers: Vec<GitAnswer>) -> bool {
         let mut changed = false;
         for GitAnswer { ask, result } in answers {
+            if self.land_git_action(ask, &result) {
+                changed = true;
+                continue;
+            }
             if self.land_commits(ask, &result) {
                 changed = true;
                 continue;
@@ -171,7 +175,8 @@ impl KrampstaApp {
                     | GitDone::Message(..)
                     | GitDone::WorktreeRemoved(_)
                     | GitDone::History(_)
-                    | GitDone::Shown(..),
+                    | GitDone::Shown(..)
+                    | GitDone::Acted(_),
                 ) => {}
                 Err(why) if self.repo.branches.switching.take().is_some() => self.notice = Some(why),
                 Err(why) => self.repo.branches.listing = Listing::Failed(why),

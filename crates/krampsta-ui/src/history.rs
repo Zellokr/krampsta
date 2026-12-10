@@ -37,6 +37,10 @@ pub struct HistoryView {
     pub open: Option<OpenCommit>,
     /// What the commit opened changed (here, not in `OpenCommit`, for `DiffView`'s lenses).
     pub diff: DiffState,
+    /// The action under way (`git_actions.rs`), and its request.
+    pub acting: Option<(u64, crate::git_actions::GitStep)>,
+    /// What the last action did, or why it failed.
+    pub said: Option<Result<String, String>>,
     ask: u64,
 }
 
@@ -53,6 +57,8 @@ impl Default for HistoryView {
             when: Vec::new(),
             open: None,
             diff,
+            acting: None,
+            said: None,
             ask: 0,
         }
     }

@@ -334,6 +334,18 @@ pub const HISTORY_LIST: &str = "krampsta-history-list";
 pub const HISTORY_EMPTY: &str = "krampsta-history-empty";
 pub const HISTORY_BACK: &str = "krampsta-history-back";
 pub const HISTORY_DIFF: &str = "krampsta-history-diff";
+/// The history's actions (`git_actions.rs`): the bar's, the opened commit's, the line they leave.
+pub const HISTORY_FETCH: &str = "krampsta-history-fetch";
+pub const HISTORY_PULL: &str = "krampsta-history-pull";
+pub const HISTORY_PUSH: &str = "krampsta-history-push";
+pub const HISTORY_CHECKOUT: &str = "krampsta-history-checkout";
+pub const HISTORY_CHERRY_PICK: &str = "krampsta-history-cherry-pick";
+pub const HISTORY_REVERT: &str = "krampsta-history-revert";
+pub const HISTORY_SAID: &str = "krampsta-history-said";
+/// The confirmation before a Git action.
+pub const GIT_ACTION: &str = "krampsta-git-action";
+pub const GIT_ACTION_CONFIRM: &str = "krampsta-git-action-confirm";
+pub const GIT_ACTION_CANCEL: &str = "krampsta-git-action-cancel";
 
 pub fn history_commit(index: usize) -> String {
     format!("krampsta-history-commit-{index}")

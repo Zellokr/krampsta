@@ -4,13 +4,15 @@
 //! changed, with a way back. State and layout come from `history.rs` and `graph.rs`.
 
 use krampsta_agent::{Commit, RefKind};
+use rune::Icon;
 use rune::{Color, El, LineCap, Path, ScrollSpec, Shape, canvas_with, col, el, row, text};
 use rune_kit::diff::DiffView;
-use rune_kit::{Badge, BadgeVariant, IconButton, IconButtonVariant, Kit};
+use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 
 use crate::components::empty::Empty;
 use crate::components::icons;
 use crate::files::Listing;
+use crate::git_actions::GitStep;
 use crate::graph::GraphRow;
 use crate::keys;
 use crate::state::KrampstaApp;
@@ -33,6 +35,53 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> El {
     {
         return opened(s, k, commit, open.index);
     }
+    let bar = row()
+        .w_full()
+        .px(8.0)
+        .py(6.0)
+        .gap(2.0)
+        .items_center()
+        .child(action(s, k, ("Fetch", &icons::REFRESH, keys::HISTORY_FETCH), GitStep::Fetch))
+        .child(action(s, k, ("Pull", &icons::ARROW_DOWN, keys::HISTORY_PULL), GitStep::Pull))
+        .child(action(s, k, ("Push", &icons::ARROW_UP, keys::HISTORY_PUSH), GitStep::Push));
+    col().w_full().grow(1.0).min_h(0.0).child(bar).children(said(s, k)).child(list(s, k))
+}
+
+/// A button for `step`: busy while it runs, and off while any action does.
+fn action(s: &KrampstaApp, k: &Kit, (label, icon, key): (&str, &'static Icon, &str), step: GitStep) -> El {
+    let acting = s.history.acting.map(|(_, running)| running);
+    Button::new(label)
+        .icon(icon)
+        .variant(if acting == Some(step) { ButtonVariant::Loading } else { ButtonVariant::GhostMuted })
+        .control_size(ControlSize::Small)
+        .disabled(acting.is_some())
+        .on_press(move |s: &mut KrampstaApp| s.ask_git(step))
+        .build(k)
+        .key(key)
+}
+
+/// What the last action did, or why it failed.
+fn said(s: &KrampstaApp, k: &Kit) -> Option<El> {
+    let (line, color) = match s.history.said.as_ref()? {
+        Ok(done) if done.is_empty() => return None,
+        Ok(done) => (done.as_str(), k.c.text_muted),
+        Err(why) => (why.as_str(), k.c.danger.fg),
+    };
+    Some(
+        text(line.to_owned())
+            .font(k.ty.small)
+            .color(color)
+            .wrap()
+            .selectable(true)
+            .px(12.0)
+            .pb(6.0)
+            .key(keys::HISTORY_SAID),
+    )
+}
+
+/// The commits, or why none show.
+fn list(s: &KrampstaApp, k: &Kit) -> El {
+    let history = &s.history;
     let state = |title: &str, description: &str| {
         let empty = Empty::new(&icons::BRANCH, title).description(description).build(k);
         col().key(keys::HISTORY_EMPTY).w_full().grow(1.0).min_h(0.0).px(24.0).justify_center().child(empty)
@@ -164,7 +213,28 @@ fn opened(s: &KrampstaApp, k: &Kit, commit: &Commit, index: usize) -> El {
             .pt(4.0)
             .gap(4.0)
             .child(text(commit.subject.clone()).font(k.ty.ui_medium).color(k.c.text_base).wrap().selectable(true))
-            .child(text(meta).font(k.ty.small).color(k.c.text_muted).wrap().selectable(true)),
+            .child(text(meta).font(k.ty.small).color(k.c.text_muted).wrap().selectable(true))
+            .child(
+                row()
+                    .w_full()
+                    .pt(4.0)
+                    .gap(2.0)
+                    .wrap()
+                    .child(action(
+                        s,
+                        k,
+                        ("Check out", &icons::ARROW_RIGHT, keys::HISTORY_CHECKOUT),
+                        GitStep::Checkout(index),
+                    ))
+                    .child(action(
+                        s,
+                        k,
+                        ("Cherry-pick", &icons::PLUS, keys::HISTORY_CHERRY_PICK),
+                        GitStep::CherryPick(index),
+                    ))
+                    .child(action(s, k, ("Revert", &icons::UNDO, keys::HISTORY_REVERT), GitStep::Revert(index))),
+            )
+            .children(said(s, k)),
     );
     let open = history.open.as_ref();
     let listing = open.map_or(&Listing::Loading, |o| &o.listing);

@@ -102,6 +102,9 @@ pub(crate) fn text(bytes: Vec<u8>) -> String {
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let mut command = Command::new("git");
     command.args(args).current_dir(dir);
+    // No console to type a password in: a remote that needs one fails (and says so) instead of
+    // waiting forever. A credential helper (Git Credential Manager) still asks in its own window.
+    command.env("GIT_TERMINAL_PROMPT", "0");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

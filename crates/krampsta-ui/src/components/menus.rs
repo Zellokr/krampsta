@@ -150,7 +150,7 @@ pub fn rewind_dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
 
 /// A confirmation: its key, title and text; the button that goes ahead (label, look, key,
 /// action); and the cancel button's key. Closing it cancels.
-fn confirm_dialog(
+pub(crate) fn confirm_dialog(
     k: &Kit,
     layer: &mut Vec<El>,
     (key, title, what): (&str, &str, String),

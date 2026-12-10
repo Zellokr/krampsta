@@ -160,6 +160,12 @@ lee aquí la sección de lo que vayas a tocar.
     herramientas, `krampsta-tools/src/history.rs`: `git log --all --topo-order --decorate=full` y
     `git diff` contra el primer padre; la vista, `views/history.rs`, pinta cada fila del grafo con
     `canvas_with`).
+  - `git_actions.rs` (las acciones del historial: `GitStep`; Fetch va directo y el resto pasa por
+    `Confirm::Git` y `git_dialog`; una a la vez, por `GitAsk::Act`, y al volver,
+    `land_git_action` deja su línea y relee todo lo de Git; en las herramientas,
+    `krampsta-tools/src/actions.rs`: `pull --ff-only`, `push` con `--set-upstream` si falta,
+    `checkout --detach`, y `cherry-pick`/`revert` con `--abort` si chocan; `git` corre con
+    `GIT_TERMINAL_PROMPT=0`, así que un remoto que pide contraseña falla en vez de esperar).
   - `changes.rs` (revisar los cambios propuestos: aceptar o rechazar archivos y bloques),
     `files.rs` (la vista «Files»: la lista sale de `Toolbox::files` por `AgentHost::list_files`,
     numerada, y llega por `pump`; caduca al cambiar de proyecto o escribir un cambio,

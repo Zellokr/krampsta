@@ -26,6 +26,8 @@ pub enum Confirm {
     /// Removing an open workspace's worktree (by its folder's [`root_hash`](crate::keys::root_hash)),
     /// and its branch too if `branch`.
     RemoveWorktree { root: u64, branch: bool },
+    /// Doing something to the repository from the history (`git_actions.rs`).
+    Git(crate::git_actions::GitStep),
 }
 
 /// An open context menu: what for, and the press it opens at.

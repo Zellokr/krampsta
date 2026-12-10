@@ -5,6 +5,7 @@
 //! run's cancellation as it goes and caps its output, so neither a huge repository nor a huge
 //! file can stall a run or flood the model's context.
 
+mod actions;
 mod branches;
 mod command;
 mod commit;
@@ -358,6 +359,10 @@ impl Toolbox for Workspace {
 
     fn commit_diff(&self, hash: &str) -> Result<RepoDiff, String> {
         history::commit_diff(&self.project, hash)
+    }
+
+    fn git_action(&self, action: &krampsta_agent::GitAction) -> Result<String, String> {
+        actions::act(&self.project, action)
     }
 
     fn files(&self) -> Result<ProjectFiles, String> {

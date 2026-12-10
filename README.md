@@ -51,7 +51,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   que lee `git`; los binarios o los muy grandes sólo se nombran. Su pestaña **History** muestra los
   commits de todas las ramas, los más nuevos arriba, como un grafo, con las ramas, las remotas y las
   etiquetas que los señalan, el autor y cuándo; al pulsar uno se ve lo que cambió respecto a su primer
-  padre (hasta 400 commits). Encima, la rama en que estás: elegir otra la
+  padre (hasta 400 commits). Encima, **Fetch** trae lo nuevo de los remotos; **Pull** adelanta la
+  rama a su upstream sólo si no hace falta un merge; **Push** la sube (y, sin upstream, la crea en
+  origin). Un commit abierto ofrece **Check out** (sin rama, *detached*), **Cherry-pick** y
+  **Revert** sobre la rama actual; si chocan, se deshacen solos y no cambia nada. Todo salvo Fetch
+  pide confirmación, y una línea dice qué pasó. Encima, la rama en que estás: elegir otra la
   cambia (no con un agente trabajando ni con cambios propuestos sin revisar en ese workspace; si
   Git se niega por cambios sin confirmar, lo dice). **Worktree** pide el nombre de una rama nueva
   y la saca, desde la actual, en una carpeta propia junto al repositorio

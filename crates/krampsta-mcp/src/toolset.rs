@@ -161,6 +161,10 @@ impl Toolbox for ToolSet {
         self.local.as_ref().ok_or_else(no_folder)?.commit_diff(hash)
     }
 
+    fn git_action(&self, action: &krampsta_agent::GitAction) -> Result<String, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.git_action(action)
+    }
+
     fn files(&self) -> Result<ProjectFiles, String> {
         match &self.local {
             Some(local) => local.files(),

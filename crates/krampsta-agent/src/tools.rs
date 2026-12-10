@@ -100,6 +100,23 @@ impl Commit {
     }
 }
 
+/// Something done to the repository from the "Git" view's history.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GitAction {
+    /// Reads what every remote has (changes nothing here).
+    Fetch,
+    /// Brings the branch up to its upstream, only if that needs no merge.
+    Pull,
+    /// Sends the branch to its upstream (or to the remote, setting it as the upstream).
+    Push,
+    /// Checks this commit out, detached.
+    Checkout(String),
+    /// Applies what this commit changed on top of the branch, as a new commit.
+    CherryPick(String),
+    /// Undoes what this commit changed, as a new commit.
+    Revert(String),
+}
+
 /// The repository's history, newest first and every commit after its children, as
 /// [`Toolbox::history`] reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -279,6 +296,12 @@ pub trait Toolbox: Send + Sync + 'static {
     /// commit after its children (so a graph can be drawn). Blocking, as `repo_diff`.
     fn history(&self, limit: usize) -> Result<CommitLog, String> {
         let _ = limit;
+        Err("no project folder is open".into())
+    }
+
+    /// Does `action` to the repository; what happened, in a line. Blocking, as `repo_diff`.
+    fn git_action(&self, action: &GitAction) -> Result<String, String> {
+        let _ = action;
         Err("no project folder is open".into())
     }
 

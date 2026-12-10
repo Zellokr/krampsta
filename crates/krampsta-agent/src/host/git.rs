@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::AgentHost;
-use crate::{AgentError, Branch, CancellationToken, CommitLog, RepoDiff, Toolbox};
+use crate::{AgentError, Branch, CancellationToken, CommitLog, GitAction, RepoDiff, Toolbox};
 
 /// What to ask Git, through [`AgentHost::git`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,6 +22,8 @@ pub enum GitAsk {
     History(usize),
     /// What this commit changed.
     Show(String),
+    /// Doing this to the repository.
+    Act(GitAction),
 }
 
 /// What Git answered.
@@ -42,6 +44,8 @@ pub enum GitDone {
     History(CommitLog),
     /// What a commit (its hash) changed.
     Shown(String, RepoDiff),
+    /// What an action did, in a line.
+    Acted(String),
 }
 
 /// The answer to [`AgentHost::git`]: which request it answers, and how it went.
@@ -72,6 +76,7 @@ impl AgentHost {
                 GitAsk::Commit(message) => tools.commit(&message).map(GitDone::Committed),
                 GitAsk::History(limit) => tools.history(limit).map(GitDone::History),
                 GitAsk::Show(hash) => tools.commit_diff(&hash).map(|diff| GitDone::Shown(hash, diff)),
+                GitAsk::Act(action) => tools.git_action(&action).map(GitDone::Acted),
             });
             let result = job.await.unwrap_or_else(|e| Err(format!("Git stopped abnormally: {e}")));
             if tx.send(GitAnswer { ask, result }).is_ok() {

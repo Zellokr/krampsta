@@ -103,6 +103,7 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>) -> El {
     menus::delete_dialog(s, k, &mut layer);
     menus::rewind_dialog(s, k, &mut layer);
     menus::remove_worktree_dialog(s, k, &mut layer);
+    crate::git_actions::git_dialog(s, k, &mut layer);
     crate::approvals::dialog(s, k, &mut layer);
     crate::views::palette::dialog(s, k, &mut layer);
     crate::views::diagram::dialog(s, cx, k, &mut layer);
@@ -407,6 +408,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("terminal", crate::terminal::scene),
     ("history", crate::history::scene),
     ("history-commit", crate::history::commit_scene),
+    ("history-push", crate::git_actions::scene),
     ("mention", crate::mentions::scene),
     ("touched", crate::touched::scene),
     ("context", crate::context::scene),
