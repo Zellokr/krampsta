@@ -760,3 +760,64 @@ fn a_very_long_command_scrolls_and_its_buttons_stay_on_screen() {
     click(&mut rt, keys::APPROVAL_ONCE);
     assert!(rt.state.approvals.is_empty(), "the button answered");
 }
+
+/// `first` and `second` open, a session in each, `second` on screen.
+fn two_workspaces() -> Runtime<KrampstaApp> {
+    let state = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())))
+        .with_project(OpenedProject { root: PathBuf::from("/code/first"), tools: Arc::new(NoTools) })
+        .with_project(OpenedProject { root: PathBuf::from("/code/second"), tools: Arc::new(NoTools) })
+        .with_opener(Arc::new(Opens));
+    let mut rt = Runtime::new(state, app::view, SIZE, Env::new(true, 1.0));
+    settle(&mut rt);
+    for root in ["/code/first", "/code/second"] {
+        click(&mut rt, &keys::workspace_new(Some(Path::new(root))));
+        settle(&mut rt);
+    }
+    rt
+}
+
+/// Opens `root`'s row menu and presses "Close workspace"; the texts the menu showed.
+fn close_from_menu(rt: &mut Runtime<KrampstaApp>, root: &Path) -> Vec<String> {
+    let (x, y) = rt.find(&keys::workspace_row(Some(root))).unwrap();
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    settle(rt);
+    let texts = rt.elements().iter().filter_map(|e| e.text.clone()).collect();
+    let item = rt
+        .elements()
+        .iter()
+        .find(|e| e.text.as_deref() == Some("Close workspace"))
+        .map(|e| (e.rect[0] + e.rect[2] / 2.0, e.rect[1] + e.rect[3] / 2.0))
+        .expect("the menu shows Close workspace");
+    rt.pointer_down(item.0, item.1);
+    rt.pointer_up(item.0, item.1);
+    settle(rt);
+    texts
+}
+
+#[test]
+fn close_workspace_in_the_rows_menu_closes_either_one() {
+    for (closing, other) in [("/code/first", "/code/second"), ("/code/second", "/code/first")] {
+        let mut rt = two_workspaces();
+        let root = Path::new(closing);
+        close_from_menu(&mut rt, root);
+        assert!(!rt.state.is_open(root), "{closing} closed (notice: {:?})", rt.state.notice);
+        assert!(rt.state.is_open(Path::new(other)), "{other} stays open");
+    }
+}
+
+#[test]
+fn a_busy_workspace_says_in_its_menu_why_it_cant_close() {
+    let mut rt = two_workspaces();
+    let second = Path::new("/code/second");
+    let id = rt.state.selected;
+    rt.update(|s, _| {
+        if let Some(x) = s.sessions.iter_mut().find(|x| x.id == id) {
+            x.status = AgentStatus::Running;
+        }
+    });
+    settle(&mut rt);
+    let texts = close_from_menu(&mut rt, second);
+    assert!(rt.state.is_open(second), "it stays open while the agent works there");
+    assert!(texts.iter().any(|t| t.starts_with("Stop the agent working in")), "the menu says why: {texts:?}");
+}

@@ -86,16 +86,17 @@ pub fn workspace(s: &KrampstaApp, root: &Path, trigger: El, k: &Kit, layer: &mut
     } else {
         menu
     };
-    menu.item(
-        MenuItem::new("Close workspace")
-            .icon(&icons::XMARK)
-            // What runs or waits there needs its folder.
-            .disabled(s.workspace_busy(root).is_some())
-            .on_select(move |s: &mut KrampstaApp| {
-                s.close_menu();
-                s.close_workspace(&close_root);
-            }),
-    )
+    // What runs or waits there needs its folder: the item says what, under its label, rather than
+    // only greying out.
+    let busy = s.workspace_busy(root);
+    let mut close = MenuItem::new("Close workspace").icon(&icons::XMARK).disabled(busy.is_some());
+    if let Some(why) = busy {
+        close = close.description(why);
+    }
+    menu.item(close.on_select(move |s: &mut KrampstaApp| {
+        s.close_menu();
+        s.close_workspace(&close_root);
+    }))
     .on_close(|s: &mut KrampstaApp| s.close_menu())
     .build(k, layer)
 }
