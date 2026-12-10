@@ -392,6 +392,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     // Two sessions side by side: a finished conversation (active) and the welcome beside it.
     ("agents", crate::agents::scene),
     ("agents-empty", |s| s.agents.open = true),
+    ("agents-map", crate::agent_map::scene),
     ("split", |s| {
         scene_completed(s);
         s.toggle_split();

@@ -44,10 +44,20 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
             .gap(16.0)
             .child(
                 row()
+                    .w_full()
                     .gap(10.0)
                     .items_center()
                     .child(text("Agents").font(k.ty.body_medium).color(k.c.text_strong))
-                    .child(text(line).font(k.ty.small).color(k.c.text_muted)),
+                    .child(text(line).font(k.ty.small).color(k.c.text_muted).grow(1.0))
+                    // Where they work in the project: the "Files" tree marks it.
+                    .child(
+                        Button::new("Files map")
+                            .variant(ButtonVariant::Ghost)
+                            .control_size(ControlSize::Small)
+                            .on_press(|s: &mut KrampstaApp| s.show_inspector(crate::files::Inspector::Files))
+                            .build(k)
+                            .key(keys::AGENTS_MAP),
+                    ),
             )
             .child(
                 row()

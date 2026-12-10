@@ -81,7 +81,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   ese workspace; si Git se niega (falta tu nombre, un hook falla), lo dice y el mensaje se queda. Y a **Files**: el árbol
   de archivos del proyecto (`Tree` de rune-kit), como lo deja `.gitignore`, con un filtro y una marca
   en los archivos (y carpetas) con cambios propuestos; abrir un archivo (doble clic o Enter) añade
-  su ruta al mensaje.
+  su ruta al mensaje. Es también el **mapa de los agentes**: lo que leyeron los que trabajaron en
+  este arranque lleva un ojo (encendido en el que leen ahora; su ayuda dice quién lo leyó) y lo que
+  cambiaron, sus líneas `+/−`; el botón «Files map» de la vista «Agents» lo abre.
   **Browser** (líder + `U`) muestra en directo la página del navegador del agente, encajada en el
   panel, con su título en la cabecera; atrás, adelante, recargar y una barra de dirección para abrir
   tú una página (`localhost:3000` va por `http`, lo demás por `https`). Sólo se retransmite mientras

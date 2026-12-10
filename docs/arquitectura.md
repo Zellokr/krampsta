@@ -244,6 +244,9 @@ lee aquí la sección de lo que vayas a tocar.
     `keymap.json` con guiones, `/compact`, y las skills que da `Toolbox::skills`, leídas al abrir el
     proyecto con `guidance::read_all`; la lista se calcula al editar el borrador y vive en
     `SessionView::slash`; sus teclas van antes que las del composer, en `composer_key`).
+  - `agent_map.rs` (qué leyeron con `read_file` y cambiaron los agentes de este arranque en el
+    workspace en pantalla, por ruta del árbol; se recalcula en `pump` sólo si cambia su sello, y
+    `views/files.rs` lo pinta: ojo y `+/−` en archivos, ojo en carpetas).
   - `agents.rs` (la vista «Agents»: las sesiones que han ejecutado algo en este arranque,
     `Agents::ran` desde `start_run`, las que esperan primero; responder la llamada de una tarjeta,
     `answer_in`, pararla, y `send_from_card`: lo escrito en ella va al agente con `steer_queued` si

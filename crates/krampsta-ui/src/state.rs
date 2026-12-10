@@ -120,6 +120,8 @@ pub struct KrampstaApp {
     pub(crate) resume: crate::resume::Resume,
     /// The "Agents" view (`agents.rs`).
     pub agents: crate::agents::Agents,
+    /// What the agents read and changed, for the "Files" tree (`agent_map.rs`).
+    pub agent_map: crate::agent_map::AgentMap,
     /// The folder of the workspace on screen (`workspaces.rs`). None: no folder is open.
     pub project: Option<ProjectInfo>,
     /// The tools of the workspace on screen. None: its runs have no tools.
@@ -341,6 +343,7 @@ impl KrampstaApp {
             store: None,
             resume: crate::resume::Resume::default(),
             agents: crate::agents::Agents::default(),
+            agent_map: crate::agent_map::AgentMap::default(),
             project: None,
             tools: None,
             loose_tools: None,
@@ -679,6 +682,7 @@ impl KrampstaApp {
         }
         // What each session changed, over its composer.
         changed |= self.refresh_touched();
+        changed |= self.refresh_agent_map();
         // And how much of the context its conversation takes.
         changed |= self.refresh_context();
         // And the agent's plan over the conversation.

@@ -509,6 +509,7 @@ pub fn terminal_close(index: usize) -> String {
 /// of cards and what shows when no agent ran; each card and its parts.
 pub const AGENTS_TOGGLE: &str = "krampsta-agents-toggle";
 pub const AGENTS_ROW: &str = "krampsta-agents-row";
+pub const AGENTS_MAP: &str = "krampsta-agents-map";
 pub const AGENTS: &str = "krampsta-agents";
 pub const AGENTS_GRID: &str = "krampsta-agents-grid";
 pub const AGENTS_EMPTY: &str = "krampsta-agents-empty";

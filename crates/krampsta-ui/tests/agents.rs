@@ -117,3 +117,14 @@ fn a_card_lists_the_files_its_agent_touched_and_shows_its_last_change() {
     let working = rt.state.agent_sessions()[1].id;
     assert!(rt.find(&keys::agent_diff(working)).is_none(), "nothing changed, no diff");
 }
+
+#[test]
+fn files_map_opens_the_tree_beside_the_cards() {
+    let mut rt = scene("agents");
+    assert!(rt.find(keys::FILES_FILTER).is_none(), "the panel is folded");
+    click(&mut rt, keys::AGENTS_MAP);
+    assert!(rt.state.changes.is_open());
+    assert!(rt.state.agents.open, "the cards stay");
+    // No files listed in the scene: the tree's own empty state stands in for it.
+    assert!(rt.find(keys::FILES_FILTER).is_some() || rt.find(keys::FILES_EMPTY).is_some());
+}

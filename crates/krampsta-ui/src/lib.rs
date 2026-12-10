@@ -12,6 +12,7 @@
 //! elements. Agent events arrive in `poll` (woken by the agent host's notifier).
 
 pub mod accounts;
+pub mod agent_map;
 pub mod agents;
 pub mod app;
 pub mod approvals;
