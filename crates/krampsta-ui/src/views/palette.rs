@@ -12,9 +12,13 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
     if !palette.open {
         return;
     }
+    let (title, placeholder, label) = match palette.scope {
+        crate::palette::Scope::Everything => ("Commands", "Type a command or a session…", "Command or session"),
+        crate::palette::Scope::Sessions => ("Sessions", "Find a session by title or project…", "Session"),
+    };
     let field = TextInput::new(&palette.query)
-        .placeholder("Type a command or a session…")
-        .label("Command or session")
+        .placeholder(placeholder)
+        .label(label)
         .leading_icon(k.glyph.search)
         .width(None)
         .on_edit(|s: &mut KrampstaApp| &mut s.palette.query)
@@ -79,7 +83,7 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
         );
     }
     let body = col().w_full().gap(8.0).px(12.0).pb(12.0).shrink().min_h(0.0).child(field).child(list);
-    Dialog::new(keys::PALETTE, "Commands")
+    Dialog::new(keys::PALETTE, title)
         .open(true)
         .fit()
         .width(560.0)

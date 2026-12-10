@@ -184,10 +184,13 @@ impl KrampstaApp {
                 Ok(project) if self.is_open(&project.root) => {
                     self.show_workspace(&project.root);
                     self.worktree_opened(&path);
+                    self.show_waiting_session(&project.root);
                 }
                 Ok(project) => {
+                    let root = project.root.clone();
                     self.add_workspace(Workspace::of(project));
                     self.worktree_opened(&path);
+                    self.show_waiting_session(&root);
                 }
                 Err(why) => self.notice = Some(why),
             }
@@ -261,6 +264,25 @@ mod tests {
         pump_until_opened(&mut app);
         assert_eq!(open_names(&app), ["second", "first"], "back, on screen");
         assert!(!app.can_reopen(), "open again: nothing left to reopen");
+    }
+
+    #[test]
+    fn picking_a_session_of_a_closed_folder_opens_the_folder_then_the_session() {
+        let mut app = app();
+        app.open_project(PathBuf::from("/code/second"));
+        pump_until_opened(&mut app);
+        let elsewhere = app.selected;
+        app.new_session_in(Path::new("/code/second"));
+        let id = app.selected;
+        app.close_workspace(Path::new("/code/second"));
+        app.select(elsewhere);
+        assert!(app.sessions.iter().any(|s| s.id == id), "the session outlives its workspace");
+
+        app.open_session(id);
+        assert_ne!(app.selected, id, "not until the folder opened");
+        pump_until_opened(&mut app);
+        assert_eq!(app.selected, id);
+        assert!(app.is_shown(Path::new("/code/second")));
     }
 
     #[test]

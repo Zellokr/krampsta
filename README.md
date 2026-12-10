@@ -206,6 +206,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   `Ctrl+Shift+T`/`⇧⌘T` reabrir lo último cerrado (una pestaña o la carpeta de un workspace; vuelve
   en pantalla), `Enter` enviar, `Shift+Enter` nueva línea. `Ctrl+K`/`⌘K` abre la **paleta de comandos**: escribe parte del nombre de un comando o de
   una sesión; las flechas eligen, Enter lo ejecuta y Escape la cierra.
+- **Abrir cualquier sesión**: `Ctrl+Shift+O` (o líder y `r`) lista sólo las sesiones, de todos los
+  proyectos, la última usada primero, con su carpeta, el día que se usó por última vez y cuántos
+  mensajes tiene. Si su carpeta está cerrada, la abre como workspace y luego muestra la sesión.
 - **Tecla líder y atajos propios**: `Ctrl+Space` (`⌥Space` en macOS, donde `⌘Space` es Spotlight) y después una tecla ejecuta un
   comando sin soltar el teclado: `n` nueva sesión, `t` reabrir lo cerrado, `g` Git, `e` Files, `p`
   la paleta… Al pulsarla aparece una tarjeta con las teclas posibles; Escape la cancela, y la tecla

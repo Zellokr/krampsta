@@ -146,7 +146,9 @@ lee aquí la sección de lo que vayas a tocar.
     `KrampstaApp::looks` y en `Prefs::looks`; `workspace_name` y `workspace_tone` dan lo que muestra
     la sidebar; el submenú «Color» guarda si está abierto en `OpenMenu::sub`), `palette.rs` (la
     paleta de comandos, `Ctrl+K`: comandos y sesiones filtrados por palabras al escribir, como
-    mucho `MAX_SHOWN` filas; su diálogo es `views/palette.rs`), `menus.rs` (menús contextuales y
+    mucho `MAX_SHOWN` filas; su diálogo es `views/palette.rs`. Con `Scope::Sessions`, `Ctrl+Shift+O`,
+    lista sólo sesiones con carpeta, día y mensajes; `open_session` abre antes la carpeta si está
+    cerrada y deja la sesión en `session_waiting`, que `land_projects` muestra al abrirse), `menus.rs` (menús contextuales y
     borrar sesiones; el de un workspace abre una sesión en él o lo cierra, `close_workspace`, que
     espera a que nada corra ni quede por revisar allí).
   - `servers.rs` (los servidores MCP en Ajustes, desde `ToolServers`: la lista se copia en `pump`

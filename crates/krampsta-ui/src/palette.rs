@@ -27,10 +27,24 @@ pub struct Entry {
     pub detail: String,
 }
 
+/// What the palette finds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    /// Commands and sessions (Ctrl+K).
+    #[default]
+    Everything,
+    /// Sessions only, from every project, with where and when they ran (Ctrl+Shift+O).
+    Sessions,
+}
+
+/// The most rows the sessions list shows; they scroll.
+pub const MAX_SESSIONS: usize = 200;
+
 /// The palette's state.
 #[derive(Default)]
 pub struct Palette {
     pub open: bool,
+    pub scope: Scope,
     pub query: TextEdit,
     /// The rows shown, best first.
     pub entries: Vec<Entry>,
@@ -41,15 +55,27 @@ pub struct Palette {
 impl KrampstaApp {
     /// Opens the palette (or closes it, if open), with the caret in its field.
     pub fn toggle_palette(&mut self) {
+        self.open_palette(Scope::Everything);
+    }
+
+    /// Opens the sessions list (or closes it, if open).
+    pub fn open_sessions(&mut self) {
+        self.open_palette(Scope::Sessions);
+    }
+
+    fn open_palette(&mut self, scope: Scope) {
         if self.palette.open {
+            let same = self.palette.scope == scope;
             self.close_palette();
-            return;
+            if same {
+                return;
+            }
         }
         self.menu = None;
         for view in self.views.values_mut() {
             view.draft.focused = false;
         }
-        self.palette = Palette { open: true, ..Palette::default() };
+        self.palette = Palette { open: true, scope, ..Palette::default() };
         self.palette.query.focused = true;
         self.refresh_palette();
     }
@@ -88,12 +114,44 @@ impl KrampstaApp {
             .collect();
         // Stable: commands keep their order, then sessions newest first.
         found.sort_by_key(|(rank, _)| *rank);
-        self.palette.entries = found.into_iter().map(|(_, e)| e).take(MAX_SHOWN).collect();
+        let most = if self.palette.scope == Scope::Sessions { MAX_SESSIONS } else { MAX_SHOWN };
+        self.palette.entries = found.into_iter().map(|(_, e)| e).take(most).collect();
         self.palette.active = 0;
     }
 
-    /// Every command, then every session.
+    /// Every command, then every session (only the sessions, newest first, with where and when
+    /// they last ran, in the sessions list).
     fn palette_candidates(&self) -> Vec<Entry> {
+        if self.palette.scope == Scope::Sessions {
+            let today = self.today();
+            // The last to run first; those that never ran (or before days were kept) after.
+            let mut sessions: Vec<_> = self.sessions.iter().collect();
+            sessions.sort_by_key(|s| std::cmp::Reverse(s.by_day.iter().map(|d| d.day).max()));
+            return sessions
+                .into_iter()
+                .map(|s| {
+                    let project =
+                        s.project.as_deref().map_or_else(|| "No folder".to_owned(), krampsta_agent::project_name);
+                    let messages = s
+                        .messages
+                        .iter()
+                        .filter(|m| {
+                            matches!(m.role, krampsta_core::MessageRole::User | krampsta_core::MessageRole::Assistant)
+                        })
+                        .count();
+                    let mut detail = project;
+                    if let Some(day) = s.by_day.iter().map(|d| d.day).max() {
+                        detail.push_str(" · ");
+                        detail.push_str(&crate::stats::day_label(day, today));
+                    }
+                    detail.push_str(&match messages {
+                        1 => " · 1 message".to_owned(),
+                        n => format!(" · {n} messages"),
+                    });
+                    Entry { action: Action::Session(s.id), label: s.title.clone(), detail }
+                })
+                .collect();
+        }
         // Every command but the palette itself, with the shortcut `keymap.json` gives it.
         let mut all: Vec<Entry> = Command::ALL
             .into_iter()
@@ -123,7 +181,30 @@ impl KrampstaApp {
         self.close_palette();
         match action {
             Action::Run(command) => self.run_command(command, tx),
-            Action::Session(id) => self.select(id),
+            Action::Session(id) => self.open_session(id),
+        }
+    }
+}
+
+impl KrampstaApp {
+    /// Shows session `id`: at once, or once its folder, closed now, opens as a workspace.
+    pub fn open_session(&mut self, id: SessionId) {
+        match self.root_of(id) {
+            Some(root) if !self.is_open(&root) => {
+                self.session_waiting = Some(id);
+                self.open_project(root);
+            }
+            _ => self.select(id),
+        }
+    }
+
+    /// A folder opened: the session waiting for it (`open_session`) shows.
+    pub(crate) fn show_waiting_session(&mut self, root: &std::path::Path) {
+        let Some(id) = self.session_waiting.take() else { return };
+        if self.root_of(id).as_deref() == Some(root) {
+            self.select(id);
+        } else {
+            self.session_waiting = Some(id);
         }
     }
 }
@@ -135,6 +216,37 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
     s.palette.query.focused = true;
     s.refresh_palette();
     s.palette.active = 1;
+}
+
+/// The `sessions` scene: the sessions list (Ctrl+Shift+O) over sessions of two projects, with
+/// the day each last ran.
+pub(crate) fn sessions_scene(s: &mut KrampstaApp) {
+    use krampsta_core::{Day, DayUsage, MessageRole, Usage};
+
+    let today = Day::from_ymd(2026, 12, 9);
+    s.set_today(Some(today));
+    let ran = |x: &mut krampsta_core::Session, days_ago: i32, prompts: usize| {
+        for n in 0..prompts {
+            x.push_message(MessageRole::User, format!("Step {n}"));
+        }
+        x.by_day.push(DayUsage { day: today.plus(-days_ago), model: None, usage: Usage { input: 10, output: 10 } });
+    };
+    for (title, root, days_ago, prompts) in [
+        ("Paginate the orders endpoint", Some("/code/api"), 1, 4),
+        ("Fix the flaky login test", Some("/code/web"), 3, 2),
+        ("Draft the release notes", None, 9, 1),
+    ] {
+        let id = s.new_session();
+        let Some(x) = s.session_mut(id) else { continue };
+        x.title = title.into();
+        x.project = root.map(std::path::PathBuf::from);
+        ran(x, days_ago, prompts);
+    }
+    // The sample sessions ran today.
+    for x in s.sessions.iter_mut().filter(|x| x.by_day.is_empty() && !x.messages.is_empty()) {
+        ran(x, 0, 0);
+    }
+    s.open_sessions();
 }
 
 #[cfg(test)]

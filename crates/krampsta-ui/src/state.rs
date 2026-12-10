@@ -126,6 +126,8 @@ pub struct KrampstaApp {
     pub looks: std::collections::BTreeMap<PathBuf, crate::looks::Look>,
     /// Tokens no session counts, such as a commit message's (`side_usage.rs`).
     pub side_usage: Vec<crate::side_usage::SideUsage>,
+    /// A session picked whose folder is opening, to show once it has (`palette.rs`).
+    pub(crate) session_waiting: Option<SessionId>,
     /// The folder being opened in the background, if one is.
     pub opening_project: Option<PathBuf>,
     /// Folders open when the app last closed, opening again off screen (`workspaces.rs`).
@@ -324,6 +326,7 @@ impl KrampstaApp {
             collapsed_groups: HashSet::new(),
             looks: std::collections::BTreeMap::new(),
             side_usage: Vec::new(),
+            session_waiting: None,
             opening_project: None,
             reopening: HashSet::new(),
             closed: Vec::new(),

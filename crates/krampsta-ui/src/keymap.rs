@@ -29,6 +29,7 @@ pub enum Command {
     NewSession,
     OpenFolder,
     Palette,
+    Sessions,
     SearchSessions,
     ToggleSidebar,
     TogglePanel,
@@ -46,10 +47,11 @@ pub enum Command {
 
 impl Command {
     /// Every command, in the order the palette lists them.
-    pub const ALL: [Command; 16] = [
+    pub const ALL: [Command; 17] = [
         Command::NewSession,
         Command::OpenFolder,
         Command::Palette,
+        Command::Sessions,
         Command::SearchSessions,
         Command::ToggleSidebar,
         Command::TogglePanel,
@@ -71,6 +73,7 @@ impl Command {
             Command::NewSession => "new_session",
             Command::OpenFolder => "open_folder",
             Command::Palette => "palette",
+            Command::Sessions => "sessions",
             Command::SearchSessions => "search_sessions",
             Command::ToggleSidebar => "toggle_sidebar",
             Command::TogglePanel => "toggle_panel",
@@ -93,6 +96,7 @@ impl Command {
             Command::NewSession => "New session",
             Command::OpenFolder => "Open folder…",
             Command::Palette => "Command palette",
+            Command::Sessions => "Open a session, from any project",
             Command::SearchSessions => "Search sessions",
             Command::ToggleSidebar => "Show or hide the sidebar",
             Command::TogglePanel => "Show or hide the right panel",
@@ -316,6 +320,7 @@ impl Default for Keymap {
             (Chord::ctrl('o'), C::OpenFolder),
             (Chord::ctrl('k'), C::Palette),
             (Chord::ctrl_shift('f'), C::SearchSessions),
+            (Chord::ctrl_shift('o'), C::Sessions),
             (Chord::ctrl_shift('b'), C::ToggleSidebar),
             (Chord::ctrl('j'), C::TogglePanel),
             (Chord::ctrl('\\'), C::Split),
@@ -328,6 +333,7 @@ impl Default for Keymap {
             ('o', C::OpenFolder),
             ('p', C::Palette),
             ('f', C::SearchSessions),
+            ('r', C::Sessions),
             ('b', C::ToggleSidebar),
             ('j', C::TogglePanel),
             ('c', C::ShowChanges),
@@ -443,6 +449,7 @@ impl KrampstaApp {
             }
             Command::OpenFolder => self.choose_project(tx),
             Command::Palette => self.toggle_palette(),
+            Command::Sessions => self.open_sessions(),
             Command::SearchSessions => {
                 if !self.sidebar.is_open() {
                     self.sidebar.toggle();
