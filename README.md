@@ -32,7 +32,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Vista «Agents»** (`Ctrl+Shift+A`/`⇧⌘A`, líder y `a`, la fila «Agents» de la barra lateral o el
   botón de la barra superior; elegir una sesión vuelve a su conversación): una tarjeta en vivo por cada sesión que ha
   trabajado desde que abriste Krampsta, con lo que hace ahora, lo que espera de ti (permitir o
-  denegar ahí mismo), lo que ha cambiado y su contexto; «Open» lleva a su conversación y «Stop» la
+  denegar ahí mismo), los archivos que ha tocado (con un punto los que esperan revisión) y su último
+  cambio como diff, que se sustituye con cada edición, y su contexto; «Open» lleva a su conversación y «Stop» la
   para. Las que esperan algo salen primero. En el campo de cada tarjeta le escribes sin salir de la
   vista: si trabaja, le llega al momento y lo lee antes de su siguiente paso (como `Ctrl+Enter` en
   el composer); si ha terminado, es su siguiente mensaje.

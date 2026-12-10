@@ -117,6 +117,12 @@ pub fn current_call(x: &Session) -> Option<&ToolCall> {
     m.tool_calls.iter().rev().find(|c| !m.tool_results.iter().any(|r| r.call_id == c.id))
 }
 
+/// The change `x`'s agent made last (the latest call with a diff), as its card shows it: each new
+/// edit takes its place, so the card follows the work as it goes.
+pub fn latest_change<'a>(s: &'a KrampstaApp, x: &Session) -> Option<&'a rune_kit::diff::FileDiff> {
+    x.messages.iter().rev().flat_map(|m| m.tool_calls.iter().rev()).find_map(|c| s.card_diffs.get(&c.id))
+}
+
 /// The last line `x`'s agent wrote, for its card: of its latest reply, trimmed.
 pub fn last_line(x: &Session) -> Option<&str> {
     let m = x.messages.iter().rev().find(|m| m.role == krampsta_core::MessageRole::Assistant)?;
@@ -162,9 +168,30 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
         None,
         false,
     );
+    // Two changes it proposed, waiting for review: its card lists both and shows the latest.
+    for (i, change) in crate::sample::changes().into_iter().take(2).enumerate() {
+        let call = ToolCall {
+            id: ToolCallId(format!("scene-agents-edit-{i}")),
+            name: "edit_file".into(),
+            arguments: format!(r#"{{"path": "{}"}}"#, change.path),
+        };
+        let result = krampsta_core::ToolResult {
+            call_id: call.id.clone(),
+            output: format!("Proposed a change to {} for review.", change.path),
+            is_error: false,
+            image: None,
+        };
+        if let Some(x) = s.session_mut(done) {
+            x.apply(&AgentEvent::ToolCallStarted { run, call: call.clone() });
+            x.apply(&AgentEvent::ToolCallFinished { run, result });
+        }
+        s.card_diffs.insert(call.id, crate::changes::diff_of(&change));
+        s.stage_proposal_from(done, change);
+    }
     if let Some(x) = s.session_mut(done) {
         x.apply(&AgentEvent::Completed { run });
     }
+    s.refresh_touched();
     stage(
         s,
         42,
@@ -310,6 +337,23 @@ mod tests {
         let reply = &app.session(id).unwrap().messages.last().unwrap().content;
         assert!(reply.starts_with("Noted: Use the new API"), "{reply}");
         assert!(app.steering(id).is_empty(), "read");
+    }
+
+    #[test]
+    fn the_latest_change_is_the_last_call_with_a_diff() {
+        use rune_kit::diff::FileDiff;
+        let mut app = app();
+        let id = running(&mut app, 1);
+        assert!(latest_change(&app, app.session(id).unwrap()).is_none());
+        for (n, path) in [(1, "a.rs"), (2, "b.rs")] {
+            let call = ToolCall { id: ToolCallId(format!("c{n}")), name: "edit_file".into(), arguments: String::new() };
+            if let Some(x) = app.session_mut(id) {
+                x.apply(&krampsta_core::AgentEvent::ToolCallStarted { run: RunId(1), call: call.clone() });
+            }
+            app.card_diffs.insert(call.id, FileDiff::between(None, Some(path.into()), "", "fn x() {}\n"));
+        }
+        let latest = latest_change(&app, app.session(id).unwrap()).unwrap();
+        assert_eq!(latest.new_path.as_deref(), Some("b.rs"));
     }
 
     #[test]

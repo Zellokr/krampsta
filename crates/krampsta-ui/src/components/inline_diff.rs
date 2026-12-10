@@ -13,6 +13,11 @@ use crate::theme;
 const MAX_LINES: usize = 16;
 
 pub fn view(diff: &FileDiff, k: &Kit) -> El {
+    view_lines(diff, MAX_LINES, k)
+}
+
+/// [`view`] showing at most `max` lines (an agent's card in the "Agents" view shows fewer).
+pub fn view_lines(diff: &FileDiff, max: usize, k: &Kit) -> El {
     let lines = diff.hunks.iter().flat_map(|h| &h.lines);
     let (added, removed) = lines.clone().fold((0, 0), |(a, r), l| match l.kind {
         LineKind::Added => (a + 1, r),
@@ -32,13 +37,13 @@ pub fn view(diff: &FileDiff, k: &Kit) -> El {
     let mut body = col().w_full();
     let mut shown = 0;
     for (i, hunk) in diff.hunks.iter().enumerate() {
-        if shown >= MAX_LINES {
+        if shown >= max {
             break;
         }
         if i > 0 {
             body = body.child(text("⋯").font(k.ty.small).color(k.c.text_faint).px(8.0));
         }
-        for line in hunk.lines.iter().take(MAX_LINES - shown) {
+        for line in hunk.lines.iter().take(max - shown) {
             let (fill, sign, ink) = match line.kind {
                 LineKind::Added => (Some(add_bg), "+", add_ink),
                 LineKind::Removed => (Some(del_bg), "-", del_ink),

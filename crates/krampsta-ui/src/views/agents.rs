@@ -8,16 +8,20 @@ use krampsta_core::Session;
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Progress, ScrollBar, ScrollBarStyle, Spinner, TextInput};
 
-use crate::agents::{current_call, last_line};
+use crate::agents::{current_call, last_line, latest_change};
 use crate::components::empty::Empty;
-use crate::components::icons;
 use crate::components::tool_card::summary;
+use crate::components::{icons, inline_diff};
 use crate::keys;
 use crate::state::KrampstaApp;
 use crate::theme;
 
 /// A card's width, in points: two fit beside each other in a laptop's conversation area.
 const CARD_W: f32 = 340.0;
+
+/// The most files a card lists, and the most lines of its last change it shows.
+const FILES: usize = 4;
+const DIFF_LINES: usize = 8;
 
 pub fn view(s: &KrampstaApp, k: &Kit) -> El {
     let shown = s.agent_sessions();
@@ -171,6 +175,8 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
             .child(text(format!("−{dels}")).font(k.ty.small).color(k.c.danger.icon))
             .child(text(format!("in {files} {noun}")).font(k.ty.small).color(k.c.text_muted))
     };
+    // The files it touched, by path, and below them the last change itself.
+    let files_list = s.views.get(&id).map_or(&[][..], |v| v.touched.files.as_slice());
     let used = s.context_use(id).used;
     let context =
         row().gap(8.0).items_center().child(col().w(64.0).child(Progress::new(Some(used.min(1.0))).build(k))).child(
@@ -179,6 +185,12 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
                 .color(if used >= crate::context::auto_at() { k.c.warning.icon } else { k.c.text_muted }),
         );
     body = body.child(row().w_full().justify_between().items_center().child(changes).child(context));
+    if !files_list.is_empty() {
+        body = body.child(touched_list(files_list, k).key(keys::agent_files(id)));
+    }
+    if let Some(diff) = latest_change(s, x) {
+        body = body.child(col().key(keys::agent_diff(id)).w_full().child(inline_diff::view_lines(diff, DIFF_LINES, k)));
+    }
 
     // Something to say to it, without leaving the view: now while it works, else as its next
     // message.
@@ -240,4 +252,37 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
         .fill(k.c.layer_01)
         .border(1.0, border)
         .child(body)
+}
+
+/// The files an agent touched: each with the lines it added and removed, a dot on those still
+/// waiting for review, and how many more past [`FILES`].
+fn touched_list(files: &[crate::touched::TouchedFile], k: &Kit) -> El {
+    let rows = files.iter().take(FILES).map(|f| {
+        let mut name = row()
+            .gap(6.0)
+            .items_center()
+            .shrink()
+            .min_w(0.0)
+            .child(icon(&icons::FILE, 12.0).color(k.c.icon_muted))
+            .child(text(f.path.clone()).font(k.ty.small).color(k.c.text_base).shrink().min_w(0.0).truncate());
+        if f.pending {
+            name = name.child(rune::el().size(6.0, 6.0).radius(3.0).fill(k.c.warning.icon).help("Waiting for review"));
+        }
+        row().w_full().gap(8.0).items_center().justify_between().child(name).child(
+            row()
+                .gap(4.0)
+                .child(text(format!("+{}", f.adds)).font(k.ty.small).color(k.c.success.icon))
+                .child(text(format!("−{}", f.dels)).font(k.ty.small).color(k.c.danger.icon)),
+        )
+    });
+    let mut list = col().w_full().gap(4.0).children(rows);
+    if files.len() > FILES {
+        let more = files.len() - FILES;
+        list = list.child(
+            text(format!("{more} more file{}", if more == 1 { "" } else { "s" }))
+                .font(k.ty.small)
+                .color(k.c.text_faint),
+        );
+    }
+    list
 }

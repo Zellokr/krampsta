@@ -545,3 +545,12 @@ pub fn agent_field(id: krampsta_core::SessionId) -> String {
 pub fn agent_sent(id: krampsta_core::SessionId) -> String {
     format!("krampsta-agent-sent-{id}")
 }
+
+/// A card's list of the files its agent touched, and its last change, in the "Agents" view.
+pub fn agent_files(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-agent-files-{id}")
+}
+
+pub fn agent_diff(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-agent-diff-{id}")
+}

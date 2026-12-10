@@ -105,3 +105,15 @@ fn a_message_typed_on_a_card_goes_with_enter_and_the_card_says_it_waits() {
     assert!(rt.find(&keys::agent_sent(working)).is_some(), "the card says it waits");
     assert!(rt.state.agents.open, "still in the view");
 }
+
+#[test]
+fn a_card_lists_the_files_its_agent_touched_and_shows_its_last_change() {
+    let rt = scene("agents");
+    let done = rt.state.agent_sessions().last().unwrap().id;
+    assert!(rt.find(&keys::agent_files(done)).is_some(), "its files");
+    assert!(rt.find(&keys::agent_diff(done)).is_some(), "its last change");
+    let texts: Vec<String> = rt.elements().iter().filter_map(|e| e.text.clone()).collect();
+    assert!(texts.iter().any(|t| t == "src/net/backoff.rs") && texts.iter().any(|t| t == "config/retry.toml"));
+    let working = rt.state.agent_sessions()[1].id;
+    assert!(rt.find(&keys::agent_diff(working)).is_none(), "nothing changed, no diff");
+}
