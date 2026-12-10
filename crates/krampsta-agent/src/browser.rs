@@ -59,6 +59,59 @@ pub enum BrowserAction {
     Reload,
 }
 
+/// Where a press is in its gesture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointerPhase {
+    Down,
+    Move,
+    Up,
+}
+
+/// A key the user pressed over the page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BrowserKey {
+    /// Text typed (a character, or what an input method composed).
+    Text(String),
+    Enter,
+    Backspace,
+    Delete,
+    Tab,
+    Escape,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    /// A letter with the shortcut modifier (Ctrl, ⌘ on macOS): select all, copy, paste…
+    Command(char),
+}
+
+/// What the user does to the page in the panel, in the page's own CSS pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BrowserInput {
+    /// The main button: down, dragged, up; `clicks` counts a double click as 2.
+    Pointer {
+        phase: PointerPhase,
+        x: f32,
+        y: f32,
+        clicks: u32,
+    },
+    /// The wheel, `dx`/`dy` positive scrolling the page right and down.
+    Wheel {
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+    },
+    Key {
+        key: BrowserKey,
+        shift: bool,
+    },
+}
+
 /// The agent's browser as the window sees it. Cheap to ask: no I/O, no waiting.
 pub trait BrowserView: Send + Sync + 'static {
     /// Grows whenever the state changes (a new picture, another page).
@@ -74,6 +127,9 @@ pub trait BrowserView: Send + Sync + 'static {
 
     /// Does `action` in the background; the state says how it went.
     fn act(&self, action: BrowserAction);
+
+    /// Passes the user's mouse, wheel or key to the page, in order. Never waits.
+    fn input(&self, event: BrowserInput);
 }
 
 /// A browser that stays as it is told, for scenes and tests; it records what it is asked.
@@ -83,6 +139,7 @@ pub struct FixedBrowser {
     version: AtomicU64,
     watching: AtomicBool,
     actions: Mutex<Vec<BrowserAction>>,
+    inputs: Mutex<Vec<BrowserInput>>,
 }
 
 impl FixedBrowser {
@@ -98,6 +155,11 @@ impl FixedBrowser {
 
     pub fn watching(&self) -> bool {
         self.watching.load(Ordering::Acquire)
+    }
+
+    /// Every input passed so far.
+    pub fn inputs(&self) -> Vec<BrowserInput> {
+        self.inputs.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Everything asked so far.
@@ -123,5 +185,9 @@ impl BrowserView for FixedBrowser {
 
     fn act(&self, action: BrowserAction) {
         self.actions.lock().unwrap_or_else(PoisonError::into_inner).push(action);
+    }
+
+    fn input(&self, event: BrowserInput) {
+        self.inputs.lock().unwrap_or_else(PoisonError::into_inner).push(event);
     }
 }

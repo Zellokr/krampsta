@@ -11,14 +11,15 @@
 use std::sync::Arc;
 
 use krampsta_agent::{
-    Access, Approval, BrowserAction, BrowserState, BrowserView, Call, CancellationToken, Notifier, ToolOutput,
-    ToolSpec, Toolbox,
+    Access, Approval, BrowserAction, BrowserInput, BrowserState, BrowserView, Call, CancellationToken, Notifier,
+    ToolOutput, ToolSpec, Toolbox,
 };
 use krampsta_core::ToolImage;
 use serde::Deserialize;
 use serde_json::json;
 
 pub mod cdp;
+pub mod input;
 pub mod launch;
 mod live;
 pub mod page;
@@ -95,6 +96,8 @@ pub struct Browser {
     runtime: Option<tokio::runtime::Runtime>,
     shared: Arc<Shared>,
     specs: Arc<[ToolSpec]>,
+    /// The user's input from the panel, sent to the page in order.
+    inputs: tokio::sync::mpsc::Sender<BrowserInput>,
 }
 
 impl Browser {
@@ -106,7 +109,10 @@ impl Browser {
             .enable_all()
             .build()
             .map_err(|e| format!("the browser's runtime can't start: {e}"))?;
-        Ok(Arc::new(Browser { runtime: Some(runtime), shared: Arc::default(), specs: specs() }))
+        let shared = Arc::<Shared>::default();
+        let (inputs, queue) = tokio::sync::mpsc::channel(input::QUEUE);
+        runtime.spawn(send_inputs(Arc::downgrade(&shared), queue));
+        Ok(Arc::new(Browser { runtime: Some(runtime), shared, specs: specs(), inputs }))
     }
 
     /// Does `op` on the page (starting the browser if it isn't running) and waits for it on
@@ -162,6 +168,14 @@ impl BrowserView for Browser {
         self.shared.watch(on);
     }
 
+    /// A full queue (a burst of moves while the page is slow) drops the event: the next one
+    /// still lands where the pointer is.
+    fn input(&self, event: BrowserInput) {
+        if let Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) = self.inputs.try_send(event) {
+            eprintln!("krampsta: the browser has closed");
+        }
+    }
+
     /// What the user does from the panel: no permission asked (it is theirs to do).
     fn act(&self, action: BrowserAction) {
         let Some(runtime) = &self.runtime else { return };
@@ -186,6 +200,21 @@ impl BrowserView for Browser {
                 s.problem = done.err();
             });
         });
+    }
+}
+
+/// Sends the panel's input to the page, one event after another, while anyone holds the browser.
+async fn send_inputs(shared: std::sync::Weak<Shared>, mut queue: tokio::sync::mpsc::Receiver<BrowserInput>) {
+    while let Some(event) = queue.recv().await {
+        let Some(shared) = shared.upgrade() else { return };
+        // No page yet: there is nothing to press.
+        let Some((cdp, session)) = shared.page() else { continue };
+        for (method, params) in input::commands(&event) {
+            if let Err(e) = cdp.call(Some(&session), method, params).await {
+                eprintln!("krampsta: the page didn't take the input: {e}");
+                break;
+            }
+        }
     }
 }
 

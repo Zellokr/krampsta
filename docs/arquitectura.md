@@ -25,9 +25,10 @@ lee aquí la sección de lo que vayas a tocar.
   `MockCatalog`, `Toolbox` (las herramientas como las ve un motor: `specs`, `check`, `run`,
   `files`, `repo_diff`, `restore`…; `AgentHost::restore_files` devuelve los archivos de un rewind
   en orden, en un hilo bloqueante, y responde con un `Restored`), `ToolServers` (cómo ve la UI los servidores MCP: estado por servidor y
-  versión; `FixedServers` para escenas y tests), `BrowserView` (cómo ve la UI el navegador del agente:
-  estado, fotograma, versión, `watch` y `act`; `FixedBrowser` para escenas y tests), `replay` (qué vuelve al modelo de los turnos
-  anteriores: sus herramientas recortadas por antigüedad, y el resumen en lugar de lo que cubre;
+  versión; `FixedServers` para escenas y tests), `BrowserView` (cómo ve la UI el navegador del
+  agente: estado, fotograma, versión, `watch`, `act` e `input`; `FixedBrowser` para escenas y
+  tests), `replay` (qué vuelve al modelo de los turnos anteriores: sus herramientas recortadas
+  por antigüedad, y el resumen en lugar de lo que cubre;
   `HISTORY_BUDGET`), `compact` (resumir la conversación antes de una ejecución), `hidden` (una
   petición oculta al motor elegido, sin herramientas ni sesión, cuya respuesta va a la app),
   `commit` (el mensaje de commit, con lo que da `Toolbox::commit_context`;
@@ -87,7 +88,9 @@ lee aquí la sección de lo que vayas a tocar.
   eventos por `broadcast`), `page` (`Tab`: navegar y esperar a `readyState`, leer con un script que
   numera los elementos con los que actuar en `data-krampsta`, clic con eventos de ratón reales en
   el centro del elemento, escribir con `Input.insertText`, captura PNG; topes `MAX_TEXT` y
-  `MAX_ELEMENTS`), `live` (el navegador en marcha, compartido por el agente y la ventana: el
+  `MAX_ELEMENTS`), `input` (lo que el usuario hace en el panel, `BrowserInput`, como eventos
+  `Input.dispatchMouseEvent`/`dispatchKeyEvent` o `insertText`; los atajos llevan su comando de
+  edición, `selectAll`…; una tarea los envía en orden desde una cola acotada), `live` (el navegador en marcha, compartido por el agente y la ventana: el
   estado que se ve, actualizado por los eventos de la página, y la retransmisión
   `Page.startScreencast` mientras la ventana mira, un JPEG por cambio decodificado fuera de los
   hilos async; el siguiente llega al confirmar éste) y `Browser` (un `Toolbox` con
@@ -188,8 +191,10 @@ lee aquí la sección de lo que vayas a tocar.
   - `browser.rs` (la vista «Browser», desde `BrowserView`: el estado se copia en `pump` sólo cuando
     cambia su versión, y cada fotograma sustituye la imagen con `Pixels::set_shared`, sin copiarla;
     `pump` le dice al navegador si la vista está en pantalla, y sólo entonces retransmite; la barra
-    de dirección sigue a la página cuando ésta cambia, no mientras se escribe; la vista en
-    `views/browser.rs`).
+    de dirección sigue a la página cuando ésta cambia, no mientras se escribe; la imagen de la página
+    toma el ratón (`on_drag`: pulsar, arrastrar, soltar), la rueda y, enfocada, el teclado, y los
+    pasa en píxeles de la página con `BrowserView::input`; `Ctrl+V` pega el portapapeles del
+    sistema; la vista en `views/browser.rs`).
   - `servers.rs` (los servidores MCP en Ajustes, desde `ToolServers`: la lista se copia en `pump`
     sólo cuando cambia su versión; un servidor que falla lo avisa en el composer; el formulario
     para añadir y la confirmación de quitar; la vista en `views/mcp.rs`).

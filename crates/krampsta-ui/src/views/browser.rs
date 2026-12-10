@@ -2,8 +2,8 @@
 //! the agent's browser shows it, live, fitted to the panel. Before any page opens, a note says
 //! what the view is for. State and pictures come from `browser.rs`.
 
-use krampsta_agent::BrowserAction;
-use rune::{El, SurfaceFit, Tx, col, el, row, text};
+use krampsta_agent::{BrowserAction, PointerPhase};
+use rune::{Drag, El, Phase, SurfaceFit, Tx, WheelEvent, col, el, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput};
 
 use crate::components::empty::Empty;
@@ -73,7 +73,22 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> El {
                     .pixels_fit(&panel.pixels, SurfaceFit::Fit)
                     .radius(k.radius.md)
                     .clip_rounded(k.radius.md)
-                    .border(1.0, k.c.border_weak),
+                    .border(1.0, k.c.border_weak)
+                    // The page takes the mouse, the wheel and, once clicked, the keyboard.
+                    .focusable(true)
+                    .on_layout(|s: &mut KrampstaApp, rect| s.browser.shown = [rect[2], rect[3]])
+                    .on_drag(|s: &mut KrampstaApp, d: &mut Drag, _: &mut Tx| {
+                        let phase = match d.phase {
+                            Phase::Down => PointerPhase::Down,
+                            Phase::Move => PointerPhase::Move,
+                            Phase::Up => PointerPhase::Up,
+                        };
+                        s.browser_pointer(phase, [d.x, d.y], [d.w, d.h], d.clicks);
+                    })
+                    .on_wheel(|s: &mut KrampstaApp, ev: WheelEvent, _: &mut Tx| {
+                        s.browser_wheel([ev.x, ev.y], ev.dx, ev.dy)
+                    })
+                    .on_key(|s: &mut KrampstaApp, ev, tx: &mut Tx| s.browser_key(ev, tx)),
             )
         }
         None => {

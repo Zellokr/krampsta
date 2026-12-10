@@ -30,7 +30,9 @@ mod store;
 pub mod title;
 mod tools;
 
-pub use browser::{BrowserAction, BrowserFrame, BrowserState, BrowserView, FixedBrowser};
+pub use browser::{
+    BrowserAction, BrowserFrame, BrowserInput, BrowserKey, BrowserState, BrowserView, FixedBrowser, PointerPhase,
+};
 pub use catalog::{
     Account, DeviceCode, EngineCatalog, KeySource, LoginPrompt, MOCK_MODEL, MOCK_PROVIDER, MockCatalog, Provider,
     ProviderKind, Selection,

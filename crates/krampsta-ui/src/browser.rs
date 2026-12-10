@@ -6,8 +6,10 @@
 
 use std::sync::Arc;
 
-use krampsta_agent::{BrowserAction, BrowserFrame, BrowserState, BrowserView, Notifier};
-use rune::{Pixels, TextEdit};
+use krampsta_agent::{
+    BrowserAction, BrowserFrame, BrowserInput, BrowserKey, BrowserState, BrowserView, Notifier, PointerPhase,
+};
+use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 
 use crate::files::Inspector;
 use crate::state::KrampstaApp;
@@ -24,6 +26,8 @@ pub struct BrowserPanel {
     pub address: TextEdit,
     /// Whether the browser was last told the window watches it.
     watching: bool,
+    /// The size the page is drawn at, in points (`on_layout`), to place the wheel.
+    pub(crate) shown: [f32; 2],
 }
 
 impl KrampstaApp {
@@ -93,6 +97,79 @@ impl KrampstaApp {
             source.act(action);
         }
     }
+}
+
+impl KrampstaApp {
+    fn browser_input(&self, input: BrowserInput) {
+        if let Some(source) = &self.browser.source {
+            source.input(input);
+        }
+    }
+
+    /// `(x, y)` in a page drawn `w` by `h` points, as the page's own pixels.
+    fn page_point(&self, x: f32, y: f32, w: f32, h: f32) -> Option<(f32, f32)> {
+        let frame = self.browser.state.frame.as_ref()?;
+        if w <= 0.0 || h <= 0.0 {
+            return None;
+        }
+        let (fw, fh) = (frame.width as f32, frame.height as f32);
+        Some(((x / w * fw).clamp(0.0, fw - 1.0), (y / h * fh).clamp(0.0, fh - 1.0)))
+    }
+
+    /// The main button over the page (`Drag`'s phases and sizes, in the page's points).
+    pub fn browser_pointer(&mut self, phase: PointerPhase, at: [f32; 2], size: [f32; 2], clicks: u32) {
+        if let Some((x, y)) = self.page_point(at[0], at[1], size[0], size[1]) {
+            self.browser_input(BrowserInput::Pointer { phase, x, y, clicks: clicks.max(1) });
+        }
+    }
+
+    /// The wheel over the page: Rune moves content by `dx`/`dy`, the page scrolls the other way.
+    pub fn browser_wheel(&mut self, at: [f32; 2], dx: f32, dy: f32) -> bool {
+        let [w, h] = self.browser.shown;
+        let Some((x, y)) = self.page_point(at[0], at[1], w, h) else { return false };
+        let scale = self.browser.state.frame.as_ref().map_or(1.0, |f| f.width as f32 / w);
+        self.browser_input(BrowserInput::Wheel { x, y, dx: -dx * scale, dy: -dy * scale });
+        true
+    }
+
+    /// A key while the page has focus; true if the page took it. A paste goes in as the
+    /// system clipboard's text (the browser has a clipboard of its own).
+    pub fn browser_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        if ev.is_command('v') {
+            tx.read_clipboard(|s: &mut KrampstaApp, content, _| {
+                let text = content.text();
+                if !text.is_empty() {
+                    s.browser_input(BrowserInput::Key { key: BrowserKey::Text(text.to_owned()), shift: false });
+                }
+            });
+            return true;
+        }
+        let Some(key) = page_key(&ev.key) else { return false };
+        self.browser_input(BrowserInput::Key { key, shift: ev.mods.shift });
+        true
+    }
+}
+
+/// The page's name for `key`, if it takes it.
+pub(crate) fn page_key(key: &Key) -> Option<BrowserKey> {
+    Some(match key {
+        Key::Text(text) => BrowserKey::Text(text.clone()),
+        Key::Command(c) => BrowserKey::Command(*c),
+        Key::Enter => BrowserKey::Enter,
+        Key::Backspace => BrowserKey::Backspace,
+        Key::Delete => BrowserKey::Delete,
+        Key::Tab => BrowserKey::Tab,
+        Key::Escape => BrowserKey::Escape,
+        Key::Left => BrowserKey::Left,
+        Key::Right => BrowserKey::Right,
+        Key::Up => BrowserKey::Up,
+        Key::Down => BrowserKey::Down,
+        Key::Home => BrowserKey::Home,
+        Key::End => BrowserKey::End,
+        Key::PageUp => BrowserKey::PageUp,
+        Key::PageDown => BrowserKey::PageDown,
+        _ => return None,
+    })
 }
 
 /// The page the scenes show: a mock of a local app, drawn here (no browser in the stills).

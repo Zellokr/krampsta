@@ -69,7 +69,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   **Browser** (líder + `U`) muestra en directo la página del navegador del agente, encajada en el
   panel, con su título en la cabecera; atrás, adelante, recargar y una barra de dirección para abrir
   tú una página (`localhost:3000` va por `http`, lo demás por `https`). Sólo se retransmite mientras
-  la vista está a la vista. Por ahora la página no responde al ratón ni al teclado del panel.
+  la vista está a la vista. La página es tuya también: un clic (y arrastrar, para seleccionar), la
+  rueda y, tras pulsar en ella, el teclado le llegan; `Ctrl+V` pega el texto de tu portapapeles. Lo
+  que copias dentro de la página se queda en el portapapeles del navegador, no en el del sistema.
 - **MockAgent**: al enviar un mensaje publica `Started`, «piensa», llama a una herramienta
   simulada (`list_files`), transmite la respuesta palabra a palabra y termina con `Completed`.
   Un mensaje que empieza por `/fail` simula un fallo; **Stop** cancela la ejecución.

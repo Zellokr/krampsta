@@ -95,6 +95,12 @@ impl Shared {
         }
     }
 
+    /// The page's DevTools session, if the browser runs.
+    pub fn page(&self) -> Option<(Arc<Cdp>, String)> {
+        let page = self.page.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+        Some((page.0.upgrade()?, page.1))
+    }
+
     /// Whether the window watches the page; the screencast follows.
     pub fn watch(self: &Arc<Self>, on: bool) {
         if self.watching.swap(on, Ordering::AcqRel) != on {

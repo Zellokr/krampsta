@@ -18,6 +18,11 @@ const PAGE: &str = r#"<!doctype html><title>Greeter</title>
 
 /// Serves [`PAGE`] to every request, on a free port; its address.
 fn serve() -> String {
+    serve_page(PAGE)
+}
+
+/// Serves `page` to every request, on a free port; its address.
+fn serve_page(page: &'static str) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}/", listener.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -26,8 +31,8 @@ fn serve() -> String {
             let mut request = [0u8; 4096];
             let _ = stream.read(&mut request);
             let reply = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
-                PAGE.len()
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
+                page.len()
             );
             let _ = stream.write_all(reply.as_bytes());
         }
@@ -112,4 +117,54 @@ fn the_window_watches_the_page_live_and_steers_it() {
     wait("followed the link", &|s| s.url.ends_with("/other") && !s.loading);
     browser.act(BrowserAction::Back);
     wait("went back", &|s| s.url == address && !s.loading);
+}
+
+const FIELD: &str = r#"<!doctype html><title>Field</title>
+<body style="margin:0">
+<input id="f" style="position:absolute;left:0;top:0;width:400px;height:40px">
+<p id="out" style="position:absolute;top:60px">value:</p>
+<div style="height:4000px"></div>
+<script>
+f.oninput = () => out.textContent = 'value:' + f.value;
+onscroll = () => document.title = 'scrolled';
+</script>"#;
+
+#[test]
+#[ignore = "needs Edge or Chrome"]
+fn the_users_mouse_wheel_and_keys_reach_the_page() {
+    use krampsta_agent::{BrowserInput, BrowserKey, BrowserView, PointerPhase};
+    use std::time::{Duration, Instant};
+
+    let address = serve_page(FIELD);
+    let browser = Browser::new().unwrap();
+    let cancel = CancellationToken::new();
+    browser.perform(Op::Open(address), &cancel).unwrap();
+    let read_until = |what: &str, done: &dyn Fn(&str) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let read = browser.perform(Op::Read, &cancel).unwrap().text;
+            if done(&read) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "never {what}: {read}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+
+    for phase in [PointerPhase::Down, PointerPhase::Up] {
+        browser.input(BrowserInput::Pointer { phase, x: 100.0, y: 20.0, clicks: 1 });
+    }
+    let key = |key| BrowserInput::Key { key, shift: false };
+    for event in [key(BrowserKey::Text("h".into())), key(BrowserKey::Text("i".into()))] {
+        browser.input(event);
+    }
+    read_until("typed in the field", &|r| r.contains("value:hi"));
+    browser.input(key(BrowserKey::Command('a')));
+    browser.input(key(BrowserKey::Text("ok".into())));
+    read_until("replaced the selection", &|r| r.contains("value:ok"));
+    browser.input(key(BrowserKey::Backspace));
+    read_until("deleted a character", &|r| r.contains("value:o\n") || r.ends_with("value:o"));
+
+    browser.input(BrowserInput::Wheel { x: 200.0, y: 300.0, dx: 0.0, dy: 600.0 });
+    read_until("scrolled", &|r| r.starts_with("scrolled"));
 }
