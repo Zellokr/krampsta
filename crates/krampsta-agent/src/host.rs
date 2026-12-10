@@ -45,6 +45,8 @@ pub struct AgentHost {
     repo_rx: Receiver<RepoDiffList>,
     git_tx: Sender<git::GitAnswer>,
     git_rx: Receiver<git::GitAnswer>,
+    titles_tx: Sender<titles::TitleAnswer>,
+    titles_rx: Receiver<titles::TitleAnswer>,
     /// Calls waiting for the user to allow them, shared with every run's context.
     approvals: Approvals,
     /// What the user wrote to running runs, for their engines' next steps.
@@ -65,8 +67,10 @@ pub struct Written {
 
 mod files;
 mod git;
+mod titles;
 
 pub use git::{GitAnswer, GitAsk, GitDone};
+pub use titles::TitleAnswer;
 
 /// The answer to [`AgentHost::restore_files`]: how many files of `session` went back, and why
 /// the others didn't.
@@ -136,7 +140,10 @@ impl AgentHost {
         let (files_tx, files_rx) = channel();
         let (repo_tx, repo_rx) = channel();
         let (git_tx, git_rx) = channel();
+        let (titles_tx, titles_rx) = channel();
         AgentHost {
+            titles_tx,
+            titles_rx,
             writes_tx,
             writes_rx,
             restores_tx,

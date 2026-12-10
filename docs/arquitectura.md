@@ -25,9 +25,12 @@ lee aquí la sección de lo que vayas a tocar.
   en orden, en un hilo bloqueante, y responde con un `Restored`), `ToolServers` (cómo ve la UI los servidores MCP: estado por servidor y
   versión; `FixedServers` para escenas y tests), `replay` (qué vuelve al modelo de los turnos
   anteriores: sus herramientas recortadas por antigüedad, y el resumen en lugar de lo que cubre;
-  `HISTORY_BUDGET`), `compact` (resumir la conversación antes de una ejecución), `commit` (el mensaje de commit
-  que propone el motor elegido: una petición oculta sin herramientas ni sesión, como la del resumen,
-  con lo que da `Toolbox::commit_context`; `AgentHost::propose_commit_message`) y `plan`
+  `HISTORY_BUDGET`), `compact` (resumir la conversación antes de una ejecución), `hidden` (una
+  petición oculta al motor elegido, sin herramientas ni sesión, cuya respuesta va a la app),
+  `commit` (el mensaje de commit, con lo que da `Toolbox::commit_context`;
+  `AgentHost::propose_commit_message`), `title` (el título de una sesión tras su primer mensaje:
+  2–6 palabras en su idioma; `AgentHost::propose_title`, y en la UI `titles.rs`, que no pisa un
+  nombre que el usuario puso mientras tanto ni pregunta al `MockAgent`) y `plan`
   (`update_plan`: el plan del modelo para una tarea de varios pasos; no guarda nada, cada llamada
   lleva el plan entero y la tarjeta lo dibuja desde sus argumentos con `Plan::parse`). No depende de Rune.
 - `crates/krampsta-providers` — motores reales: `sse` (parser), `http` (cliente `reqwest`, petición

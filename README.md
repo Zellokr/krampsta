@@ -107,6 +107,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   sus herramientas, y sigue trabajando con él. Mientras espera sale como «Sent» sobre el composer;
   al leerlo entra en la conversación como tuyo, entre los pasos. Si la ejecución acaba antes de otro
   paso, vuelve a la cabeza de la cola y sale (o se devuelve) con ella.
+- **Título automático**: tras el primer mensaje de una sesión, el modelo con que trabaja escribe un
+  título de 2 a 6 palabras en el idioma del mensaje (una petición corta, sin herramientas, cuyos
+  tokens cuentan en Usage). Hasta que llega se ve la primera línea del mensaje; si renombras la
+  sesión antes, se queda tu nombre. El agente simulado no lo hace.
 - **Recuperar prompts**: ↑ con el composer vacío trae el último mensaje que enviaste en la sesión;
   más ↑, los anteriores, y ↓ vuelve hacia el más nuevo y, pasado éste, al composer vacío. En cuanto
   editas el texto recuperado es un borrador normal y las flechas mueven el cursor.

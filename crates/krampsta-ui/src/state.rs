@@ -489,6 +489,8 @@ impl KrampstaApp {
             Source::Queue => None,
         };
         let session = self.session_mut(id).ok_or(SessionError::EmptyMessage)?;
+        // Its first message: the model names it once the run starts (`titles.rs`).
+        let first = session.title == krampsta_core::UNTITLED && !command;
         let message = session.submit_with_image(text, image, run)?;
         // Its tokens are counted against the model it runs with, for what it costs.
         if let Some(model) = model.as_ref().filter(|_| !command) {
@@ -515,6 +517,8 @@ impl KrampstaApp {
                 s.apply(&AgentEvent::Failed { run, error: e.to_string() });
             }
             self.finish_image_send(id, run, true);
+        } else if first {
+            self.ask_title(id, text);
         }
         self.persist(id);
         started.map_err(SendError::from)
@@ -550,7 +554,9 @@ impl KrampstaApp {
         let file_lists = self.agent.drain_files();
         let repo_diffs = self.agent.drain_repo();
         let git = self.agent.drain_git();
+        let titles = self.agent.drain_titles();
         let mut changed = self.land_accounts(accounts);
+        changed |= self.land_titles(titles);
         changed |= self.land_projects(projects);
         changed |= self.land_files(file_lists);
         changed |= self.land_repo(repo_diffs);

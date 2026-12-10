@@ -277,7 +277,8 @@ impl Session {
     }
 }
 
-fn title_from(text: &str) -> String {
+/// `text`'s first line as a session title: whole if short, else cut with an ellipsis.
+pub fn title_from(text: &str) -> String {
     let line = text.lines().next().unwrap_or(text).trim();
     if line.chars().count() <= TITLE_MAX_CHARS {
         return line.to_owned();

@@ -18,6 +18,7 @@ pub mod command;
 pub mod commit;
 pub mod compact;
 mod engine;
+mod hidden;
 mod host;
 mod mock;
 pub mod plan;
@@ -25,6 +26,7 @@ mod projects;
 pub mod replay;
 mod servers;
 mod store;
+pub mod title;
 mod tools;
 
 pub use catalog::{
@@ -39,7 +41,9 @@ pub use engine::RunRequest;
 pub use engine::{Effort, EffortLevel};
 pub use host::AgentHost;
 pub use host::Notifier;
-pub use host::{AccountEvent, FileList, GitAnswer, GitAsk, GitDone, ModelList, RepoDiffList, Restored, Written};
+pub use host::{
+    AccountEvent, FileList, GitAnswer, GitAsk, GitDone, ModelList, RepoDiffList, Restored, TitleAnswer, Written,
+};
 pub use mock::MockAgent;
 pub use mock::MockConfig;
 pub use projects::{OpenedProject, ProjectOpened, ProjectOpener, project_name};

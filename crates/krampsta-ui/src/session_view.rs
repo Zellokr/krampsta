@@ -58,6 +58,8 @@ pub struct SessionView {
     pub(crate) context: crate::context::ContextUse,
     /// The agent's plan over the conversation, and whether its steps show (`plan_pill.rs`).
     pub(crate) plan: crate::plan_pill::PlanPill,
+    /// The title the model is writing for it (`titles.rs`).
+    pub(crate) titling: Option<crate::titles::Titling>,
 }
 
 impl Default for SessionView {
@@ -83,6 +85,7 @@ impl Default for SessionView {
             touched: crate::touched::Touched::default(),
             context: crate::context::ContextUse::default(),
             plan: crate::plan_pill::PlanPill::default(),
+            titling: None,
         }
     }
 }
