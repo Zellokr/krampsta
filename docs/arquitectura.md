@@ -260,6 +260,9 @@ lee aquí la sección de lo que vayas a tocar.
     última petición y de la sesión, y los tokens; su «Sum up now» llama a `AgentHost::compact`,
     una ejecución que sólo resume, `compact::now_run`, sobre `Session::reserve`, sin mensaje del
     usuario).
+  - `components/timeline.rs` (la línea de tiempo junto al anillo: `steps` recorre los mensajes en
+    `Popover` abierto en `SessionView::timeline_open`, sólo construido abierto; cada paso hace
+    `scroll_into_view` de su mensaje o tarjeta, `keys::message` y `keys::tool`).
   - `comments.rs` (comentarios sobre los cambios en revisión: viven en `Changes::comments`, por
     workspace, anclados a ruta y línea con la cita tomada al escribirlos; `refresh_diff` los pone
     como anotaciones del `DiffView` y quita los que perdieron su línea; `send_comments` los manda

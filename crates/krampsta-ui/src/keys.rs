@@ -555,3 +555,13 @@ pub fn agent_files(id: krampsta_core::SessionId) -> String {
 pub fn agent_diff(id: krampsta_core::SessionId) -> String {
     format!("krampsta-agent-diff-{id}")
 }
+
+/// The timeline chip beside the composer (`components/timeline.rs`), its popover, its list and
+/// each step in it.
+pub const TIMELINE: &str = "krampsta-timeline";
+pub const TIMELINE_MENU: &str = "krampsta-timeline-menu";
+pub const TIMELINE_LIST: &str = "krampsta-timeline-list";
+
+pub fn timeline_step(index: usize) -> String {
+    format!("krampsta-timeline-step-{index}")
+}

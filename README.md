@@ -165,6 +165,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   entrada de la última petición y de toda la sesión leyó el proveedor de su caché, que cobra a
   una fracción) y los tokens de la sesión. Su «Sum up now» la resume ya, dejando entera la última
   vuelta; los mensajes siguen a la vista y el chat marca dónde empieza el resumen.
+- **Línea de tiempo de la sesión**: al lado, un icono de lista con el número de pasos. Pulsarlo abre
+  todos los pasos en orden: tus mensajes, las herramientas que usó el agente (en rojo las que
+  fallaron), los cambios que propuso con sus líneas `+/−` y los resúmenes. Pulsar uno lleva la
+  conversación hasta él.
 - **Comentar los cambios**: en el panel de cambios, el «+» junto a una línea (o a las líneas
   seleccionadas) abre un comentario debajo. Los guardados se quedan ahí hasta que «Send to agent»
   los manda todos en un mensaje, con las líneas que citan, a la sesión que propuso el cambio (a su

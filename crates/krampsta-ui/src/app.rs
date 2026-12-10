@@ -393,6 +393,12 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("agents", crate::agents::scene),
     ("agents-empty", |s| s.agents.open = true),
     ("agents-map", crate::agent_map::scene),
+    // The session's steps over the composer: its prompt, the calls, one failed.
+    ("timeline", |s| {
+        scene_tools(s);
+        let id = s.selected;
+        s.view_mut(id).timeline_open = true;
+    }),
     ("split", |s| {
         scene_completed(s);
         s.toggle_split();

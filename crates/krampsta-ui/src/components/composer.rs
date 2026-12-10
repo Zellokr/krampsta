@@ -175,6 +175,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
                 .items_center()
                 .child(yolo_switch(session, yolo, k))
                 .children(crate::components::context_menu::chip(s, session, k, layer))
+                .children(crate::components::timeline::chip(s, session, k, layer))
                 .child(el().grow(1.0))
                 .child(pickers),
         )

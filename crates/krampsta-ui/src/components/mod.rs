@@ -16,4 +16,5 @@ pub mod shimmer;
 pub mod sign_in;
 pub mod status;
 pub mod summary;
+pub mod timeline;
 pub mod tool_card;
