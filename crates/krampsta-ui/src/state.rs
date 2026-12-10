@@ -82,7 +82,7 @@ pub struct KrampstaApp {
     pub theme: ThemeChoice,
     /// How wide the conversation is (Settings).
     pub chat_width: crate::theme::ChatWidth,
-    /// The interface size, 1 as designed (zoom.rs).
+    /// The interface size, 1 as designed (`zoom.rs`).
     pub zoom: f32,
     pub sidebar: PaneState,
     /// The right-hand changes panel.

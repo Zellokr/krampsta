@@ -29,7 +29,7 @@ const SETTLE: f64 = 0.5;
 pub struct Prefs {
     pub theme: Option<ThemeChoice>,
     pub chat_width: Option<crate::theme::ChatWidth>,
-    /// The interface size (zoom.rs).
+    /// The interface size (`zoom.rs`).
     pub zoom: Option<f32>,
     pub sidebar_width: Option<f32>,
     pub changes_width: Option<f32>,

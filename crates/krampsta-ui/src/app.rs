@@ -90,7 +90,7 @@ pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>) -> El {
-    // The interface size (zoom.rs): asked for on every run, or the view is unzoomed.
+    // The interface size (`zoom.rs`): asked for on every run, or the view is unzoomed.
     cx.zoom(s.zoom);
     let k = theme::kit(s.theme.is_dark(cx.system_dark()));
     // Open listboxes (the pickers) mount above everything else.
