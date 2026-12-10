@@ -90,6 +90,8 @@ pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>) -> El {
+    // The interface size (zoom.rs): asked for on every run, or the view is unzoomed.
+    cx.zoom(s.zoom);
     let k = theme::kit(s.theme.is_dark(cx.system_dark()));
     // Open listboxes (the pickers) mount above everything else.
     let mut layer = Vec::new();
@@ -193,6 +195,10 @@ const SCENES: &[Scene] = &[
     ("stop-armed", crate::scenes::stop_armed),
     ("rewind", crate::scenes::rewind),
     ("folded", crate::scenes::folded),
+    ("zoomed", |s| {
+        scene_completed(s);
+        s.zoom = 1.3;
+    }),
     ("wide", |s| {
         scene_completed(s);
         s.chat_width = crate::theme::ChatWidth::Full;

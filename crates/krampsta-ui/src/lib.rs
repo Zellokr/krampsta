@@ -65,6 +65,7 @@ pub mod touched;
 pub mod views;
 pub mod workspaces;
 pub mod yolo;
+pub mod zoom;
 
 pub use app::chrome;
 pub use app::spec;

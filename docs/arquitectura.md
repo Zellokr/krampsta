@@ -237,7 +237,7 @@ lee aquí la sección de lo que vayas a tocar.
     `card_diffs`), `components/code_copy.rs` (el botón Copy de cada bloque de código, por
     `Markdown::code_frame`; un bloque que aún llega lleva la franja sin botón, para que nada salte;
     `CodeBlock` lo identifica por mensaje, tramo de texto entre tarjetas y posición en el tramo).
-  - `theme.rs` (único sitio de colores, y `ChatWidth`: el ancho de la conversación), `keys.rs` (claves estables), `sample.rs` (ejemplos sólo
+  - `theme.rs` (único sitio de colores, y `ChatWidth`: el ancho de la conversación), `zoom.rs` (el tamaño de la interfaz: `Cx::zoom` en cada vista), `keys.rs` (claves estables), `sample.rs` (ejemplos sólo
     para capturas y tests: `with_sample_sessions`; la app real arranca con una sesión vacía y el
     historial).
 - `crates/krampsta-app` — binario `krampsta`; construye el catálogo, abre el proyecto inicial

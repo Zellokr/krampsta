@@ -18,6 +18,8 @@ snap krampsta
 for scene in empty changes-empty changes change-failed command approval approval-long approval-apply approval-mcp approval-secret approval-applying running tools thinking reasoning summary plan interleaved user-command pasted leader queued stop-armed rewind folded yolo completed failed cancelled settings api-key api-key-saved signed-in sign-in sign-in-failed session-menu rename search palette code-copied message-menu message-menu-user delete-session light provider-picker effort-picker model-picker model-error projects workspace-look remove-worktree edit image fresh cost prices mcp-servers files mention touched review-comments context slash sessions plan-pill steer git worktree commit no-project opening-project; do snap "$scene" 1200x800 --scene "$scene"; done
 # Narrow windows: give the side panes a moment to fold away (they close after the first layout).
 snap narrow 800x560 --scene completed --at 1.0
+# The interface at 130 %: the window is narrower in its points, so the panel folds away.
+snap zoomed 1200x800 --scene zoomed --at 1.0
 snap split 1200x800 --scene split --at 1.0
 # The image decodes on Rune's workers: give it a moment.
 snap reply-image 1200x800 --scene reply-image --at 1.0

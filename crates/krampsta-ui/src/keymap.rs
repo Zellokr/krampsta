@@ -43,11 +43,14 @@ pub enum Command {
     ThemeDark,
     ThemeLight,
     ThemeSystem,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
 }
 
 impl Command {
     /// Every command, in the order the palette lists them.
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 20] = [
         Command::NewSession,
         Command::OpenFolder,
         Command::Palette,
@@ -65,6 +68,9 @@ impl Command {
         Command::ThemeDark,
         Command::ThemeLight,
         Command::ThemeSystem,
+        Command::ZoomIn,
+        Command::ZoomOut,
+        Command::ZoomReset,
     ];
 
     /// Its name in `keymap.json`.
@@ -87,6 +93,9 @@ impl Command {
             Command::ThemeDark => "theme_dark",
             Command::ThemeLight => "theme_light",
             Command::ThemeSystem => "theme_system",
+            Command::ZoomIn => "zoom_in",
+            Command::ZoomOut => "zoom_out",
+            Command::ZoomReset => "zoom_reset",
         }
     }
 
@@ -110,6 +119,9 @@ impl Command {
             Command::ThemeDark => "Theme: dark",
             Command::ThemeLight => "Theme: light",
             Command::ThemeSystem => "Theme: as the system",
+            Command::ZoomIn => "Make the interface bigger",
+            Command::ZoomOut => "Make the interface smaller",
+            Command::ZoomReset => "Interface back to its usual size",
         }
     }
 
@@ -327,6 +339,14 @@ impl Default for Keymap {
             (Chord::ctrl('w'), C::CloseTab),
             (Chord::ctrl_shift('t'), C::Reopen),
             (Chord::ctrl(','), C::Settings),
+            // "+" is a key of its own on some layouts and Shift+= on others: both, with or
+            // without Shift, make it bigger.
+            (Chord::ctrl('='), C::ZoomIn),
+            (Chord::ctrl('+'), C::ZoomIn),
+            (Chord::ctrl_shift('='), C::ZoomIn),
+            (Chord::ctrl_shift('+'), C::ZoomIn),
+            (Chord::ctrl('-'), C::ZoomOut),
+            (Chord::ctrl('0'), C::ZoomReset),
         ];
         let leader = [
             ('n', C::NewSession),
@@ -473,6 +493,9 @@ impl KrampstaApp {
             Command::ThemeDark => self.theme = ThemeChoice::Dark,
             Command::ThemeLight => self.theme = ThemeChoice::Light,
             Command::ThemeSystem => self.theme = ThemeChoice::System,
+            Command::ZoomIn => self.zoom_by(1),
+            Command::ZoomOut => self.zoom_by(-1),
+            Command::ZoomReset => self.zoom_reset(),
         }
     }
 

@@ -75,3 +75,21 @@ fn a_keymap_from_the_file_rebinds_and_unbinds() {
     rt.update(|s, tx| assert!(keymap::on_key_capture(s, &alt_space, tx)));
     assert!(rt.state.leader_pending());
 }
+
+#[test]
+fn ctrl_plus_minus_and_zero_change_the_interface_size_whatever_the_layout() {
+    let mut rt = runtime(Keymap::default());
+    assert!(press(&mut rt, Key::Command('='), true, false), "Ctrl+= (a US layout)");
+    assert_eq!(rt.state.zoom, 1.1);
+    assert!(press(&mut rt, Key::Command('+'), true, false), "Ctrl++ (a layout with its own + key)");
+    assert!(press(&mut rt, Key::Command('+'), true, true), "Ctrl+Shift++ (+ is Shift+= there)");
+    assert_eq!(rt.state.zoom, 1.3);
+    assert!(press(&mut rt, Key::Command('-'), true, false));
+    assert_eq!(rt.state.zoom, 1.2);
+    for _ in 0..10 {
+        press(&mut rt, Key::Command('='), true, false);
+    }
+    assert_eq!(rt.state.zoom, 1.5, "no bigger than 150 %");
+    assert!(press(&mut rt, Key::Command('0'), true, false));
+    assert_eq!(rt.state.zoom, 1.0);
+}
