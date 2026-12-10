@@ -80,6 +80,8 @@ pub struct KrampstaApp {
     pub notice: Option<String>,
     pub screen: Screen,
     pub theme: ThemeChoice,
+    /// How wide the conversation is (Settings).
+    pub chat_width: crate::theme::ChatWidth,
     pub sidebar: PaneState,
     /// The right-hand changes panel.
     pub changes: PaneState,
@@ -301,6 +303,7 @@ impl KrampstaApp {
             notice: None,
             screen: Screen::Chat,
             theme: ThemeChoice::Dark,
+            chat_width: crate::theme::ChatWidth::Reading,
             sidebar: PaneState::new(264.0).range(200.0, 420.0),
             changes: PaneState::new(440.0).range(320.0, 760.0),
             diff: empty_diff(),

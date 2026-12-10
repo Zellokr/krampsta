@@ -28,6 +28,7 @@ const SETTLE: f64 = 0.5;
 #[serde(default)]
 pub struct Prefs {
     pub theme: Option<ThemeChoice>,
+    pub chat_width: Option<crate::theme::ChatWidth>,
     pub sidebar_width: Option<f32>,
     pub changes_width: Option<f32>,
     pub provider: Option<String>,
@@ -87,6 +88,9 @@ impl KrampstaApp {
         if let Some(theme) = prefs.theme {
             self.theme = theme;
         }
+        if let Some(width) = prefs.chat_width {
+            self.chat_width = width;
+        }
         if let Some(w) = prefs.sidebar_width {
             self.sidebar.set_width(w);
         }
@@ -125,6 +129,7 @@ impl KrampstaApp {
         collapsed.sort();
         Prefs {
             theme: Some(self.theme),
+            chat_width: Some(self.chat_width),
             sidebar_width: Some(self.sidebar.width()),
             changes_width: Some(self.changes.width()),
             provider: Some(provider.clone()),
@@ -153,6 +158,7 @@ impl KrampstaApp {
         let selection = &self.engine.selection;
         let remembered = self.engine.remembered_models();
         p.theme == Some(self.theme)
+            && p.chat_width == Some(self.chat_width)
             && p.sidebar_width == Some(self.sidebar.width())
             && p.changes_width == Some(self.changes.width())
             && p.provider.as_deref() == Some(selection.provider.as_str())
@@ -226,6 +232,7 @@ mod tests {
             theme: Some(ThemeChoice::Light),
             sidebar_width: Some(300.0),
             changes_width: Some(500.0),
+            chat_width: Some(crate::theme::ChatWidth::Full),
             collapsed: vec![Some("/code/rune".into()), None],
             ..Prefs::default()
         };
@@ -235,6 +242,7 @@ mod tests {
         assert_eq!(app.theme, ThemeChoice::Light);
         assert_eq!(app.sidebar.width(), 300.0);
         assert_eq!(app.changes.width(), 500.0);
+        assert_eq!(app.chat_width, crate::theme::ChatWidth::Full);
         assert!(app.is_group_collapsed(None));
         assert!(app.prefs_match(&app.prefs.saved), "nothing to save right after opening");
     }

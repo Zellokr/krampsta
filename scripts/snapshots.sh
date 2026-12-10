@@ -25,6 +25,8 @@ snap reply-image 1200x800 --scene reply-image --at 1.0
 snap mermaid 1200x800 --scene mermaid --at 1.0
 # The diagram viewer: a wide diagram opened larger, fitted to the window.
 snap diagram 1200x800 --scene diagram --at 1.0
+# The conversation as wide as the pane: a wide window, so it shows past the reading column.
+snap wide 1600x800 --scene wide
 # The MCP section sits low in Settings: a taller window shows the form whole.
 snap mcp-add 1200x1200 --scene mcp-add
 # Usage sits low in Settings too.

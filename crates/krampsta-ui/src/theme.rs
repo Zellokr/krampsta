@@ -15,6 +15,27 @@ pub const FAMILIES: (&str, &str) = rune_theme_opencode::FAMILIES;
 /// How long a streamed word takes to fade in (seconds): Rune's own streaming value.
 pub const WORD_FADE: f32 = 0.18;
 
+/// How wide the conversation and its composer are (Settings › Conversation width).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatWidth {
+    /// A centred column, easy to read on a wide pane. The default.
+    #[default]
+    Reading,
+    /// The whole pane, less its margin.
+    Full,
+}
+
+impl ChatWidth {
+    /// The widest the transcript and the composer get.
+    pub fn column(self) -> f32 {
+        match self {
+            ChatWidth::Reading => 820.0,
+            ChatWidth::Full => f32::INFINITY,
+        }
+    }
+}
+
 /// Which appearance the user picked. Dark is the default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -43,6 +43,8 @@ pub const SETTINGS_PAGE: &str = "krampsta-settings-page";
 pub const SETTINGS_SCROLL: &str = "krampsta-settings-scroll";
 pub const SETTINGS_BACK: &str = "krampsta-settings-back";
 pub const SETTING_DARK: &str = "krampsta-setting-dark";
+/// Settings › Conversation width (Reading / Full).
+pub const SETTING_CHAT_WIDTH: &str = "krampsta-setting-chat-width";
 pub const SETTING_CHANGES: &str = "krampsta-setting-changes";
 
 pub fn session(id: krampsta_core::SessionId) -> String {

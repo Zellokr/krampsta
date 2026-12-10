@@ -158,7 +158,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
     col()
         .key(keys::composer_field(session))
         .w_full()
-        .max_w(820.0)
+        .max_w(s.chat_width.column())
         .gap(8.0)
         .child(
             row()

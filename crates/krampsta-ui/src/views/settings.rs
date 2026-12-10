@@ -12,9 +12,10 @@ use crate::costs::{PriceField, parse_dollars};
 use crate::keys;
 use crate::picker::hidden_hint;
 use crate::state::{KrampstaApp, Screen};
-use crate::theme::ThemeChoice;
+use crate::theme::{ChatWidth, ThemeChoice};
 
 const THEMES: [ThemeChoice; 3] = [ThemeChoice::Dark, ThemeChoice::Light, ThemeChoice::System];
+const WIDTHS: [ChatWidth; 2] = [ChatWidth::Reading, ChatWidth::Full];
 
 pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<El>) -> El {
     let theme_index = THEMES.iter().position(|t| *t == s.theme);
@@ -27,6 +28,16 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<
         })
         .build(k)
         .key(keys::SETTING_DARK);
+    let width_index = WIDTHS.iter().position(|w| *w == s.chat_width);
+    let width = SegmentedControl::new(&["Reading", "Full"], width_index)
+        .width(Some(160.0))
+        .on_pick(|s: &mut KrampstaApp, i, _: &mut Tx| {
+            if let Some(w) = WIDTHS.get(i) {
+                s.chat_width = *w;
+            }
+        })
+        .build(k)
+        .key(keys::SETTING_CHAT_WIDTH);
     let changes = Switch::new(s.changes.is_open())
         .on_toggle(|s: &mut KrampstaApp| s.toggle_changes())
         .build(k)
@@ -48,6 +59,12 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<
         .gap(12.0)
         .child(section(k, "General"))
         .child(setting(k, "Appearance", "Krampsta uses the dark theme by default.", appearance))
+        .child(setting(
+            k,
+            "Conversation width",
+            "Reading keeps the conversation in a centred column; Full uses the whole pane.",
+            width,
+        ))
         .child(setting(k, "Changes panel", "Show file changes beside the conversation.", changes))
         .child(section(k, "Agent").mt(12.0))
         .child(setting(k, "Provider", &provider_hint, provider))

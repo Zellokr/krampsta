@@ -218,6 +218,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   tu usuario al arrancar (`HKEY_CURRENT_USER\Software\Classes\AppUserModelId\dev.krampsta.Krampsta`).
 - **Corrector ortográfico** en el composer: el del sistema marca una palabra mal escrita cuando el
   cursor la deja, y su menú ofrece sugerencias.
+- **Ancho de la conversación**: en Settings › Conversation width, «Reading» (por defecto) deja la
+  conversación y el composer en una columna centrada de 820 pt, y «Full» les da todo el panel.
+  Se guarda con los ajustes.
 - **Responsive**: al estrechar la ventana se pliegan los paneles laterales (primero el de
   cambios, después la sidebar) y vuelven a abrirse al ensancharla.
 - Atajos: `Ctrl+N`/`⌘N` nueva sesión, `Ctrl+Shift+B`/`⇧⌘B` sidebar, `Ctrl+J`/`⌘J` cambios,

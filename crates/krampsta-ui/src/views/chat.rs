@@ -11,15 +11,13 @@ use crate::keys;
 use crate::state::KrampstaApp;
 use crate::theme;
 
-const COLUMN: f32 = 820.0;
-
 pub fn view(s: &KrampstaApp, id: SessionId, k: &Kit, layer: &mut Vec<El>) -> El {
     let (content, running) = match s.session(id) {
         Some(session) if !session.messages.is_empty() => {
             (transcript(s, session, k, layer), session.status.is_running())
         }
-        Some(session) => (empty_state(k), session.status.is_running()),
-        None => (empty_state(k), false),
+        Some(session) => (empty_state(s.chat_width.column(), k), session.status.is_running()),
+        None => (empty_state(s.chat_width.column(), k), false),
     };
     let plan = crate::plan_pill::view(s, id, k);
     let scroll = col()
@@ -90,7 +88,7 @@ fn transcript(s: &KrampstaApp, session: &Session, k: &Kit, layer: &mut Vec<El>) 
         .role("log")
         .label("Conversation")
         .w_full()
-        .max_w(COLUMN)
+        .max_w(s.chat_width.column())
         .gap(24.0)
         .growth(GrowthSpec { spring: rune::GROWTH, edge: rune::edge::WORD_FADE })
         .children(session.messages.iter().enumerate().map(|(i, m)| {
@@ -129,11 +127,11 @@ fn run_error(error: &str, k: &Kit) -> El {
     Alert::new(Tone::Danger, "The run failed").description(error).build(k).key(keys::RUN_ERROR)
 }
 
-fn empty_state(k: &Kit) -> El {
+fn empty_state(width: f32, k: &Kit) -> El {
     let empty = Empty::new(&icons::KRAMPSTA, "What are we building today?")
         .large()
         .mark_color(theme::accent(k.dark))
         .description("Ask Krampsta to explore the repository, explain code or plan a change.")
         .build(k);
-    col().key(keys::EMPTY_STATE).w_full().max_w(COLUMN).pt(120.0).child(empty)
+    col().key(keys::EMPTY_STATE).w_full().max_w(width).pt(120.0).child(empty)
 }

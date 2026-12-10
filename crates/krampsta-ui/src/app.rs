@@ -193,6 +193,14 @@ const SCENES: &[Scene] = &[
     ("stop-armed", crate::scenes::stop_armed),
     ("rewind", crate::scenes::rewind),
     ("folded", crate::scenes::folded),
+    ("wide", |s| {
+        scene_completed(s);
+        s.chat_width = crate::theme::ChatWidth::Full;
+        // Without the changes panel, in a wide window (snapshots.sh), so the column has room.
+        if s.changes.is_open() {
+            s.toggle_changes();
+        }
+    }),
     ("reply-image", crate::scenes::reply_image),
     ("mermaid", crate::scenes::mermaid),
     // Yolo mode on: the switch on and the warning under the field.
