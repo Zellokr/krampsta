@@ -47,6 +47,8 @@ pub struct TerminalPanel {
     seen: u64,
     /// Columns and rows the view has room for, once laid out.
     pub(crate) grid: Option<(u16, u16)>,
+    /// Draw with the theme's mono only (scenes: the stills mustn't depend on installed fonts).
+    pub(crate) theme_font: bool,
     /// Why the last shell didn't start.
     pub problem: Option<String>,
     /// A shell was asked for (by the view showing, or the user): the view never opens one by
@@ -268,6 +270,7 @@ pub(crate) fn sample_screen() -> krampsta_agent::TermScreen {
 
 /// The Terminal view with a shell that ran the tests.
 pub(crate) fn scene(s: &mut KrampstaApp) {
+    s.terminal.theme_font = true;
     s.show_terminals(krampsta_agent::FixedTerminals::new(sample_screen()));
     s.show_inspector(Inspector::Terminal);
     s.land_terminal();

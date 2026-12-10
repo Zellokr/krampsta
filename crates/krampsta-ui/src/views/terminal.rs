@@ -5,13 +5,20 @@
 
 use krampsta_agent::{TermColor, TermRun};
 use rune::text::Span;
-use rune::{Color, El, Tx, WheelEvent, col, rich, row, text};
+use rune::{Color, El, Family, TextStyle, Tx, WheelEvent, col, rich, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
 
 use crate::components::empty::Empty;
 use crate::components::icons;
 use crate::keys;
 use crate::state::KrampstaApp;
+
+/// The faces a terminal is drawn with: a Nerd Font when one is installed (prompts such as
+/// oh-my-posh and Starship draw their icons with its glyphs, as Windows Terminal shows them),
+/// else the theme's mono.
+const FAMILIES: &str = "0xProto Nerd Font Mono, CaskaydiaCove Nerd Font Mono, Cascadia Mono NF, Cascadia Code NF, \
+     JetBrainsMono Nerd Font Mono, FiraCode Nerd Font Mono, Hack Nerd Font Mono, MesloLGS NF, MesloLGM Nerd Font Mono, \
+     IBM Plex Mono";
 
 /// Room around the screen, in points.
 const PAD: f32 = 10.0;
@@ -80,7 +87,8 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> El {
             },
         ))
     });
-    let font = k.ty.mono;
+    let family = if panel.theme_font { Family::Mono } else { Family::Named(FAMILIES) };
+    let font = TextStyle { family, ..k.ty.mono };
     let (cell_w, cell_h) = rune::text::measure("M", &[], font, None);
     let cell = [cell_w, cell_h.max(1.0)];
     let palette = &Palette::new(k);

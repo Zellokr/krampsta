@@ -183,12 +183,22 @@ pub fn shell_program() -> (String, Vec<String>) {
 /// Where a shell starts: `folder`, or the home folder if that isn't one.
 fn start_in(folder: &Path) -> PathBuf {
     if folder.is_dir() {
-        return folder.to_owned();
+        return readable(folder);
     }
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)
         .filter(|home| home.is_dir())
         .unwrap_or_else(std::env::temp_dir)
+}
+
+/// `path` without Windows' verbatim prefix (`\\?\C:\…`, which a canonical path carries): shells
+/// show the folder they start in, and prompts would show the prefix.
+fn readable(path: &Path) -> PathBuf {
+    let Some(text) = path.to_str() else { return path.to_owned() };
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
+    text.strip_prefix(r"\\?\").map_or_else(|| path.to_owned(), PathBuf::from)
 }
 
 impl Terminals for Shells {
@@ -307,6 +317,13 @@ mod tests {
     fn sizes_stay_within_reason() {
         let size = Size::sane(0, 9999);
         assert_eq!((size.cols, size.rows), (2, 500));
+    }
+
+    #[test]
+    fn the_verbatim_prefix_goes() {
+        assert_eq!(readable(Path::new(r"\\?\C:\code\acme")), Path::new(r"C:\code\acme"));
+        assert_eq!(readable(Path::new(r"\\?\UNC\server\share")), Path::new(r"\\server\share"));
+        assert_eq!(readable(Path::new("/home/me/code")), Path::new("/home/me/code"));
     }
 
     #[test]

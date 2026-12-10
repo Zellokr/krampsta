@@ -1,7 +1,7 @@
 //! The right-hand panel: a header that switches between "Changes" (the diff to review,
-//! `views/changes.rs`), "Git" (what differs from the last commit, `views/git.rs`) and "Files"
-//! (the project's files, `views/files.rs`) and "Browser" (the agent's browser, live,
-//! `views/browser.rs`) and "Terminal" (the user's shells, `views/terminal.rs`), and the view chosen.
+//! `views/changes.rs`), "Git" (what differs from the last commit, `views/git.rs`), "Files" (the
+//! project's files, `views/files.rs`), "Terminal" (the user's shells, `views/terminal.rs`) and
+//! "Browser" (the agent's browser, live, `views/browser.rs`), and the view chosen.
 
 use rune::{El, Tx, col, el, row};
 use rune_kit::{Kit, SegmentedControl};
@@ -17,16 +17,16 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         Inspector::Changes => 0,
         Inspector::Git => 1,
         Inspector::Files => 2,
-        Inspector::Browser => 3,
-        Inspector::Terminal => 4,
+        Inspector::Terminal => 3,
+        Inspector::Browser => 4,
     };
     let tabs = SegmentedControl::icons_only(
         &[
             ("Changes", &icons::REVIEW),
             ("Git", &icons::BRANCH),
             ("Files", &icons::FOLDER),
-            ("Browser", &icons::GLOBE),
             ("Terminal", &icons::TERMINAL),
+            ("Browser", &icons::GLOBE),
         ],
         Some(index),
     )
@@ -35,8 +35,8 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         s.show_inspector(match i {
             1 => Inspector::Git,
             2 => Inspector::Files,
-            3 => Inspector::Browser,
-            4 => Inspector::Terminal,
+            3 => Inspector::Terminal,
+            4 => Inspector::Browser,
             _ => Inspector::Changes,
         });
     })
