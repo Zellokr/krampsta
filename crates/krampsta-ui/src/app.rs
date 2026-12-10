@@ -405,6 +405,8 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("browser", crate::browser::scene),
     ("browser-empty", crate::browser::scene_empty),
     ("terminal", crate::terminal::scene),
+    ("history", crate::history::scene),
+    ("history-commit", crate::history::commit_scene),
     ("mention", crate::mentions::scene),
     ("touched", crate::touched::scene),
     ("context", crate::context::scene),

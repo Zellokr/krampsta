@@ -257,7 +257,7 @@ impl Palette {
 }
 
 /// `0xRRGGBB` in sRGB as Rune's (linear) colour.
-fn srgb(hex: u32) -> Color {
+pub(crate) fn srgb(hex: u32) -> Color {
     let channel = |shift: u32| {
         let v = ((hex >> shift) & 0xff) as f32 / 255.0;
         if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }

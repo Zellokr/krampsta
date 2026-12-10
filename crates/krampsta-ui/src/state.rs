@@ -181,6 +181,8 @@ pub struct KrampstaApp {
     pub browser: crate::browser::BrowserPanel,
     /// The user's shells, as the right panel shows them.
     pub terminal: crate::terminal::TerminalPanel,
+    /// The repository's history, as the "Git" view shows it.
+    pub history: crate::history::HistoryView,
     /// Reads pasted and saved images off the UI thread.
     pub(crate) images: crate::images::Images,
     pub(crate) ids: IdGen,
@@ -364,6 +366,7 @@ impl KrampstaApp {
             servers: crate::servers::ServerList::default(),
             browser: crate::browser::BrowserPanel::default(),
             terminal: crate::terminal::TerminalPanel::default(),
+            history: crate::history::HistoryView::default(),
             images: crate::images::Images::default(),
             ids,
             window_width: None,

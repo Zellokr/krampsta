@@ -1,11 +1,11 @@
-//! The host's Git chores for the "Git" view: listing branches, checking one out and making a
-//! worktree, through a project's tools, off the UI thread.
+//! The host's Git chores for the "Git" view: listing branches, checking one out, making a
+//! worktree, committing and reading the history, through a project's tools, off the UI thread.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::AgentHost;
-use crate::{AgentError, Branch, CancellationToken, Toolbox};
+use crate::{AgentError, Branch, CancellationToken, CommitLog, RepoDiff, Toolbox};
 
 /// What to ask Git, through [`AgentHost::git`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,6 +18,10 @@ pub enum GitAsk {
     RemoveWorktree(bool),
     /// A commit of everything that differs in the project folder, with this message.
     Commit(String),
+    /// The history: at most this many commits.
+    History(usize),
+    /// What this commit changed.
+    Show(String),
 }
 
 /// What Git answered.
@@ -35,6 +39,9 @@ pub enum GitDone {
     /// A commit message the engine proposed ([`AgentHost::propose_commit_message`]), and the
     /// tokens it took.
     Message(String, krampsta_core::Usage),
+    History(CommitLog),
+    /// What a commit (its hash) changed.
+    Shown(String, RepoDiff),
 }
 
 /// The answer to [`AgentHost::git`]: which request it answers, and how it went.
@@ -63,6 +70,8 @@ impl AgentHost {
                 GitAsk::Worktree(branch) => tools.add_worktree(&branch).map(GitDone::Worktree),
                 GitAsk::RemoveWorktree(branch) => tools.remove_worktree(branch).map(GitDone::WorktreeRemoved),
                 GitAsk::Commit(message) => tools.commit(&message).map(GitDone::Committed),
+                GitAsk::History(limit) => tools.history(limit).map(GitDone::History),
+                GitAsk::Show(hash) => tools.commit_diff(&hash).map(|diff| GitDone::Shown(hash, diff)),
             });
             let result = job.await.unwrap_or_else(|e| Err(format!("Git stopped abnormally: {e}")));
             if tx.send(GitAnswer { ask, result }).is_ok() {

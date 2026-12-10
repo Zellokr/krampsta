@@ -12,6 +12,7 @@ mod edit;
 mod fetch;
 mod git;
 pub mod guidance;
+mod history;
 mod list;
 mod overlay;
 mod permissions;
@@ -349,6 +350,14 @@ impl Toolbox for Workspace {
 
     fn commit(&self, message: &str) -> Result<String, String> {
         commit::commit(&self.project, message)
+    }
+
+    fn history(&self, limit: usize) -> Result<krampsta_agent::CommitLog, String> {
+        history::history(&self.project, limit)
+    }
+
+    fn commit_diff(&self, hash: &str) -> Result<RepoDiff, String> {
+        history::commit_diff(&self.project, hash)
     }
 
     fn files(&self) -> Result<ProjectFiles, String> {

@@ -153,6 +153,14 @@ impl Toolbox for ToolSet {
         self.local.as_ref().ok_or_else(no_folder)?.commit(message)
     }
 
+    fn history(&self, limit: usize) -> Result<krampsta_agent::CommitLog, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.history(limit)
+    }
+
+    fn commit_diff(&self, hash: &str) -> Result<krampsta_agent::RepoDiff, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.commit_diff(hash)
+    }
+
     fn files(&self) -> Result<ProjectFiles, String> {
         match &self.local {
             Some(local) => local.files(),

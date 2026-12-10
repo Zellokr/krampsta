@@ -62,6 +62,53 @@ pub struct RepoDiff {
     pub truncated: bool,
 }
 
+/// What a name on a commit is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefKind {
+    /// The local branch checked out (`HEAD -> main`).
+    Head,
+    Branch,
+    /// A remote's branch (`origin/main`).
+    Remote,
+    Tag,
+}
+
+/// A branch or tag that points at a commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommitRef {
+    pub name: String,
+    pub kind: RefKind,
+}
+
+/// One commit of the repository's history.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Commit {
+    pub hash: String,
+    /// First the parent it was made on; more for a merge, none for the first commit.
+    pub parents: Vec<String>,
+    pub author: String,
+    /// When it was authored, in seconds since 1970 (UTC).
+    pub time: i64,
+    pub subject: String,
+    pub refs: Vec<CommitRef>,
+}
+
+impl Commit {
+    /// The first seven characters of the hash, as Git shows it.
+    pub fn short(&self) -> &str {
+        self.hash.get(..7).unwrap_or(&self.hash)
+    }
+}
+
+/// The repository's history, newest first and every commit after its children, as
+/// [`Toolbox::history`] reads it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommitLog {
+    pub commits: Vec<Commit>,
+    /// It stopped at its cap: older commits exist.
+    pub truncated: bool,
+}
+
 /// A local branch of the project's repository, as [`Toolbox::branches`] lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Branch {
@@ -225,6 +272,20 @@ pub trait Toolbox: Send + Sync + 'static {
     /// unified diff (capped), the new files' names and the last commits' subjects. Blocking, as
     /// `repo_diff`.
     fn commit_context(&self) -> Result<String, String> {
+        Err("no project folder is open".into())
+    }
+
+    /// The repository's commits, of every branch and tag, at most `limit`, newest first with every
+    /// commit after its children (so a graph can be drawn). Blocking, as `repo_diff`.
+    fn history(&self, limit: usize) -> Result<CommitLog, String> {
+        let _ = limit;
+        Err("no project folder is open".into())
+    }
+
+    /// What commit `hash` changed, against its first parent (paths from the repository's root),
+    /// capped as `repo_diff`. Blocking, as `repo_diff`.
+    fn commit_diff(&self, hash: &str) -> Result<RepoDiff, String> {
+        let _ = hash;
         Err("no project folder is open".into())
     }
 

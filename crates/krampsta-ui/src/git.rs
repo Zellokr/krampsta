@@ -22,6 +22,8 @@ pub struct RepoView {
     pub branches: crate::branches::Branches,
     /// The commit box (`commit.rs`).
     pub commit: crate::commit::CommitForm,
+    /// What the view shows: the uncommitted changes or the history.
+    pub tab: crate::history::GitTab,
     /// The number of the last request; answers to older ones are dropped.
     ask: u64,
 }
@@ -38,6 +40,7 @@ impl Default for RepoView {
             truncated: false,
             branches: crate::branches::Branches::default(),
             commit: crate::commit::CommitForm::default(),
+            tab: crate::history::GitTab::default(),
             ask: 0,
         }
     }
@@ -56,6 +59,7 @@ impl KrampstaApp {
 
     /// The folder changed: read the diff again if it shows, else when it next does.
     pub(crate) fn repo_changed(&mut self) {
+        self.history_changed();
         if self.inspector == Inspector::Git && self.changes.is_open() {
             self.refresh_repo();
         } else {

@@ -15,11 +15,11 @@ use krampsta_agent::{RepoChange, RepoDiff};
 use crate::project::Project;
 
 /// The biggest file compared, either side, in bytes.
-const MAX_FILE: usize = 512 * 1024;
+pub(crate) const MAX_FILE: usize = 512 * 1024;
 /// The most files compared.
-const MAX_FILES: usize = 200;
+pub(crate) const MAX_FILES: usize = 200;
 /// The most text compared in all, both sides, in bytes.
-const MAX_TOTAL: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_TOTAL: usize = 4 * 1024 * 1024;
 
 pub fn repo_diff(project: &Project) -> Result<RepoDiff, String> {
     let root = project.root();
@@ -90,7 +90,7 @@ fn parse_status(output: &[u8]) -> Vec<Entry> {
 }
 
 /// Like Git, a file with a NUL byte near its start is binary.
-fn is_binary(bytes: &[u8]) -> bool {
+pub(crate) fn is_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8000).any(|b| *b == 0)
 }
 

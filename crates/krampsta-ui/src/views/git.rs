@@ -5,18 +5,29 @@
 use rune::{El, Tx, col, el, row, text};
 use rune_kit::diff::DiffView;
 use rune_kit::{
-    Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Select, SelectAppearance,
-    TextArea, TextInput,
+    Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, SegmentedControl, Select,
+    SelectAppearance, TextArea, TextInput,
 };
 
 use crate::components::empty::Empty;
 use crate::components::icons;
 use crate::files::Listing;
+use crate::history::GitTab;
 use crate::keys;
 use crate::state::KrampstaApp;
+use crate::views::history;
 
 /// What the header says beside the switch: how many files, lines added and removed.
 pub fn counts(s: &KrampstaApp, k: &Kit) -> Option<El> {
+    if s.repo.tab == GitTab::History {
+        let count = match s.history.log.commits.len() {
+            0 => return None,
+            1 => "1 commit".to_owned(),
+            n if s.history.log.truncated => format!("last {n} commits"),
+            n => format!("{n} commits"),
+        };
+        return Some(text(count).font(k.ty.small).color(k.c.text_muted));
+    }
     let files = s.repo.diff.files();
     if files.is_empty() {
         return None;
@@ -42,14 +53,37 @@ pub fn refresh(k: &Kit) -> El {
         .variant(IconButtonVariant::GhostMuted)
         .label("Read the repository again")
         .help("Refresh")
-        .on_press(|s: &mut KrampstaApp| s.refresh_repo())
+        .on_press(|s: &mut KrampstaApp| match s.repo.tab {
+            GitTab::Changes => s.refresh_repo(),
+            GitTab::History => s.refresh_history(),
+        })
         .build(k)
         .key(keys::GIT_REFRESH)
 }
 
 pub fn body(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     let bar = branch_bar(s, k, layer);
-    col().w_full().grow(1.0).min_h(0.0).children(bar).children(commit_box(s, k)).child(diff(s, k))
+    let part = col().w_full().grow(1.0).min_h(0.0).child(tabs(s, k)).children(bar);
+    match s.repo.tab {
+        GitTab::Changes => part.children(commit_box(s, k)).child(diff(s, k)),
+        GitTab::History => part.child(history::body(s, k)),
+    }
+}
+
+/// What the view shows: the uncommitted changes, or the history.
+fn tabs(s: &KrampstaApp, k: &Kit) -> El {
+    let index = match s.repo.tab {
+        GitTab::Changes => 0,
+        GitTab::History => 1,
+    };
+    let switch = SegmentedControl::new(&["Changes", "History"], Some(index))
+        .label("Git view")
+        .on_pick(|s: &mut KrampstaApp, i, _: &mut Tx| {
+            s.show_git_tab(if i == 1 { GitTab::History } else { GitTab::Changes });
+        })
+        .build(k)
+        .key(keys::GIT_TABS);
+    row().w_full().px(12.0).pt(8.0).child(switch)
 }
 
 /// What differs from the last commit, or why nothing shows.

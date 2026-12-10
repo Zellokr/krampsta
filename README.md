@@ -44,11 +44,14 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   como archivo aparte (`images/` junto a las sesiones).
 - **Panel derecho**: los cambios que propone el agente, como diff (`rune-kit` `DiffView`): cada
   archivo se acepta o rechaza entero desde su cabecera, y cada bloque desde debajo;
-  se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera elige la vista con cuatro iconos
-  (± **Changes**, la rama **Git**, la carpeta **Files** y el globo **Browser**; el nombre sale al pasar el ratón y lo
-  leen los lectores de pantalla). **Git** muestra lo que difiere
+  se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera elige la vista con cinco iconos
+  (± **Changes**, la rama **Git**, la carpeta **Files**, la consola **Terminal** y el globo **Browser**;
+  el nombre sale al pasar el ratón y lo leen los lectores de pantalla). **Git** muestra lo que difiere
   del último commit (preparado o no, y los archivos sin seguimiento), en un diff de sólo lectura
-  que lee `git`; los binarios o los muy grandes sólo se nombran. Encima, la rama en que estás: elegir otra la
+  que lee `git`; los binarios o los muy grandes sólo se nombran. Su pestaña **History** muestra los
+  commits de todas las ramas, los más nuevos arriba, como un grafo, con las ramas, las remotas y las
+  etiquetas que los señalan, el autor y cuándo; al pulsar uno se ve lo que cambió respecto a su primer
+  padre (hasta 400 commits). Encima, la rama en que estás: elegir otra la
   cambia (no con un agente trabajando ni con cambios propuestos sin revisar en ese workspace; si
   Git se niega por cambios sin confirmar, lo dice). **Worktree** pide el nombre de una rama nueva
   y la saca, desde la actual, en una carpeta propia junto al repositorio

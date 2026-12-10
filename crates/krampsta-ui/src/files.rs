@@ -73,6 +73,12 @@ impl KrampstaApp {
         if inspector == Inspector::Git && self.repo.listing == Listing::Stale {
             self.refresh_repo();
         }
+        if inspector == Inspector::Git
+            && self.repo.tab == crate::history::GitTab::History
+            && self.history.listing == Listing::Stale
+        {
+            self.refresh_history();
+        }
         if inspector == Inspector::Files && self.files.listing == Listing::Stale {
             self.refresh_files();
         }

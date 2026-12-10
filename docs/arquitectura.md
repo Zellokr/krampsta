@@ -153,6 +153,13 @@ lee aquí la sección de lo que vayas a tocar.
     última no se cierra; Ctrl+W), `reopen.rs` (lo cerrado, pestañas y carpetas, en `closed`; Ctrl+Shift+T lo reabre, saltando lo que ya no puede), `fit.rs` (los paneles laterales se cierran al estrechar la ventana y vuelven al haber sitio, `fit_width`), `panes.rs` (dos sesiones lado a lado: `split` guarda la del otro
     panel; la seleccionada es siempre la del panel activo; claves del panel derecho por ruta,
     `krampsta-pane-1/…`).
+  - `history.rs` (la pestaña «History» de la vista «Git»: `GitAsk::History` lee el log, que llega
+    con las respuestas de Git, `land_commits`; el grafo, `graph.rs` (`layout`: un carril por línea,
+    cada fila une los carriles que esperaban al commit y abre los de sus padres), y las fechas en
+    palabras se calculan una vez al llegar; `GitAsk::Show` lee lo que cambió un commit; en las
+    herramientas, `krampsta-tools/src/history.rs`: `git log --all --topo-order --decorate=full` y
+    `git diff` contra el primer padre; la vista, `views/history.rs`, pinta cada fila del grafo con
+    `canvas_with`).
   - `changes.rs` (revisar los cambios propuestos: aceptar o rechazar archivos y bloques),
     `files.rs` (la vista «Files»: la lista sale de `Toolbox::files` por `AgentHost::list_files`,
     numerada, y llega por `pump`; caduca al cambiar de proyecto o escribir un cambio,

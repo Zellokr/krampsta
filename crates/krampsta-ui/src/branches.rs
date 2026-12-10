@@ -120,6 +120,10 @@ impl KrampstaApp {
     pub(crate) fn land_git(&mut self, answers: Vec<GitAnswer>) -> bool {
         let mut changed = false;
         for GitAnswer { ask, result } in answers {
+            if self.land_commits(ask, &result) {
+                changed = true;
+                continue;
+            }
             if self.worktree.removing.as_ref().is_some_and(|(asked, _)| *asked == ask) {
                 self.worktree_removed(result);
                 changed = true;
@@ -162,7 +166,12 @@ impl KrampstaApp {
                     self.refresh_branches();
                 }
                 Ok(
-                    GitDone::Worktree(_) | GitDone::Committed(_) | GitDone::Message(..) | GitDone::WorktreeRemoved(_),
+                    GitDone::Worktree(_)
+                    | GitDone::Committed(_)
+                    | GitDone::Message(..)
+                    | GitDone::WorktreeRemoved(_)
+                    | GitDone::History(_)
+                    | GitDone::Shown(..),
                 ) => {}
                 Err(why) if self.repo.branches.switching.take().is_some() => self.notice = Some(why),
                 Err(why) => self.repo.branches.listing = Listing::Failed(why),

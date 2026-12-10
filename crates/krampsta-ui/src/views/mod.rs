@@ -6,6 +6,7 @@ pub mod chat;
 pub mod diagram;
 pub mod files;
 pub mod git;
+pub mod history;
 pub mod inspector;
 pub mod leader;
 pub mod mcp;
