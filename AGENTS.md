@@ -72,6 +72,9 @@ Errores que ya costaron tiempo, con su arreglo. Añade aquí el siguiente, en un
   `CARGO_TARGET_DIR=target/snapshots`.
 - Mensajes `rune: … (debug builds only)` en la salida de tests o capturas: son avisos de layout
   reales (p. ej. un scroll de 0 pt). Arréglalos, no los ignores.
+- Un `target/snapshots` compartido entre worktrees puede dejar el binario compilado desde otro
+  (la escena `reply-image` lee `CARGO_MANIFEST_DIR` y sale con la imagen rota): tras cambiar de
+  worktree, `touch crates/krampsta-ui/src/scenes.rs` antes de capturar.
 
 ## Agente, herramientas y permisos
 
