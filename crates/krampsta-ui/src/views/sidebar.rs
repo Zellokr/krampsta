@@ -74,8 +74,13 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         .header(brand(k))
         .header(new)
         .header(search)
-        .footer(settings)
-        .child(heading(k));
+        .footer(settings);
+    // Sessions tied to no folder sit above the workspaces, loose, with no heading of their own.
+    let (loose, groups): (Vec<_>, Vec<_>) = s.groups().into_iter().partition(|g| g.root.is_none());
+    for g in loose {
+        sidebar = sidebar.child(loose_sessions(s, g, k, layer));
+    }
+    sidebar = sidebar.child(heading(k));
     if s.search_count() == Some(0) {
         let none = text("No sessions match").font(k.ty.small).color(k.c.text_faint).px(8.0).py(6.0);
         sidebar = sidebar.child(none.key(keys::SESSION_SEARCH_EMPTY));
@@ -83,7 +88,18 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     if let Some(path) = &s.opening_project {
         sidebar = sidebar.child(opening(path, k));
     }
-    s.groups().into_iter().fold(sidebar, |sb, g| sb.child(workspace(s, g, k, layer))).build(k)
+    groups.into_iter().fold(sidebar, |sb, g| sb.child(workspace(s, g, k, layer))).build(k)
+}
+
+/// The sessions tied to no folder, one row each.
+fn loose_sessions(s: &KrampstaApp, g: Group<'_>, k: &Kit, layer: &mut Vec<El>) -> El {
+    col()
+        .key(keys::project_group(None))
+        .role("group")
+        .label("Sessions with no folder")
+        .w_full()
+        .gap(2.0)
+        .children(g.sessions.iter().map(|x| session_row(s, x, k, layer)))
 }
 
 /// "Workspaces", with the button that opens another folder.

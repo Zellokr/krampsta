@@ -316,7 +316,7 @@ fn an_open_workspace_starts_sessions_and_closes_from_its_row() {
         element(&rt, &keys::project_group(Some(first))).is_some_and(|g| inside(row.rect, g.rect))
     }));
 
-    // "New session" at the top makes one tied to no folder, under "No project".
+    // "New session" at the top makes one tied to no folder, listed above the workspaces.
     click(&mut rt, keys::NEW_SESSION);
     settle(&mut rt);
     let loose = rt.state.selected;

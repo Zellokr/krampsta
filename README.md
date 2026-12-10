@@ -16,8 +16,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 
 - Ventana nativa de 1200×800, redimensionable (mínimo 760×520), tema oscuro por defecto: el
   tema **OpenCode** de Rune (`rune-theme-opencode`, el mismo de Rugents), con Inter e IBM Plex Mono.
-- **Sidebar**: identidad de Krampsta, *New session* (`Ctrl+N`: una sesión sin carpeta, bajo «No
-  project», que habla con el modelo sin herramientas de archivos), búsqueda y la sección **Workspaces**: cada
+- **Sidebar**: identidad de Krampsta, *New session* (`Ctrl+N`: una sesión sin carpeta, listada suelta
+  encima de «Workspaces», que habla con el modelo sin herramientas de archivos), búsqueda y la sección **Workspaces**: cada
   proyecto es una fila (chevron para plegar, insignia con sus iniciales, nombre, cuántas sesiones
   tiene y un spinner o punto si un agente suyo trabaja o espera permiso) con sus sesiones debajo
   sobre una guía, la activa marcada. Un workspace abierto lleva «+» para una sesión nueva en él y
