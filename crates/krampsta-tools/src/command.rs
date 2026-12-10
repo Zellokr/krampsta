@@ -19,6 +19,7 @@ use krampsta_agent::{Approval, Call};
 use process_wrap::std::{ChildWrapper, CommandWrap};
 use serde::Deserialize;
 
+use crate::outputs::KEEP_BYTES;
 use crate::project::Project;
 use crate::sandbox::{Confinement, Sandbox};
 
@@ -71,12 +72,12 @@ pub fn run(
     cargo_target: Option<&Path>,
     sandbox: Option<&Sandbox>,
     call: &Call<'_>,
-) -> Result<(String, Outcome, Confinement), String> {
+) -> Result<(Output, Outcome, Confinement), String> {
     let timeout = args
         .timeout_ms
         .map_or(DEFAULT_TIMEOUT, |ms| Duration::from_millis(ms).clamp(Duration::from_secs(1), MAX_TIMEOUT));
     if call.cancel.is_cancelled() {
-        return Ok((String::new(), Outcome::Stopped, Confinement::Off));
+        return Ok((Output::default(), Outcome::Stopped, Confinement::Off));
     }
     let start = || spawn(project, &args.command, cargo_target);
     let (started, confinement) = match sandbox {
@@ -131,7 +132,7 @@ pub fn run(
         Some(outcome) => outcome,
         None => Outcome::Exited(child.wait().map_err(|e| format!("could not wait for the command: {e}"))?.code()),
     };
-    Ok((capture.into_text(), outcome, confinement))
+    Ok((capture.finish(), outcome, confinement))
 }
 
 /// The AI providers' API keys, as Krampsta (and the user's other tools) read them from the
@@ -251,16 +252,49 @@ impl Batch {
 }
 
 /// The model's copy of the output: the first [`HEAD_BYTES`] and a ring of the last
-/// [`TAIL_BYTES`], with a count of what fell between.
+/// [`TAIL_BYTES`], with a count of what fell between; and the whole of it, up to
+/// [`KEEP_BYTES`], for `command_output` when the middle is left out.
 #[derive(Default)]
 struct Capture {
     head: Vec<u8>,
     tail: VecDeque<u8>,
     dropped: usize,
+    whole: Vec<u8>,
+    /// More came than [`KEEP_BYTES`].
+    cut: bool,
+}
+
+/// A command's output as the model gets it, and the whole of it when its middle was left out.
+#[derive(Debug, Default)]
+pub struct Output {
+    head: String,
+    tail: String,
+    /// Bytes left out between the head and the tail.
+    pub dropped: usize,
+    /// All of it (from its start, up to [`KEEP_BYTES`]) and whether it was cut there; only when
+    /// something was left out.
+    pub whole: Option<(String, bool)>,
+}
+
+impl Output {
+    /// The model's copy; `kept` names the whole output when it was kept (`command_output`).
+    pub fn text(&self, kept: Option<u32>) -> String {
+        if self.dropped == 0 {
+            return format!("{}{}", self.head, self.tail);
+        }
+        let how = match kept {
+            Some(id) => format!(": `{}` with id {id} reads or searches them", crate::outputs::TOOL),
+            None => String::new(),
+        };
+        format!("{}\n… ({} bytes of output left out{how}) …\n{}", self.head, self.dropped, self.tail)
+    }
 }
 
 impl Capture {
     fn push(&mut self, mut chunk: &[u8]) {
+        let room = KEEP_BYTES - self.whole.len();
+        self.cut |= chunk.len() > room;
+        self.whole.extend_from_slice(&chunk[..chunk.len().min(room)]);
         if self.head.len() < HEAD_BYTES {
             let take = chunk.len().min(HEAD_BYTES - self.head.len());
             self.head.extend_from_slice(&chunk[..take]);
@@ -272,13 +306,11 @@ impl Capture {
         self.dropped += over;
     }
 
-    fn into_text(self) -> String {
-        let mut bytes = self.head;
-        if self.dropped > 0 {
-            bytes.extend_from_slice(format!("\n… ({} bytes of output left out) …\n", self.dropped).as_bytes());
-        }
-        bytes.extend(self.tail);
-        String::from_utf8_lossy(&bytes).into_owned()
+    fn finish(self) -> Output {
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        let tail: Vec<u8> = self.tail.into_iter().collect();
+        let whole = (self.dropped > 0).then(|| (text(&self.whole), self.cut));
+        Output { head: text(&self.head), tail: text(&tail), dropped: self.dropped, whole }
     }
 }
 
@@ -307,9 +339,10 @@ mod tests {
         let project = Project::open(dir.path()).unwrap();
         let streamed = Mutex::new(String::new());
         let output = |text: &str| streamed.lock().unwrap().push_str(text);
-        let call = Call { cancel, approval: &Approval::Once, output: &output };
-        let (text, outcome, _) =
+        let call = Call { session: krampsta_core::SessionId(0), cancel, approval: &Approval::Once, output: &output };
+        let (output, outcome, _) =
             run(&project, &Args { command: command.into(), timeout_ms, pending: false }, None, None, &call).unwrap();
+        let text = output.text(None);
         let streamed = streamed.into_inner().unwrap();
         (text, outcome, streamed)
     }
@@ -336,7 +369,8 @@ mod tests {
         let project = Project::open(dir.path()).unwrap();
         let sandbox = Sandbox::writing_in(vec![dir.path().to_owned()]);
         let cancel = CancellationToken::new();
-        let call = Call { cancel: &cancel, approval: &Approval::Once, output: &|_| {} };
+        let call =
+            Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::Once, output: &|_| {} };
         let target = outside.path().join("escaped.txt");
         let command = format!("echo in > inside.txt && cat inside.txt && echo out > '{}'", target.display());
         let args = Args { command, timeout_ms: None, pending: false };
@@ -359,10 +393,12 @@ mod tests {
         std::fs::write(dir.path().join("guía.md"), "# Krampsta — guía, ñandú\n").unwrap();
         let project = Project::open(dir.path()).unwrap();
         let cancel = CancellationToken::new();
-        let call = Call { cancel: &cancel, approval: &Approval::Once, output: &|_| {} };
+        let call =
+            Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::Once, output: &|_| {} };
         let read = if cfg!(windows) { "Get-Content guía.md" } else { "cat guía.md" };
-        let (text, outcome, _) =
+        let (output, outcome, _) =
             run(&project, &Args { command: read.into(), timeout_ms: None, pending: false }, None, None, &call).unwrap();
+        let text = output.text(None);
         assert_eq!(outcome, Outcome::Exited(Some(0)));
         assert!(text.contains("# Krampsta — guía, ñandú"), "{text}");
     }
@@ -407,10 +443,17 @@ mod tests {
         c.push(&vec![b'a'; HEAD_BYTES]);
         c.push(&vec![b'b'; TAIL_BYTES * 2]);
         c.push(b"END");
-        let text = c.into_text();
+        let output = c.finish();
+        let text = output.text(Some(7));
+        let (whole, cut) = output.whole.clone().unwrap();
+        assert_eq!(whole.len(), HEAD_BYTES + TAIL_BYTES * 2 + 3, "all of it, kept");
+        assert!(!cut && whole.ends_with("END"));
         assert!(text.starts_with(&"a".repeat(HEAD_BYTES)) && text.ends_with("END"));
         assert!(
-            text.contains(&format!("({} bytes of output left out)", TAIL_BYTES + 3)),
+            text.contains(&format!(
+                "({} bytes of output left out: `command_output` with id 7 reads or searches them)",
+                TAIL_BYTES + 3
+            )),
             "{}",
             &text[HEAD_BYTES..HEAD_BYTES + 60]
         );

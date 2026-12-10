@@ -61,7 +61,8 @@ fn setup(dir: &Path, config: &Path) -> Runtime<KrampstaApp> {
     std::fs::write(dir.join("greeting.txt"), "old\n").unwrap();
     let tools = Arc::new(Workspace::open_with(dir, Some(config.to_owned())).unwrap());
     let cancel = CancellationToken::new();
-    let call = Call { cancel: &cancel, approval: &Approval::NotNeeded, output: &|_| {} };
+    let call =
+        Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::NotNeeded, output: &|_| {} };
     let edit = r#"{"path":"greeting.txt","old_string":"old","new_string":"new"}"#;
     let change = tools.run("edit_file", edit, &call).unwrap().change.unwrap();
 

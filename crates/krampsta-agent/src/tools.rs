@@ -197,6 +197,9 @@ pub enum Decision {
 
 /// What a running call gets besides its arguments.
 pub struct Call<'a> {
+    /// The session it belongs to: what a tool keeps for a call (a command's whole output) stays
+    /// that session's.
+    pub session: krampsta_core::SessionId,
     /// Cancelled when the user stops the run; long calls check it and stop.
     pub cancel: &'a CancellationToken,
     pub approval: &'a Approval,

@@ -62,7 +62,11 @@ fn started() -> (Arc<McpServers>, Arc<AtomicUsize>) {
 
 fn call(tools: &ToolSet, name: &str, arguments: &str) -> Result<ToolOutput, String> {
     let cancel = CancellationToken::new();
-    tools.run(name, arguments, &Call { cancel: &cancel, approval: &Approval::Once, output: &|_| {} })
+    tools.run(
+        name,
+        arguments,
+        &Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::Once, output: &|_| {} },
+    )
 }
 
 #[test]
@@ -157,8 +161,11 @@ fn a_cancelled_call_stops() {
         stopper.cancel();
     });
     let started = Instant::now();
-    let stopped =
-        tools.run("mcp__fake__slow", "{}", &Call { cancel: &cancel, approval: &Approval::Once, output: &|_| {} });
+    let stopped = tools.run(
+        "mcp__fake__slow",
+        "{}",
+        &Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::Once, output: &|_| {} },
+    );
     assert_eq!(stopped, Err("stopped".into()));
     assert!(started.elapsed() < Duration::from_secs(5));
 }

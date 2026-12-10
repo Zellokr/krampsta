@@ -16,6 +16,7 @@ pub mod guidance;
 mod history;
 mod list;
 mod modules;
+mod outputs;
 mod overlay;
 mod permissions;
 mod policy;
@@ -74,6 +75,8 @@ pub struct Workspace {
     guidance: Option<Arc<str>>,
     /// Its skills, by name (`Toolbox::skills`).
     skills: Arc<[krampsta_agent::SkillRef]>,
+    /// Commands' whole output, when the model's copy left the middle out (`command_output`).
+    outputs: outputs::Outputs,
 }
 
 impl Workspace {
@@ -111,6 +114,7 @@ impl Workspace {
             check_target: None,
             guidance,
             skills,
+            outputs: outputs::Outputs::default(),
         })
     }
 
@@ -147,9 +151,11 @@ impl Workspace {
             (call.output)(&context);
         }
         let sandbox = sandbox::Sandbox::for_command(project.root(), target.as_deref(), &self.rules.sandbox());
-        let (output, outcome, confinement) = command::run(project, args, target.as_deref(), sandbox.as_ref(), call)?;
+        let (mut output, outcome, confinement) =
+            command::run(project, args, target.as_deref(), sandbox.as_ref(), call)?;
         self.log(&args.command, args.pending, call.approval, &outcome, &confinement);
-        let text = format!("{context}{output}\n\n(Command {}.)", outcome.describe());
+        let kept = output.whole.take().map(|(whole, cut)| self.outputs.keep(call.session, &args.command, whole, cut));
+        let text = format!("{context}{}\n\n(Command {}.)", output.text(kept), outcome.describe());
         match outcome {
             command::Outcome::Exited(Some(0)) => Ok(text.into()),
             _ => Err(text),
@@ -258,6 +264,7 @@ impl Toolbox for Workspace {
             "search" => search::run(project, pending, parse(arguments)?, cancel).map(ToolOutput::from),
             "edit_file" => edit::run(project, pending, parse(arguments)?),
             "run_command" => self.run_command(&parse(arguments)?, call),
+            outputs::TOOL => self.outputs.read(call.session, &parse(arguments)?).map(ToolOutput::from),
             fetch::TOOL => fetch::run(&parse(arguments)?, cancel).map(ToolOutput::from),
             krampsta_agent::plan::TOOL => krampsta_agent::plan::run(arguments).map(ToolOutput::from),
             other => Err(format!("there is no tool named `{other}`")),
@@ -501,6 +508,22 @@ fn specs() -> Arc<[ToolSpec]> {
         ),
         run_command,
         spec(
+            outputs::TOOL,
+            "Read the whole output of a command run in this session whose middle was left out: by \
+             lines (offset and limit) or the lines holding a text (query). The note that says what \
+             was left out gives its id. Only recent outputs are kept, and only in memory.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "id": {"type": "integer", "minimum": 1, "description": "The id the note gave."},
+                    "offset": {"type": "integer", "minimum": 1, "description": "First line to read. Default: 1."},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Lines to read. Default: 200."},
+                    "query": {"type": "string", "description": "Only the lines holding this text, any case, with their numbers. Replaces offset and limit."}
+                },
+                "required": ["id"]
+            }),
+        ),
+        spec(
             fetch::TOOL,
             "Fetch a web page (http or https) and read it as text: documentation, an issue, an API \
              reference. HTML comes back as plain text, at most 32 KB of it. The user allows each site \
@@ -535,7 +558,11 @@ mod tests {
     }
 
     fn run(tools: &Workspace, name: &str, arguments: &str, cancel: &CancellationToken) -> Result<ToolOutput, String> {
-        tools.run(name, arguments, &Call { cancel, approval: &Approval::NotNeeded, output: &|_| {} })
+        tools.run(
+            name,
+            arguments,
+            &Call { session: krampsta_core::SessionId(0), cancel, approval: &Approval::NotNeeded, output: &|_| {} },
+        )
     }
 
     #[test]
@@ -589,7 +616,16 @@ mod tests {
         let names: Vec<&str> = specs.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(
             names,
-            ["list_files", "read_file", "edit_file", "search", "run_command", "fetch_url", "update_plan"]
+            [
+                "list_files",
+                "read_file",
+                "edit_file",
+                "search",
+                "run_command",
+                "command_output",
+                "fetch_url",
+                "update_plan"
+            ]
         );
         // Changes go through edit_file, which the user reviews, never through a command.
         let run_command = &specs[4].description;
@@ -689,7 +725,8 @@ mod tests {
         let tools = tools.with_check_target(target.path().to_owned());
         tools.set_pending("src/lib.rs", Some("pub fn proposed() {}\n".into()));
         let cancel = CancellationToken::new();
-        let call = Call { cancel: &cancel, approval: &Approval::Once, output: &|_| {} };
+        let call =
+            Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::Once, output: &|_| {} };
         // What a check sees: the pending source, the untouched files, and where Cargo builds.
         let command = if cfg!(windows) {
             "Get-Content src/lib.rs, README.md; $env:CARGO_TARGET_DIR"
@@ -793,7 +830,12 @@ mod tests {
         assert_eq!(saved.allow, ["exit 0"], "the rule outlives the app");
 
         let cancel = CancellationToken::new();
-        let call = Call { cancel: &cancel, approval: &Approval::Rule("exit 0".into()), output: &|_| {} };
+        let call = Call {
+            session: krampsta_core::SessionId(0),
+            cancel: &cancel,
+            approval: &Approval::Rule("exit 0".into()),
+            output: &|_| {},
+        };
         assert!(tools.run("run_command", args, &call).unwrap().text.ends_with("(Command exit code 0.)"));
         let failed = tools.run("run_command", r#"{"command":"exit 2"}"#, &call).unwrap_err();
         assert!(failed.ends_with("(Command exit code 2.)"), "{failed}");

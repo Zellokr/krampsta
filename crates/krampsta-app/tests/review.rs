@@ -12,7 +12,8 @@ use krampsta_ui::KrampstaApp;
 
 fn edit(tools: &Workspace, args: &str) -> krampsta_core::FileChange {
     let cancel = CancellationToken::new();
-    let call = Call { cancel: &cancel, approval: &Approval::NotNeeded, output: &|_| {} };
+    let call =
+        Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::NotNeeded, output: &|_| {} };
     tools.run("edit_file", args, &call).unwrap().change.unwrap()
 }
 

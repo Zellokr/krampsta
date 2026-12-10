@@ -199,7 +199,8 @@ impl RunContext {
                             let text = text.to_owned();
                             ctx.emit(AgentEvent::ToolOutputDelta { run: ctx.run, call: id.clone(), text });
                         };
-                        let call = Call { cancel: &ctx.cancel, approval: &approval, output: &output };
+                        let call =
+                            Call { session: ctx.session, cancel: &ctx.cancel, approval: &approval, output: &output };
                         tools.run(&name, &arguments, &call)
                     });
                     tokio::select! {

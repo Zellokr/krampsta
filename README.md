@@ -125,7 +125,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   carpeta (PowerShell en Windows, `sh` en el resto): la salida se ve en directo en la tarjeta, y
   cada comando pide permiso (una vez, siempre o denegar) salvo que lo cubra una regla de
   `permissions.json`, en la carpeta de configuración (`%APPDATA%\krampsta` en Windows). Lo que se
-  ejecuta queda en `commands.log`. Leer un archivo de secretos (`.env`, claves `*.pem`, `id_rsa`,
+  ejecuta queda en `commands.log`. El modelo recibe el principio y el final de la salida (8 KB y
+  24 KB); si un comando imprime más, la salida entera (hasta 4 MB por comando y 16 MB en total, sólo
+  en memoria) se guarda para la sesión que lo lanzó, y el agente lee el tramo omitido por líneas o
+  busca en él con `command_output`, sin volver a ejecutarlo. Leer un archivo de secretos (`.env`, claves `*.pem`, `id_rsa`,
   `credentials.json`…; no `.env.example`) también pide permiso, porque lo que dice llegaría al
   modelo, y `search` nunca mira dentro de ellos. Con `pending: true`, el agente puede ejecutar, por ejemplo,
   `cargo check` en una copia temporal con los cambios pendientes, sin aplicarlos. La copia incluye
