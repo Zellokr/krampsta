@@ -54,27 +54,47 @@ fn user(s: &KrampstaApp, session: SessionId, m: &Message, k: &Kit) -> El {
             bubble = bubble.child(fold_button(session, m.id, f, open, k));
         }
     }
-    if m.image_png.is_some() {
-        // Decoded off the UI thread (`images.rs`); until then, a line says so.
-        let image = match s.message_image(session, m.id) {
+    if !m.images.is_empty() {
+        bubble = bubble.child(images(s, session, m, k));
+    }
+    row().role("group").label("You").w_full().justify_end().child(bubble)
+}
+
+/// A user message's images, decoded off the UI thread (`images.rs`); until then, a line says so.
+/// Several go side by side, smaller, each under its number (`#2`), as the text names them.
+fn images(s: &KrampstaApp, session: SessionId, m: &Message, k: &Kit) -> El {
+    let numbered = m.images.len() > 1;
+    // One shows at its thumbnail's size (320 × 240 at most); several, at most 200 pt across.
+    let largest = if numbered { 200.0 } else { f32::INFINITY };
+    let states = s.message_images(session, m.id);
+    let shown = (0..m.images.len()).map(|i| {
+        let name = if numbered { format!("Image #{}", i + 1) } else { "Attached image".to_owned() };
+        let image = match states.get(i) {
             Some(MessageImage::Ready(pixels)) => {
                 let (width, height) = pixels.size();
-                el().key(keys::message_image(m.id))
+                let scale = (largest / width.max(height).max(1) as f32).min(1.0);
+                el().key(keys::message_image(m.id, i))
                     .role("img")
-                    .label("Attached image")
-                    .size(width as f32, height as f32)
+                    .label(name)
+                    .size(width as f32 * scale, height as f32 * scale)
                     .radius(k.radius.md)
                     .clip_rounded(k.radius.md)
                     .pixels(pixels)
             }
             Some(MessageImage::Unreadable) => {
-                text("The attached image can't be shown.").font(k.ty.small).color(k.c.text_faint)
+                text(format!("{name} can't be shown.")).font(k.ty.small).color(k.c.text_faint)
             }
-            Some(MessageImage::Loading) | None => text("Loading the image…").font(k.ty.small).color(k.c.text_faint),
+            Some(MessageImage::Loading) | None => {
+                text(format!("Loading {}…", name.to_lowercase())).font(k.ty.small).color(k.c.text_faint)
+            }
         };
-        bubble = bubble.child(image);
-    }
-    row().role("group").label("You").w_full().justify_end().child(bubble)
+        if numbered {
+            col().gap(4.0).child(text(format!("#{}", i + 1)).font(k.ty.small).color(k.c.text_muted)).child(image)
+        } else {
+            image
+        }
+    });
+    row().gap(8.0).wrap().children(shown)
 }
 
 /// Unfolds a long message ("22 more lines") or folds it again ("Show less").

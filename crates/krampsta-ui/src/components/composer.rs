@@ -1,5 +1,5 @@
 //! The composer: a growing text area with a send (or stop) button, and under it a hint line
-//! and the provider and model pickers. A pasted image attaches to the draft (`images.rs`); a long pasted text folds into a chip (`pastes.rs`).
+//! and the provider and model pickers. Pasted images attach to the draft, numbered when there are several (`images.rs`); a long pasted text folds into a chip (`pastes.rs`).
 
 use krampsta_agent::MOCK_PROVIDER;
 use krampsta_core::SessionId;
@@ -17,8 +17,8 @@ const PREVIEW: f32 = 96.0;
 pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: &mut Vec<El>) -> El {
     let draft = s.draft_of(session);
     let view = s.views.get(&session);
-    let attachment = view.and_then(|v| v.attachment.as_ref());
-    let attaching = view.is_some_and(|v| v.attaching);
+    let attachments = view.map_or(&[][..], |v| v.attachments.as_slice());
+    let attaching = view.map_or(0, |v| v.attaching);
     // rune-kit's TextArea has no paste hook, so the field is the plain input inside the same
     // frame `TextArea` draws (`rune-kit/src/text_input.rs`).
     // The line height TextArea gives its text.
@@ -89,10 +89,15 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         field =
             field.child(row().gap(6.0).wrap().children(pasted.iter().enumerate().map(|(i, p)| chip(p, i, session, k))));
     }
-    if let Some(image) = attachment {
-        field = field.child(attached(&image.thumb, session, k));
-    } else if attaching {
-        field = field.child(text("Reading the image…").font(k.ty.small).color(k.c.text_faint));
+    if !attachments.is_empty() {
+        let numbered = attachments.len() > 1;
+        let previews = attachments.iter().enumerate().map(|(i, image)| attached(&image.thumb, i, numbered, session, k));
+        field = field.child(row().gap(10.0).wrap().children(previews));
+    }
+    if attaching > 0 {
+        let reading =
+            if attaching == 1 { "Reading the image…".to_owned() } else { format!("Reading {attaching} images…") };
+        field = field.child(text(reading).font(k.ty.small).color(k.c.text_faint));
     }
 
     let action = if running {
@@ -111,7 +116,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
             .variant(IconButtonVariant::Submit)
             .label("Send message")
             .help("Send (Enter)")
-            .disabled(attaching || (draft.text.trim().is_empty() && attachment.is_none() && pasted.is_empty()))
+            .disabled(attaching > 0 || (draft.text.trim().is_empty() && attachments.is_empty() && pasted.is_empty()))
             .on_press(move |s: &mut KrampstaApp| {
                 s.focus_session(session);
                 s.submit();
@@ -286,34 +291,40 @@ fn chip(text: &str, index: usize, session: SessionId, k: &Kit) -> El {
     row().gap(2.0).items_center().child(unfold).child(remove)
 }
 
-fn attached(thumb: &rune::Pixels, session: SessionId, k: &Kit) -> El {
+/// One of the draft's images: its preview, its number when there are several (the text can
+/// name it, "#2"), and a button that takes it off.
+fn attached(thumb: &rune::Pixels, index: usize, numbered: bool, session: SessionId, k: &Kit) -> El {
     let (width, height) = thumb.size();
     // Shrunk to the preview's size, never enlarged.
     let scale = (PREVIEW / width.max(height).max(1) as f32).min(1.0);
+    let name = if numbered { format!("Image #{}", index + 1) } else { "Attached image".to_owned() };
+    let mut side = col().gap(2.0).items_center();
+    if numbered {
+        side = side.child(text(format!("#{}", index + 1)).font(k.ty.small).color(k.c.text_muted));
+    }
+    let remove = IconButton::new(&icons::XMARK)
+        .variant(IconButtonVariant::GhostMuted)
+        .label(format!("Remove {}", if numbered { name.as_str() } else { "the attached image" }))
+        .help("Remove image")
+        .on_press(move |s: &mut KrampstaApp| {
+            s.focus_session(session);
+            s.remove_attachment(session, index);
+        })
+        .build(k)
+        .key(keys::composer_image_remove(index));
     row()
         .gap(4.0)
         .items_start()
         .child(
-            el().key(keys::COMPOSER_IMAGE)
+            el().key(keys::composer_image(index))
                 .role("img")
-                .label("Attached image")
+                .label(name)
                 .size(width as f32 * scale, height as f32 * scale)
                 .radius(k.radius.sm)
                 .clip_rounded(k.radius.sm)
                 .pixels(thumb),
         )
-        .child(
-            IconButton::new(&icons::XMARK)
-                .variant(IconButtonVariant::GhostMuted)
-                .label("Remove the attached image")
-                .help("Remove image")
-                .on_press(move |s: &mut KrampstaApp| {
-                    s.focus_session(session);
-                    s.remove_attachment(session);
-                })
-                .build(k)
-                .key(keys::COMPOSER_IMAGE_REMOVE),
-        )
+        .child(side.child(remove))
 }
 
 /// The files an `@word` at the caret matches, in a list over the composer (`mentions.rs`).

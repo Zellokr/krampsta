@@ -25,6 +25,13 @@ pub const HISTORY_BUDGET: usize = 128 * 1024;
 pub const SUMMARY_HEADER: &str = "Summary of the conversation so far (the messages it sums up aren't shown to you; \
 the user still sees them):";
 
+/// A user message's images, each with the label that goes before it when there are several
+/// ("Image #1"), so a "#2" in the text points at one of them. A single image goes unlabelled.
+pub fn numbered(images: &[std::sync::Arc<str>]) -> impl Iterator<Item = (Option<String>, &str)> {
+    let label = images.len() > 1;
+    images.iter().enumerate().map(move |(i, png)| (label.then(|| format!("Image #{}", i + 1)), png.as_ref()))
+}
+
 /// Turns before the current one whose results go back nearly whole.
 pub const RECENT_TURNS: usize = 2;
 /// The most of one result a recent turn sends again.

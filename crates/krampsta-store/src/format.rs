@@ -108,13 +108,20 @@ pub struct SavedMessage {
     pub id: u64,
     pub role: SavedRole,
     pub content: String,
-    /// The file in `images/` that holds its image (`images.rs`).
+    /// The files in `images/` that hold its images, in order (`images.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
+    /// The first of them, alone, as builds before several images read it (they ignore
+    /// `images`, and still show that one). Read only when `images` is missing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     /// Its image as base64, as the first builds with images wrote it into the JSON; read, never
     /// written (the next save moves it to a file). Also where `read_session` puts the file's.
     #[serde(default, skip_serializing)]
     pub image_png: Option<String>,
+    /// The images read from its files, as base64 (`read_session` fills it in).
+    #[serde(skip)]
+    pub loaded: Vec<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reasoning: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -250,8 +257,10 @@ impl SavedMessage {
                 MessageRole::Summary => SavedRole::Summary,
             },
             content: m.content.clone(),
-            image: m.image_png.as_ref().map(|_| crate::images::name(session, m.id)),
+            images: (0..m.images.len()).map(|i| crate::images::name(session, m.id, i)).collect(),
+            image: (!m.images.is_empty()).then(|| crate::images::name(session, m.id, 0)),
             image_png: None,
+            loaded: Vec::new(),
             reasoning: m.reasoning.clone(),
             run: m.run.map(|r| r.0),
             tool_calls: m
@@ -282,7 +291,7 @@ impl SavedMessage {
             SavedRole::Summary => MessageRole::Summary,
         };
         let mut message = Message::new(MessageId(self.id), role, self.content);
-        message.image_png = self.image_png.map(Into::into);
+        message.images = self.image_png.into_iter().chain(self.loaded).map(Into::into).collect();
         message.reasoning = self.reasoning;
         message.run = self.run.map(RunId);
         // All or nothing: a message either knows where each call came or shows them first.

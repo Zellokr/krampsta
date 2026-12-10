@@ -19,9 +19,6 @@ pub const REWIND_CANCEL: &str = "krampsta-rewind-cancel";
 /// The composer's yolo-mode switch.
 pub const COMPOSER_YOLO: &str = "krampsta-composer-yolo";
 pub const COMPOSER_HINT: &str = "krampsta-composer-hint";
-/// The image attached to the draft, and its remove button.
-pub const COMPOSER_IMAGE: &str = "krampsta-composer-image";
-pub const COMPOSER_IMAGE_REMOVE: &str = "krampsta-composer-image-remove";
 pub const SEND: &str = "krampsta-send";
 pub const STOP: &str = "krampsta-stop";
 pub const STATUS: &str = "krampsta-agent-status";
@@ -72,9 +69,18 @@ pub fn tool(id: &krampsta_core::ToolCallId) -> String {
 
 /// A running call's live output (a command's last lines).
 /// The change a call proposed, shown in its card.
-/// The image a user message carries.
-pub fn message_image(id: krampsta_core::MessageId) -> String {
-    format!("krampsta-message-image-{id}")
+/// A user message's image `index` (from 0).
+pub fn message_image(id: krampsta_core::MessageId, index: usize) -> String {
+    format!("krampsta-message-image-{id}-{index}")
+}
+
+/// The draft's image `index` (from 0), and its remove button.
+pub fn composer_image(index: usize) -> String {
+    format!("krampsta-composer-image-{index}")
+}
+
+pub fn composer_image_remove(index: usize) -> String {
+    format!("krampsta-composer-image-remove-{index}")
 }
 
 pub fn tool_diff(id: &krampsta_core::ToolCallId) -> String {

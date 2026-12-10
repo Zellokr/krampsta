@@ -37,8 +37,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   izquierda con Markdown y bloques de código coloreados, cada uno con su botón **Copy**), indicador
   de estado del agente
   (`Idle`, `Running`, `Completed`, `Failed`, `Cancelled`) y *composer* que crece con el texto.
-  Una imagen pegada (`Ctrl+V`, PNG de hasta 5 MiB y 24 megapíxeles) se adjunta al mensaje;
-  sólo la envían los proveedores que leen imágenes (hoy, ChatGPT) y se guarda con el historial,
+  Una imagen pegada (`Ctrl+V`, PNG de hasta 5 MiB y 24 megapíxeles) se adjunta al mensaje, hasta
+  8 por mensaje: con varias, cada una lleva su número (#1, #2…) en el composer y en la
+  conversación, y el modelo las recibe con ese número delante, así que el texto puede nombrarlas
+  («¿qué cambia de #1 a #2?»); la × de una la quita y las siguientes suben un número. Sólo las envían los proveedores que leen imágenes (hoy, ChatGPT) y se guarda con el historial,
   como archivo aparte (`images/` junto a las sesiones).
 - **Panel derecho**: los cambios que propone el agente, como diff (`rune-kit` `DiffView`): cada
   archivo se acepta o rechaza entero desde su cabecera, y cada bloque desde debajo;
@@ -120,7 +122,7 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   más ↑, los anteriores, y ↓ vuelve hacia el más nuevo y, pasado éste, al composer vacío. En cuanto
   editas el texto recuperado es un borrador normal y las flechas mueven el cursor.
 - **Soltar archivos en el composer**: arrastra desde el explorador. Una imagen PNG o JPEG se
-  adjunta como al pegarla (una por mensaje; un JPEG se envía como PNG). Un archivo del proyecto se
+  adjunta como al pegarla (un JPEG se envía como PNG). Un archivo del proyecto se
   menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un
   aviso, porque el agente no podría leerlo.
 - **Comandos y skills con `/`**: escribe `/` al principio del composer y una lista ofrece los
@@ -169,8 +171,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Bifurcar (fork)**: «Fork from here» en el menú de un mensaje tuyo abre una sesión nueva con la
   conversación de antes y ese mensaje en el composer, para mandarlo de otra forma; `/fork` copia la
   conversación entera (lo que escribas tras `/fork` va a su composer). La sesión original y los
-  archivos no cambian, y la nueva empieza sin tokens gastados ni modo yolo. Una imagen del mensaje
-  no se adjunta otra vez: el composer lo avisa.
+  archivos no cambian, y la nueva empieza sin tokens gastados ni modo yolo. Las imágenes del mensaje
+  no se adjuntan otra vez: el composer lo avisa.
 - **Páginas web**: con `fetch_url` el agente lee una página (`http`/`https`): documentación, una
   issue, una referencia de API. El HTML llega como texto (sin scripts), hasta 32 KB. Cada sitio
   pide permiso; «Always allow» guarda la regla `fetch_url:<sitio>` en `permissions.json`, sólo para

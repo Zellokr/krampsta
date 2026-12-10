@@ -8,12 +8,12 @@ use crate::session::TITLE_MAX_CHARS;
 use crate::{AgentStatus, MessageId, MessageRole, Session, SessionError, SessionId, Usage};
 
 /// What a fork makes: the new session and, forked before a message, that message's text and
-/// image, for its composer.
+/// images, for its composer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Forked {
     pub session: Session,
     pub text: String,
-    pub image_png: Option<Arc<str>>,
+    pub images: Vec<Arc<str>>,
 }
 
 impl Session {
@@ -22,7 +22,7 @@ impl Session {
     /// keeps no checkpoints (the files are this session's to put back) and starts out of yolo
     /// mode.
     pub fn fork(&self, id: SessionId, turn: Option<MessageId>) -> Result<Forked, SessionError> {
-        let (messages, text, image_png) = match turn {
+        let (messages, text, images) = match turn {
             Some(turn) => {
                 let at = self
                     .messages
@@ -30,15 +30,15 @@ impl Session {
                     .position(|m| m.id == turn && m.role == MessageRole::User)
                     .ok_or(SessionError::NoSuchMessage)?;
                 let message = &self.messages[at];
-                (self.messages[..at].to_vec(), message.content.clone(), message.image_png.clone())
+                (self.messages[..at].to_vec(), message.content.clone(), message.images.clone())
             }
             None if self.status.is_running() => return Err(SessionError::AlreadyRunning),
-            None => (self.messages.clone(), String::new(), None),
+            None => (self.messages.clone(), String::new(), Vec::new()),
         };
         let status = if messages.is_empty() { AgentStatus::Idle } else { AgentStatus::Completed };
         let mut session = Session::restore(id, fork_title(&self.title), messages, status, Usage::default());
         session.project = self.project.clone();
-        Ok(Forked { session, text, image_png })
+        Ok(Forked { session, text, images })
     }
 }
 

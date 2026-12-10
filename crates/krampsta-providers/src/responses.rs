@@ -263,10 +263,13 @@ fn input(history: &[Message], mut instructions: String) -> Vec<Value> {
             }
             MessageRole::User => {
                 let mut content = Vec::new();
-                if !m.content.is_empty() || m.image_png.is_none() {
+                if !m.content.is_empty() || m.images.is_empty() {
                     content.push(json!({"type": "input_text", "text": m.content}));
                 }
-                if let Some(png) = &m.image_png {
+                for (n, png) in replay::numbered(&m.images) {
+                    if let Some(n) = n {
+                        content.push(json!({"type": "input_text", "text": n}));
+                    }
                     content.push(json!({"type": "input_image", "image_url": format!("data:image/png;base64,{png}")}));
                 }
                 conversation.push(json!({"type": "message", "role": "user", "content": content}));

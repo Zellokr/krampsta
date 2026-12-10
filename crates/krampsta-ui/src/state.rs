@@ -479,7 +479,7 @@ impl KrampstaApp {
         self.start_run(id, &text, Source::Draft)
     }
 
-    /// Starts a run in `id` with `text`: the composer's (with its image, and the composer empties)
+    /// Starts a run in `id` with `text`: the composer's (with its images, and the composer empties)
     /// or the queue's (`queue.rs`; the draft and the focus stay as they are).
     pub(crate) fn start_run(&mut self, id: SessionId, text: &str, source: Source) -> Result<RunId, SendError> {
         // `!cargo test` runs that command, with no model (`krampsta_agent::command`).
@@ -493,14 +493,14 @@ impl KrampstaApp {
         }
         let Selection { provider, model } = self.engine.selection.clone();
         let today = self.today();
-        let image = match source {
-            Source::Draft => self.check_attachment(id).map_err(SendError::Engine)?,
-            Source::Queue => None,
+        let images = match source {
+            Source::Draft => self.check_attachments(id).map_err(SendError::Engine)?,
+            Source::Queue => Vec::new(),
         };
         let session = self.session_mut(id).ok_or(SessionError::EmptyMessage)?;
         // Its first message: the model names it once the run starts (`titles.rs`).
         let first = session.title == krampsta_core::UNTITLED && !command;
-        let message = session.submit_with_image(text, image, run)?;
+        let message = session.submit_with_images(text, images, run)?;
         // Its tokens are counted against the model it runs with, for what it costs.
         if let Some(model) = model.as_ref().filter(|_| !command) {
             session.bill_to(&provider, model);

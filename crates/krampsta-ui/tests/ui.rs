@@ -147,7 +147,7 @@ fn saved_sessions_show_up_in_the_sidebar_and_open_with_their_messages() {
 
     let mut saved = Session::with_title(SessionId(1_700_000_000_000), "Saved yesterday");
     let message = saved.push_message(MessageRole::User, "Where is the parser?");
-    saved.messages.last_mut().unwrap().image_png = Some(STANDARD.encode(png(40, 30)).into());
+    saved.messages.last_mut().unwrap().images = vec![STANDARD.encode(png(40, 30)).into()];
     saved.push_message(MessageRole::Assistant, "In `src/parse.rs`.");
     let store = Arc::new(MemoryStore::with_sessions(vec![saved.clone()]));
     let state = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant()))).with_store(store);
@@ -168,7 +168,7 @@ fn saved_sessions_show_up_in_the_sidebar_and_open_with_their_messages() {
         "the saved conversation shows"
     );
     // Its image is read off the UI thread and shows once that lands.
-    let image = keys::message_image(message);
+    let image = keys::message_image(message, 0);
     pump_until(&mut rt, "the saved image showing", |rt| has(rt, &image));
 }
 
@@ -463,21 +463,56 @@ fn a_pasted_image_attaches_to_the_draft_and_goes_with_the_message() {
     clipboard.set_content(rune::ClipboardContent::new("").with_image(image));
     rt.use_clipboard(&clipboard);
     rt.update(|_, tx| tx.request_paste());
-    pump_until(&mut rt, "the attachment showing", |rt| has(rt, keys::COMPOSER_IMAGE));
-    let preview = element(&rt, keys::COMPOSER_IMAGE).unwrap().rect;
+    pump_until(&mut rt, "the attachment showing", |rt| has(rt, &keys::composer_image(0)));
+    let preview = element(&rt, &keys::composer_image(0)).unwrap().rect;
     assert!(preview[2] <= 96.5 && preview[3] <= 96.5, "the preview is small: {preview:?}");
     assert_eq!(rt.state.draft().text, "", "an image-only paste types nothing");
 
     // Removing it and pasting again, then sending with no text: the image is the message.
-    click(&mut rt, keys::COMPOSER_IMAGE_REMOVE);
-    assert!(!has(&rt, keys::COMPOSER_IMAGE));
+    click(&mut rt, &keys::composer_image_remove(0));
+    assert!(!has(&rt, &keys::composer_image(0)));
     rt.update(|_, tx| tx.request_paste());
-    pump_until(&mut rt, "the attachment showing again", |rt| has(rt, keys::COMPOSER_IMAGE));
+    pump_until(&mut rt, "the attachment showing again", |rt| has(rt, &keys::composer_image(0)));
     click(&mut rt, keys::SEND);
     let sent = rt.state.current().unwrap().messages.first().unwrap();
-    assert!(sent.image_png.is_some(), "the message carries the image");
-    assert!(has(&rt, &keys::message_image(sent.id)), "and the transcript shows it at once");
-    assert!(!has(&rt, keys::COMPOSER_IMAGE), "the draft is empty again");
+    assert_eq!(sent.images.len(), 1, "the message carries the image");
+    assert!(has(&rt, &keys::message_image(sent.id, 0)), "and the transcript shows it at once");
+    assert!(!has(&rt, &keys::composer_image(0)), "the draft is empty again");
+    pump_until_finished(&mut rt);
+}
+
+#[test]
+fn several_pasted_images_attach_numbered_and_go_in_order() {
+    let mut rt = runtime();
+    rt.update(|s, _| {
+        s.new_session();
+    });
+    settle(&mut rt);
+    click(&mut rt, keys::COMPOSER);
+    let clipboard = rune::clipboard::memory();
+    rt.use_clipboard(&clipboard);
+    for (n, (w, h)) in [(40, 30), (30, 40), (20, 20)].into_iter().enumerate() {
+        let image = rune::ClipboardImage::from_png(png(w, h)).unwrap();
+        clipboard.set_content(rune::ClipboardContent::new("").with_image(image));
+        rt.update(|_, tx| tx.request_paste());
+        pump_until(&mut rt, "the next image showing", |rt| has(rt, &keys::composer_image(n)));
+    }
+    assert!(
+        rt.elements().iter().any(|e| e.text.as_deref() == Some("#3")),
+        "several images are numbered, as the text can name them"
+    );
+
+    // Taking #1 off moves the others up.
+    click(&mut rt, &keys::composer_image_remove(0));
+    assert!(!has(&rt, &keys::composer_image(2)));
+    type_text(&mut rt, "compare #1 and #2");
+    click(&mut rt, keys::SEND);
+    let sent = rt.state.current().unwrap().messages.first().unwrap().clone();
+    assert_eq!(sent.images.len(), 2);
+    use base64::Engine as _;
+    let first = base64::engine::general_purpose::STANDARD.decode(sent.images[0].as_bytes()).unwrap();
+    assert_eq!(first, png(30, 40), "in the order they were pasted, less the one taken off");
+    assert!(has(&rt, &keys::message_image(sent.id, 1)), "the transcript shows both");
     pump_until_finished(&mut rt);
 }
 

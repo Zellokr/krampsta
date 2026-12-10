@@ -1,7 +1,10 @@
 //! Images in the conversation: a PNG pasted into the composer, and the ones user messages carry
 //! (saved with the history as base64). Decoding and shrinking them runs on a thread of its own,
 //! never in `view` or `poll`; what it makes lands in [`KrampstaApp::pump`], in the session's
-//! `SessionView`: the draft's attachment, or a message's thumbnail.
+//! `SessionView`: the draft's attachments, or a message's thumbnails.
+//!
+//! A draft takes up to [`MAX_ATTACHMENTS`] images, numbered in the order they came (#1, #2…)
+//! so the text can name them; the engines send each after its number (`replay::numbered`).
 
 use std::sync::{Arc, OnceLock, mpsc};
 
@@ -19,8 +22,11 @@ pub const MAX_PNG_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_PIXELS: u64 = 24_000_000;
 /// The box a message's thumbnail fits in, in pixels.
 const THUMB: (u32, u32) = (320, 240);
+/// The most images one message carries.
+pub const MAX_ATTACHMENTS: usize = 8;
 
 const TOO_LARGE: &str = "The image is too large (5 MiB as PNG and 24 megapixels at most).";
+const TOO_MANY: &str = "A message takes 8 images at most.";
 const UNREADABLE: &str = "The clipboard image couldn't be read.";
 
 /// An image attached to the unsent draft: the PNG it sends, and its thumbnail.
@@ -44,13 +50,13 @@ pub enum MessageImage {
     Unreadable,
 }
 
-/// The draft sent with an image, kept until its run ends: if it fails, both go back to the
+/// The draft sent with images, kept until its run ends: if it fails, they go back to the
 /// composer to try again.
 #[derive(Debug)]
 pub(crate) struct SentImage {
     pub run: RunId,
     pub text: String,
-    pub image: DraftImage,
+    pub images: Vec<DraftImage>,
 }
 
 enum Job {
@@ -66,13 +72,14 @@ enum Job {
     Message {
         session: SessionId,
         message: MessageId,
+        index: usize,
         png: Arc<str>,
     },
 }
 
 enum Done {
     Draft { session: SessionId, image: Result<DraftImage, &'static str> },
-    Message { session: SessionId, message: MessageId, thumb: Option<Pixels> },
+    Message { session: SessionId, message: MessageId, index: usize, thumb: Option<Pixels> },
 }
 
 /// The decoding thread, started by the first image.
@@ -119,7 +126,9 @@ fn spawn(notify: Arc<OnceLock<Notifier>>) -> std::io::Result<Worker> {
             let result = match job {
                 Job::Draft { session, image } => Done::Draft { session, image: draft(&image) },
                 Job::DraftFile { session, path } => Done::Draft { session, image: draft_file(&path) },
-                Job::Message { session, message, png } => Done::Message { session, message, thumb: thumbnail(&png) },
+                Job::Message { session, message, index, png } => {
+                    Done::Message { session, message, index, thumb: thumbnail(&png) }
+                }
             };
             if outbox.send(result).is_err() {
                 return;
@@ -213,57 +222,65 @@ impl KrampstaApp {
             self.notice = Some(e.into());
             return;
         }
-        match self.images.queue(Job::Draft { session, image }) {
-            Ok(()) => {
-                self.view_mut(session).attaching = true;
-                self.notice = None;
-            }
-            Err(e) => self.notice = Some(e.into()),
-        }
+        self.queue_attachment(session, Job::Draft { session, image });
     }
 
     /// Attaches the image file at `path` to `session`'s draft once it is read, in the background.
     pub(crate) fn attach_image_file(&mut self, session: SessionId, path: std::path::PathBuf) {
-        match self.images.queue(Job::DraftFile { session, path }) {
+        self.queue_attachment(session, Job::DraftFile { session, path });
+    }
+
+    /// Queues an image for `session`'s draft, unless it already holds as many as a message takes.
+    fn queue_attachment(&mut self, session: SessionId, job: Job) {
+        let view = self.view_mut(session);
+        if view.attachments.len() + view.attaching >= MAX_ATTACHMENTS {
+            self.notice = Some(TOO_MANY.into());
+            return;
+        }
+        match self.images.queue(job) {
             Ok(()) => {
-                self.view_mut(session).attaching = true;
+                self.view_mut(session).attaching += 1;
                 self.notice = None;
             }
             Err(e) => self.notice = Some(e.into()),
         }
     }
 
-    pub(crate) fn remove_attachment(&mut self, session: SessionId) {
+    /// Takes image `index` (from 0) off `session`'s draft; the ones after it move up a number.
+    pub(crate) fn remove_attachment(&mut self, session: SessionId, index: usize) {
         let view = self.view_mut(session);
-        view.attachment = None;
-        view.attaching = false;
+        if index < view.attachments.len() {
+            view.attachments.remove(index);
+        }
         self.notice = None;
     }
 
-    /// Whether `session`'s provider can read images: only then is an attachment sent.
-    pub(crate) fn check_attachment(&self, session: SessionId) -> Result<Option<Arc<str>>, String> {
-        let Some(view) = self.views.get(&session) else { return Ok(None) };
-        if view.attaching {
-            return Err("The image is still being read.".into());
+    /// Whether `session`'s provider can read images: only then are the attachments sent.
+    pub(crate) fn check_attachments(&self, session: SessionId) -> Result<Vec<Arc<str>>, String> {
+        let Some(view) = self.views.get(&session) else { return Ok(Vec::new()) };
+        if view.attaching > 0 {
+            return Err("An image is still being read.".into());
         }
-        let Some(image) = &view.attachment else { return Ok(None) };
-        if !self.engine.takes_images() {
+        if !view.attachments.is_empty() && !self.engine.takes_images() {
             let provider = self.engine.provider_label();
-            return Err(format!("{provider} can't read images. Choose one that can, or remove the image."));
+            return Err(format!("{provider} can't read images. Choose one that can, or remove the images."));
         }
-        Ok(Some(image.png.clone()))
+        Ok(view.attachments.iter().map(|image| image.png.clone()).collect())
     }
 
-    /// After a send with an image: the message shows the draft's thumbnail, and the draft is
+    /// After a send with images: the message shows the draft's thumbnails, and the draft is
     /// kept until the run ends.
     pub(crate) fn sent_attachment(&mut self, session: SessionId, run: RunId, message: MessageId, text: String) {
         let view = self.view_mut(session);
-        let Some(image) = view.attachment.take() else { return };
-        view.images.insert(message, MessageImage::Ready(image.thumb.clone()));
-        view.sent = Some(SentImage { run, text, image });
+        if view.attachments.is_empty() {
+            return;
+        }
+        let images = std::mem::take(&mut view.attachments);
+        view.images.insert(message, images.iter().map(|image| MessageImage::Ready(image.thumb.clone())).collect());
+        view.sent = Some(SentImage { run, text, images });
     }
 
-    /// When `run` ends: a failed one gives its text and image back to an empty composer.
+    /// When `run` ends: a failed one gives its text and images back to an empty composer.
     /// Returns whether it did.
     pub(crate) fn finish_image_send(&mut self, session: SessionId, run: RunId, failed: bool) -> bool {
         let Some(view) = self.views.get_mut(&session) else { return false };
@@ -271,11 +288,11 @@ impl KrampstaApp {
             return false;
         }
         let Some(sent) = view.sent.take() else { return false };
-        if failed && view.attachment.is_none() && !view.attaching && view.draft.text.is_empty() {
+        if failed && view.attachments.is_empty() && view.attaching == 0 && view.draft.text.is_empty() {
             let focused = view.draft.focused;
             view.draft = TextEdit::new(&sent.text);
             view.draft.focused = focused;
-            view.attachment = Some(sent.image);
+            view.attachments = sent.images;
             return true;
         }
         false
@@ -283,18 +300,25 @@ impl KrampstaApp {
 
     /// Starts reading the images of sessions that just arrived (from the history).
     pub(crate) fn read_images(&mut self, session: &Session) {
-        for m in session.messages.iter().filter(|m| m.image_png.is_some()) {
-            self.read_image(session.id, m);
+        for m in session.messages.iter().filter(|m| !m.images.is_empty()) {
+            self.read_message_images(session.id, m);
         }
     }
 
-    fn read_image(&mut self, session: SessionId, m: &Message) {
-        let Some(png) = m.image_png.clone() else { return };
-        let state = match self.images.queue(Job::Message { session, message: m.id, png }) {
-            Ok(()) => MessageImage::Loading,
-            Err(_) => MessageImage::Unreadable,
-        };
-        self.view_mut(session).images.insert(m.id, state);
+    fn read_message_images(&mut self, session: SessionId, m: &Message) {
+        let states = m
+            .images
+            .iter()
+            .enumerate()
+            .map(|(index, png)| {
+                let job = Job::Message { session, message: m.id, index, png: png.clone() };
+                match self.images.queue(job) {
+                    Ok(()) => MessageImage::Loading,
+                    Err(_) => MessageImage::Unreadable,
+                }
+            })
+            .collect();
+        self.view_mut(session).images.insert(m.id, states);
     }
 
     /// Lands what the image thread finished. True if anything did.
@@ -305,19 +329,18 @@ impl KrampstaApp {
             match done {
                 Done::Draft { session, image } => {
                     let view = self.view_mut(session);
-                    // Removed while it was read: drop it.
-                    if !std::mem::take(&mut view.attaching) {
-                        continue;
-                    }
+                    // Only what the draft queued lands in it.
+                    let Some(left) = view.attaching.checked_sub(1) else { continue };
+                    view.attaching = left;
                     match image {
-                        Ok(image) => view.attachment = Some(image),
+                        Ok(image) => view.attachments.push(image),
                         Err(e) => self.notice = Some(e.into()),
                     }
                 }
-                Done::Message { session, message, thumb } => {
-                    if let Some(view) = self.views.get_mut(&session) {
-                        let state = thumb.map_or(MessageImage::Unreadable, MessageImage::Ready);
-                        view.images.insert(message, state);
+                Done::Message { session, message, index, thumb } => {
+                    let slot = self.views.get_mut(&session).and_then(|v| v.images.get_mut(&message)?.get_mut(index));
+                    if let Some(slot) = slot {
+                        *slot = thumb.map_or(MessageImage::Unreadable, MessageImage::Ready);
                     }
                 }
             }
@@ -325,45 +348,48 @@ impl KrampstaApp {
         changed
     }
 
-    /// A message's image in the transcript.
-    pub fn message_image(&self, session: SessionId, message: MessageId) -> Option<&MessageImage> {
-        self.views.get(&session)?.images.get(&message)
+    /// A message's images in the transcript, in order.
+    pub fn message_images(&self, session: SessionId, message: MessageId) -> &[MessageImage] {
+        self.views.get(&session).and_then(|v| v.images.get(&message)).map_or(&[], Vec::as_slice)
     }
 
-    /// Shows a message's image at once, decoded here (scenes).
-    fn show_image_now(&mut self, session: SessionId, message: MessageId, png: &str) {
-        let state = thumbnail(png).map_or(MessageImage::Unreadable, MessageImage::Ready);
-        self.view_mut(session).images.insert(message, state);
+    /// Shows a message's images at once, decoded here (scenes).
+    fn show_images_now(&mut self, session: SessionId, message: MessageId, pngs: &[Arc<str>]) {
+        let states =
+            pngs.iter().map(|png| thumbnail(png).map_or(MessageImage::Unreadable, MessageImage::Ready)).collect();
+        self.view_mut(session).images.insert(message, states);
     }
 }
 
-/// The `image` scene: a conversation that began with a screenshot, and another one pasted
-/// into the draft.
+/// The `image` scene: a conversation that began with two screenshots, numbered, and two more
+/// pasted into the draft.
 pub(crate) fn scene(s: &mut KrampstaApp) {
     use krampsta_core::AgentEvent;
 
-    let Some(png) = sample_png() else { return };
-    let encoded: Arc<str> = STANDARD.encode(&png).into();
+    let (Some(cut), Some(fits)) = (sample_png(5), sample_png(4)) else { return };
+    let encoded: Vec<Arc<str>> = [&cut, &fits].map(|png| STANDARD.encode(png).into()).to_vec();
     let session = s.new_session();
     let run = RunId(10_001);
     let Some(x) = s.sessions.iter_mut().find(|x| x.id == session) else { return };
-    let Ok(message) = x.submit_with_image("Why is the last button cut off here?", Some(encoded.clone()), run) else {
+    let Ok(message) = x.submit_with_images("Why is the last button cut off in #1 but not in #2?", encoded.clone(), run)
+    else {
         return;
     };
-    let reply = "The toolbar row has a fixed width, so its last button overflows. Let it shrink.";
+    let reply = "In #1 the toolbar holds five buttons in a row of fixed width, so the last one overflows; \
+                 #2 has four, which fit. Let the row shrink its buttons.";
     for event in
         [AgentEvent::Started { run }, AgentEvent::TextDelta { run, text: reply.into() }, AgentEvent::Completed { run }]
     {
         x.apply(&event);
     }
-    s.show_image_now(session, message, &encoded);
-    if let Some(image) = ClipboardImage::from_png(png).and_then(|i| draft(&i).ok()) {
-        s.view_mut(session).attachment = Some(image);
-    }
+    s.show_images_now(session, message, &encoded);
+    let drafts = [cut, fits].into_iter().filter_map(|png| draft(&ClipboardImage::from_png(png)?).ok());
+    s.view_mut(session).attachments = drafts.collect();
 }
 
-/// A made-up screenshot: a window with a toolbar of buttons, the last one cut off.
-fn sample_png() -> Option<Vec<u8>> {
+/// A made-up screenshot: a window with a toolbar of `buttons` buttons; past four, the last one is
+/// cut off.
+fn sample_png(buttons: u32) -> Option<Vec<u8>> {
     let (width, height) = (480, 300);
     let mut img = image::RgbaImage::from_pixel(width, height, image::Rgba([24, 26, 32, 255]));
     let mut fill = |x0: u32, y0: u32, w: u32, h: u32, c: [u8; 4]| {
@@ -374,7 +400,7 @@ fn sample_png() -> Option<Vec<u8>> {
         }
     };
     fill(0, 0, width, 36, [38, 41, 50, 255]);
-    for i in 0..5 {
+    for i in 0..buttons {
         fill(16 + i * 100, 8, 84, 20, [72, 110, 220, 255]);
     }
     fill(16, 60, 300, 12, [70, 74, 86, 255]);
@@ -420,14 +446,32 @@ mod tests {
         let mut app = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())));
         let session = app.selected;
         let image = draft(&ClipboardImage::from_png(png(8, 8)).unwrap()).unwrap();
-        app.view_mut(session).attachment = Some(image);
+        app.view_mut(session).attachments.push(image);
         for p in &mut app.engine.providers {
             p.images = false;
         }
         let refused = app.send().unwrap_err().to_string();
         assert!(refused.contains("can't read images"), "{refused}");
         assert!(app.session(session).unwrap().messages.is_empty(), "nothing was sent");
-        assert!(app.views[&session].attachment.is_some(), "the image stays in the draft");
+        assert_eq!(app.views[&session].attachments.len(), 1, "the image stays in the draft");
+    }
+
+    #[test]
+    fn a_draft_takes_eight_images_and_removing_one_moves_the_rest_up() {
+        use krampsta_agent::{MockCatalog, MockConfig};
+
+        let mut app = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())));
+        let session = app.selected;
+        let images: Vec<_> = (1..=3).map(|n| draft(&ClipboardImage::from_png(png(n, n)).unwrap()).unwrap()).collect();
+        app.view_mut(session).attachments = images.clone();
+        app.remove_attachment(session, 0);
+        let sizes: Vec<_> = app.views[&session].attachments.iter().map(|i| i.thumb.size()).collect();
+        assert_eq!(sizes, [(2, 2), (3, 3)], "#2 is #1 now");
+
+        app.view_mut(session).attachments = vec![images[0].clone(); MAX_ATTACHMENTS];
+        app.attach_image(session, ClipboardImage::from_png(png(4, 4)).unwrap());
+        assert_eq!(app.notice.as_deref(), Some(TOO_MANY));
+        assert_eq!(app.views[&session].attaching, 0, "nothing more is read");
     }
 
     #[test]

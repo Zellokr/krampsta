@@ -18,14 +18,14 @@ use crate::state::KrampstaApp;
 pub struct SessionView {
     /// The composer's text.
     pub draft: TextEdit,
-    /// The image attached to the draft, once read.
-    pub(crate) attachment: Option<DraftImage>,
-    /// A pasted image is being read.
-    pub(crate) attaching: bool,
-    /// The last draft sent with an image, until its run ends.
+    /// The images attached to the draft, once read, in order (#1, #2…).
+    pub(crate) attachments: Vec<DraftImage>,
+    /// How many pasted or dropped images are still being read.
+    pub(crate) attaching: usize,
+    /// The last draft sent with images, until its run ends.
     pub(crate) sent: Option<SentImage>,
-    /// Its messages' images, decoded off the UI thread (`images.rs`).
-    pub(crate) images: HashMap<MessageId, MessageImage>,
+    /// Its messages' images, in order, decoded off the UI thread (`images.rs`).
+    pub(crate) images: HashMap<MessageId, Vec<MessageImage>>,
     /// Its streaming reply, while it comes out at a steady pace.
     pub(crate) pace: Option<Pace>,
     /// Messages written while it ran, sent when the run completes (`queue.rs`).
@@ -68,8 +68,8 @@ impl Default for SessionView {
     fn default() -> Self {
         SessionView {
             draft: TextEdit::new(""),
-            attachment: None,
-            attaching: false,
+            attachments: Vec::new(),
+            attaching: 0,
             sent: None,
             images: HashMap::new(),
             pace: None,

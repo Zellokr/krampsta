@@ -236,13 +236,16 @@ fn conversation(history: &[Message], mut system: String) -> (String, Vec<Value>)
             }
             MessageRole::User => {
                 let mut content = Vec::new();
-                if let Some(png) = &m.image_png {
+                for (n, png) in replay::numbered(&m.images) {
+                    if let Some(n) = n {
+                        content.push(json!({"type": "text", "text": n}));
+                    }
                     content.push(json!({
                         "type": "image",
-                        "source": {"type": "base64", "media_type": "image/png", "data": png.as_ref()},
+                        "source": {"type": "base64", "media_type": "image/png", "data": png},
                     }));
                 }
-                if !m.content.is_empty() || m.image_png.is_none() {
+                if !m.content.is_empty() || m.images.is_empty() {
                     content.push(json!({"type": "text", "text": m.content}));
                 }
                 messages.push(json!({"role": "user", "content": content}));
@@ -544,10 +547,23 @@ mod tests {
 
     #[test]
     fn an_image_goes_before_its_text() {
-        let image = Message { image_png: Some("iVBOR".into()), ..Message::user(MessageId(1), "what is this?") };
+        let image = Message { images: vec!["iVBOR".into()], ..Message::user(MessageId(1), "what is this?") };
         let (_, messages) = conversation(&[image], String::new());
         assert_eq!(messages[0]["content"][0]["source"]["media_type"], "image/png");
         assert_eq!(messages[0]["content"][1]["text"], "what is this?");
+    }
+
+    #[test]
+    fn several_images_go_numbered_so_the_text_can_name_them() {
+        let images = vec!["one".into(), "two".into()];
+        let message = Message { images, ..Message::user(MessageId(1), "what changed from #1 to #2?") };
+        let (_, messages) = conversation(&[message], String::new());
+        let content = &messages[0]["content"];
+        assert_eq!(content[0]["text"], "Image #1");
+        assert_eq!(content[1]["source"]["data"], "one");
+        assert_eq!(content[2]["text"], "Image #2");
+        assert_eq!(content[3]["source"]["data"], "two");
+        assert_eq!(content[4]["text"], "what changed from #1 to #2?");
     }
 
     #[test]

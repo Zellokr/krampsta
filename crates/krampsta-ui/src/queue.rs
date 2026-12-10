@@ -19,7 +19,7 @@ pub const STOP_HINT: &str = "Press Esc again to stop the agent";
 /// Under the composer while the agent runs.
 pub const RUNNING_HINT: &str = "Enter queues a message · Ctrl+Enter sends it now · Esc twice stops the agent";
 /// An image can't wait in the queue: it is read and checked when sent.
-const IMAGE_WAITS: &str = "Send the image once the agent finishes: only text can wait in the queue.";
+const IMAGE_WAITS: &str = "Send images once the agent finishes: only text can wait in the queue.";
 
 /// How a run ended, for its session's queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +35,7 @@ impl KrampstaApp {
         // Its folded pastes wait with it (`pastes.rs`).
         let text = self.draft_message(session);
         let view = self.view_mut(session);
-        if view.attachment.is_some() || view.attaching {
+        if !view.attachments.is_empty() || view.attaching > 0 {
             self.notice = Some(IMAGE_WAITS.into());
             return;
         }

@@ -107,9 +107,11 @@ fn read_session(dir: &Path, path: &Path) -> Result<(Session, Vec<StoreError>), S
     }
     let mut missing = Vec::new();
     for m in &mut saved.messages {
-        if let Some(file) = &m.image {
-            match images::read(dir, file) {
-                Ok(png) => m.image_png = Some(png),
+        // Older files name one image in `image`.
+        let files = if m.images.is_empty() { m.image.iter().cloned().collect() } else { m.images.clone() };
+        for file in files {
+            match images::read(dir, &file) {
+                Ok(png) => m.loaded.push(png),
                 Err(e) => missing.push(e),
             }
         }
@@ -568,14 +570,14 @@ mod tests {
 
         let png = b"\x89PNG\r\n\x1a\n not really, but bytes".to_vec();
         let mut s = Session::new(SessionId(id));
-        s.submit_with_image("What is this?", Some(STANDARD.encode(&png).into()), RunId(1)).unwrap();
+        s.submit_with_images("What is this?", vec![STANDARD.encode(&png).into()], RunId(1)).unwrap();
         s.apply(&AgentEvent::Started { run: RunId(1) });
         s.apply(&AgentEvent::Completed { run: RunId(1) });
         (s, png)
     }
 
     fn image_file(dir: &Path, s: &Session) -> PathBuf {
-        dir.join("images").join(images::name(s.id, s.messages[0].id))
+        dir.join("images").join(images::name(s.id, s.messages[0].id, 0))
     }
 
     #[test]
@@ -586,7 +588,7 @@ mod tests {
         let file = image_file(dir.path(), &session);
         assert_eq!(fs::read(&file).unwrap(), png, "the PNG's own bytes, not base64");
         let json = fs::read_to_string(file_for(dir.path(), session.id)).unwrap();
-        assert!(!json.contains(session.messages[0].image_png.as_deref().unwrap()), "the JSON only names the file");
+        assert!(!json.contains(&*session.messages[0].images[0]), "the JSON only names the file");
 
         // Saving the session again leaves the image as it was written.
         fs::write(&file, b"written once").unwrap();
@@ -621,7 +623,8 @@ mod tests {
         let mut json: serde_json::Value = serde_json::to_value(SavedSession::from_session(&session)).unwrap();
         let message = &mut json["messages"][0];
         message.as_object_mut().unwrap().remove("image");
-        message["image_png"] = session.messages[0].image_png.as_deref().unwrap().into();
+        message.as_object_mut().unwrap().remove("images");
+        message["image_png"] = (*session.messages[0].images[0]).into();
         fs::write(file_for(dir.path(), session.id), json.to_string()).unwrap();
 
         let loaded = load(dir.path());
@@ -629,6 +632,31 @@ mod tests {
         assert_eq!(loaded.sessions[0].messages, session.messages);
         save_all(dir.path(), &loaded.sessions);
         assert_eq!(fs::read(image_file(dir.path(), &session)).unwrap(), png);
+    }
+
+    #[test]
+    fn several_images_save_as_files_in_order_and_one_named_the_old_way_still_loads() {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = Session::new(SessionId(7));
+        let pngs: Vec<std::sync::Arc<str>> = ["first", "second"].map(|b| STANDARD.encode(b).into()).to_vec();
+        session.submit_with_images("Compare #1 and #2", pngs.clone(), RunId(1)).unwrap();
+        session.apply(&AgentEvent::Started { run: RunId(1) });
+        session.apply(&AgentEvent::Completed { run: RunId(1) });
+        save_all(dir.path(), std::slice::from_ref(&session));
+        let id = session.messages[0].id;
+        assert_eq!(fs::read(dir.path().join("images").join(images::name(session.id, id, 1))).unwrap(), b"second");
+        let loaded = load(dir.path());
+        assert!(loaded.failures.is_empty(), "{:?}", loaded.failures);
+        assert_eq!(loaded.sessions[0].messages[0].images, pngs, "both, in order");
+
+        // A build before several images named the one it had in `image`.
+        let path = file_for(dir.path(), session.id);
+        let mut json: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        json["messages"][0].as_object_mut().unwrap().remove("images");
+        fs::write(&path, json.to_string()).unwrap();
+        assert_eq!(load(dir.path()).sessions[0].messages[0].images, pngs[..1]);
     }
 
     #[test]
@@ -640,7 +668,7 @@ mod tests {
 
         let loaded = load(dir.path());
         assert_eq!(loaded.sessions.len(), 1);
-        assert!(loaded.sessions[0].messages[0].image_png.is_none());
+        assert!(loaded.sessions[0].messages[0].images.is_empty());
         assert!(matches!(loaded.failures.as_slice(), [StoreError::ImageRead { .. }]), "{:?}", loaded.failures);
     }
 

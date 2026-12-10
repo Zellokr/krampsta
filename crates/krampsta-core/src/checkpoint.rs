@@ -34,7 +34,7 @@ pub struct Restore {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rewound {
     pub text: String,
-    pub image_png: Option<Arc<str>>,
+    pub images: Vec<Arc<str>>,
     pub restores: Vec<Restore>,
 }
 
@@ -80,7 +80,7 @@ impl Session {
         self.writes.retain(|w| w.turn < turn);
         let message = self.messages.swap_remove(at);
         self.messages.truncate(at);
-        Ok(Rewound { text: message.content, image_png: message.image_png, restores })
+        Ok(Rewound { text: message.content, images: message.images, restores })
     }
 }
 
@@ -114,7 +114,7 @@ mod tests {
     fn a_rewind_puts_back_each_file_once_and_takes_the_conversation_back() {
         let (mut s, first, second) = worked();
         let rewound = s.rewind(second).unwrap();
-        assert_eq!((rewound.text.as_str(), rewound.image_png), ("two", None));
+        assert_eq!((rewound.text.as_str(), rewound.images.is_empty()), ("two", true));
         assert_eq!(
             rewound.restores,
             [

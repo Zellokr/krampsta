@@ -31,9 +31,10 @@ impl KrampstaApp {
         let view = self.view_mut(id);
         view.draft = TextEdit::new(&text);
         view.draft.set_caret(text.len());
-        if forked.image_png.is_some() {
-            // The image stays in the conversation it was sent in: say so rather than drop it quietly.
-            self.notice = Some("The forked message's image isn't attached again: paste it to send it.".into());
+        if !forked.images.is_empty() {
+            // The images stay in the conversation they were sent in: say so rather than drop them
+            // quietly.
+            self.notice = Some("The forked message's images aren't attached again: paste them to send them.".into());
         }
         self.focus_composer(id);
         self.persist(id);
