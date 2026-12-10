@@ -56,7 +56,7 @@ mod tests {
     use super::*;
 
     fn asking(run: RunId) -> Asking {
-        Asking { run, call: ToolCallId("c".into()), tool: "run_command".into(), what: "cargo test".into() }
+        Asking { copy: false, run, call: ToolCallId("c".into()), tool: "run_command".into(), what: "cargo test".into() }
     }
 
     #[test]

@@ -117,7 +117,9 @@ lee aquí la sección de lo que vayas a tocar.
 - `crates/krampsta-ui` — `KrampstaApp` (estado, `state.rs`), `app.rs` (spec, vista raíz, poll,
   teclas, escenas), `views/` (pantallas y paneles), `components/` (piezas) y, por capacidad:
   - `picker.rs` (selector de proveedor y modelo), `accounts.rs` (diálogo de inicio de sesión),
-    `approvals.rs` (permitir comandos y herramientas).
+    `approvals.rs` (permitir comandos y herramientas; `Asking::copy` marca un comando con
+    `pending: true`, leído de los argumentos de la llamada al llegar la petición, para que el
+    diálogo diga que corre en la copia y no ofrezca aplicar antes).
   - `projects.rs` (abrir una carpeta: diálogo nativo con `tx.open_folder`, se abre con el
     `ProjectOpener` en el host y sólo entonces se añade como workspace; `groups` agrupa las
     sesiones por `Session::project`, los workspaces abiertos primero, y una sesión sin proyecto

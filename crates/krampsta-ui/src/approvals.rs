@@ -17,6 +17,17 @@ pub struct Asking {
     pub tool: String,
     /// The command line, as it will run.
     pub what: String,
+    /// A command that checks the proposed changes in a temporary copy of the project
+    /// (`pending: true`), not in the folder itself.
+    pub copy: bool,
+}
+
+/// Whether call `id` of `x` is a command run in a copy with the proposed changes.
+pub(crate) fn runs_in_copy(x: &krampsta_core::Session, id: &ToolCallId) -> bool {
+    let call = x.messages.iter().rev().flat_map(|m| &m.tool_calls).find(|c| &c.id == id);
+    call.and_then(|c| serde_json::from_str::<serde_json::Value>(&c.arguments).ok())
+        .and_then(|args| args.get("pending")?.as_bool())
+        .unwrap_or(false)
 }
 
 impl KrampstaApp {
@@ -89,7 +100,11 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
         .px(16.0)
         .pb(18.0)
         .child(
-            text(if command {
+            text(if a.copy {
+                format!(
+                    "Krampsta wants to run this in a temporary copy of the project with the proposed changes{more}:"
+                )
+            } else if command {
                 format!("Krampsta wants to run this in the project folder{more}:")
             } else {
                 format!("Krampsta wants to use this tool{more}:")
@@ -99,18 +114,23 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
             .wrap(),
         )
         .child(block);
-    let body = if !command || s.review.proposals().is_empty() {
-        body
-    } else {
-        body.child(
-            text("This command will read files from disk, not the unapplied changes in the Changes panel.")
-                .font(k.ty.small)
-                .color(k.c.text_muted)
-                .wrap(),
+    let note = if a.copy {
+        Some(
+            "The copy has the unapplied changes from the Changes panel, and nothing is written to your \
+             folder. It is not a sandbox: the command can still reach other files, the network and the system.",
         )
+    } else if command && !s.review.proposals().is_empty() {
+        Some("This command will read files from disk, not the unapplied changes in the Changes panel.")
+    } else {
+        None
+    };
+    let body = match note {
+        None => body,
+        Some(note) => body.child(text(note).font(k.ty.small).color(k.c.text_muted).wrap()),
     };
     let applying = s.validating_changes();
-    let show_apply = !applying && command && s.can_apply_and_validate();
+    // A check in a copy already sees the changes: applying them first would change what it checks.
+    let show_apply = !applying && command && !a.copy && s.can_apply_and_validate();
     let mut actions = row().w_full().gap(8.0).justify_end().child(button(
         "Deny",
         ButtonVariant::Neutral,

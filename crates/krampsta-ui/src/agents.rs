@@ -217,6 +217,7 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
         false,
     );
     s.ask(Asking {
+        copy: false,
         run,
         call: ToolCallId(format!("scene-agents-{}", run.0)),
         tool: "run_command".into(),
@@ -262,6 +263,7 @@ mod tests {
         let second = running(&mut app, 2);
         assert_eq!(app.agent_sessions().iter().map(|x| x.id).collect::<Vec<_>>(), [second, first]);
         app.approvals.push_back(Asking {
+            copy: false,
             run: RunId(1),
             call: ToolCallId("c1".into()),
             tool: "run_command".into(),
@@ -279,6 +281,7 @@ mod tests {
         let second = running(&mut app, 2);
         for (run, what) in [(1, "ls"), (2, "cargo test")] {
             app.approvals.push_back(Asking {
+                copy: false,
                 run: RunId(run),
                 call: ToolCallId(format!("c{run}")),
                 tool: "run_command".into(),

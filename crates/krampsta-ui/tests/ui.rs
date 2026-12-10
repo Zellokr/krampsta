@@ -742,6 +742,7 @@ fn a_very_long_command_scrolls_and_its_buttons_stay_on_screen() {
         (1..=120).map(|n| format!("edit('src/file{n}.rs', lambda s: s.replace('a', 'b'))\n")).collect();
     rt.update(|s, _| {
         s.approvals.push_back(krampsta_ui::approvals::Asking {
+            copy: false,
             run: krampsta_core::RunId(1),
             call: krampsta_core::ToolCallId("long".into()),
             tool: "run_command".into(),

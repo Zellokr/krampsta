@@ -342,9 +342,10 @@ const SCENES: &[Scene] = &[
         apply(s, &[AgentEvent::ToolCallStarted { run, call: call.clone() }]);
         let what = "read `.env`
 It may hold secrets (API keys, passwords): what it says would go to the model.";
-        s.ask(crate::approvals::Asking { run, call: call.id, tool: call.name, what: what.into() });
+        s.ask(crate::approvals::Asking { copy: false, run, call: call.id, tool: call.name, what: what.into() });
     }),
     ("approval-applying", scene_approval_applying),
+    ("approval-copy", scene_approval_copy),
     ("streaming", scene_streaming),
     ("change-failed", |s| {
         stage_changes(s);
@@ -865,6 +866,7 @@ fn scene_approval(s: &mut KrampstaApp) {
     };
     apply(s, &[AgentEvent::ToolCallStarted { run, call: call.clone() }]);
     s.ask(crate::approvals::Asking {
+        copy: false,
         run,
         call: call.id,
         tool: call.name,
@@ -887,7 +889,7 @@ fn scene_approval_mcp(s: &mut KrampstaApp) {
   \"repo\": \"you/krampsta\",
   \"title\": \"Retry test fails one run in twenty\"
 }";
-    s.ask(crate::approvals::Asking { run, call: call.id, tool: call.name, what: what.into() });
+    s.ask(crate::approvals::Asking { copy: false, run, call: call.id, tool: call.name, what: what.into() });
 }
 
 fn scene_approval_apply(s: &mut KrampstaApp) {
@@ -897,6 +899,27 @@ fn scene_approval_apply(s: &mut KrampstaApp) {
         before: Some("# Example project\n".into()),
         after: "# Example project\n\nRun `cargo test` to validate changes.\n".into(),
     });
+}
+
+/// A command that checks the proposed changes in a temporary copy (`pending: true`): the dialog
+/// says where it runs, and has nothing to apply first.
+fn scene_approval_copy(s: &mut KrampstaApp) {
+    let run = staged(s, "Check the README change before I apply it");
+    let call = ToolCall {
+        id: ToolCallId("scene-approval-copy".into()),
+        name: "run_command".into(),
+        arguments: r#"{"command": "cargo test --workspace", "pending": true}"#.into(),
+    };
+    apply(s, &[AgentEvent::ToolCallStarted { run, call: call.clone() }]);
+    s.propose(krampsta_core::FileChange {
+        path: "README.md".into(),
+        before: Some("# Example project\n".into()),
+        after: "# Example project\n\nRun `cargo test` to validate changes.\n".into(),
+    });
+    let session = s.selected;
+    let copy = s.session(session).is_some_and(|x| crate::approvals::runs_in_copy(x, &call.id));
+    let what = "cargo test --workspace (pending edits)".into();
+    s.ask(crate::approvals::Asking { copy, run, call: call.id, tool: call.name, what });
 }
 
 fn scene_approval_applying(s: &mut KrampstaApp) {
@@ -926,5 +949,5 @@ fn scene_approval_long(s: &mut KrampstaApp) {
         arguments: serde_json::json!({ "command": what }).to_string(),
     };
     apply(s, &[AgentEvent::ToolCallStarted { run, call: call.clone() }]);
-    s.ask(crate::approvals::Asking { run, call: call.id, tool: call.name, what });
+    s.ask(crate::approvals::Asking { copy: false, run, call: call.id, tool: call.name, what });
 }

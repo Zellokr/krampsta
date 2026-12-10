@@ -132,8 +132,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   los archivos locales no ignorados y excluye `.git` y el `target` de la raíz. La copia se descarta
   al acabar, pero Cargo compila en una carpeta propia de la caché del usuario
   (`krampsta/check-target`), así que la siguiente comprobación no recompila las dependencias.
-  Se aplican los mismos permisos: la copia temporal cambia la carpeta de trabajo del comando,
-  pero no lo aísla del sistema: eso lo hace el sandbox. **En Linux, los comandos corren en un
+  Se aplican los mismos permisos, y el diálogo que pregunta dice que el comando corre en esa copia
+  (no en la carpeta) y no ofrece aplicar antes los cambios. La copia temporal cambia la carpeta de
+  trabajo del comando, pero no lo aísla del sistema: eso lo hace el sandbox. **En Linux, los comandos corren en un
   sandbox** (Landlock, kernel 5.13 o posterior): leen y ejecutan lo que quieran, pero sólo
   escriben en el proyecto, su carpeta de compilación, los temporales, `/dev` y las cachés de las
   herramientas (`~/.cargo`, `~/.rustup`, `~/.cache`, `~/.npm`); escribir en otro sitio da

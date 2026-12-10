@@ -228,6 +228,7 @@ mod tests {
         let run = krampsta_core::RunId(1);
         app.sessions[0].submit("Fix the build", run).unwrap();
         app.ask(crate::approvals::Asking {
+            copy: false,
             run,
             call: krampsta_core::ToolCallId("c".into()),
             tool: "run_command".into(),
