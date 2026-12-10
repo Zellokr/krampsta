@@ -8,6 +8,7 @@ members = [
     "crates/krampsta-mcp",
     "crates/krampsta-providers",
     "crates/krampsta-store",
+    "crates/krampsta-terminal",
     "crates/krampsta-tools",
     "crates/krampsta-ui",
 ]
@@ -25,6 +26,7 @@ krampsta-browser = { path = "crates/krampsta-browser" }
 krampsta-mcp = { path = "crates/krampsta-mcp" }
 krampsta-providers = { path = "crates/krampsta-providers" }
 krampsta-store = { path = "crates/krampsta-store" }
+krampsta-terminal = { path = "crates/krampsta-terminal" }
 krampsta-tools = { path = "crates/krampsta-tools" }
 krampsta-ui = { path = "crates/krampsta-ui" }
 

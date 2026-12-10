@@ -1,0 +1,18 @@
+[package]
+name = "krampsta-terminal"
+description = "Krampsta's terminal: the user's shell in a real pseudo-terminal, emulated by alacritty_terminal."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+krampsta-agent.workspace = true
+# The emulator Alacritty and Zed use, with its own PTY (ConPTY on Windows) and I/O thread.
+alacritty_terminal = { version = "0.26", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

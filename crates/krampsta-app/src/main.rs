@@ -181,6 +181,8 @@ fn main() {
                 // The right panel's "Browser" view shows what it shows.
                 app = app.with_browser(browser.clone());
             }
+            // The right panel's "Terminal" view: the user's own shells.
+            app = app.with_terminals(krampsta_terminal::Shells::new());
             let opener = mcp.map(|mcp| Arc::new(Opener { mcp, browser }));
             app = match &opener {
                 Some(opener) => app.with_opener(opener.clone()),

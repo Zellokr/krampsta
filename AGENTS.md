@@ -11,17 +11,19 @@ usa.
 - `krampsta-core` — dominio puro (sesiones, mensajes, eventos). `Session::apply` es la única forma
   de cambiar una sesión a partir de eventos.
 - `krampsta-agent` — contratos (`AgentEngine`, `Toolbox`, `EngineCatalog`, `SessionStore`,
-  `ToolServers`, `BrowserView`) y `AgentHost` (tokio; canal + notificador hacia la UI).
+  `ToolServers`, `BrowserView`, `Terminals`) y `AgentHost` (tokio; canal + notificador hacia la UI).
 - `krampsta-providers` — motores reales (OpenAI, Responses/ChatGPT, Copilot) y `Catalog`.
 - `krampsta-tools` — las herramientas sobre la carpeta del proyecto (`Workspace`) y los permisos.
 - `krampsta-mcp` — servidores MCP y `ToolSet` (las herramientas del proyecto más las suyas).
 - `krampsta-browser` — el navegador del agente (Edge o Chrome sin ventana, por CDP), un `Toolbox`.
+- `krampsta-terminal` — el terminal del usuario: su shell en un PTY real, emulado con
+  `alacritty_terminal`; implementa `Terminals`.
 - `krampsta-store` — historial en disco. `krampsta-ui` — estado y vistas. `krampsta-app` — el binario.
 - Dependencias permitidas: `app → ui → agent → core`, `ui → core`, `app → providers → agent`,
   `providers → core`, `app → tools → agent`, `app → store → agent`, `store → core`,
-  `app → mcp → agent`, `app → browser → agent`, `browser → core`. Sin ciclos. Sólo `ui` y `app`
-  dependen de Rune; la UI nunca depende de `providers`, `tools`, `store`, `mcp` ni `browser` (los
-  conoce por los contratos de `agent`).
+  `app → mcp → agent`, `app → browser → agent`, `browser → core`, `app → terminal → agent`. Sin
+  ciclos. Sólo `ui` y `app` dependen de Rune; la UI nunca depende de `providers`, `tools`, `store`,
+  `mcp`, `browser` ni `terminal` (los conoce por los contratos de `agent`).
 
 ## Comandos (todos deben pasar antes de terminar)
 

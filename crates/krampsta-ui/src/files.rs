@@ -22,6 +22,8 @@ pub enum Inspector {
     Files,
     /// The agent's browser, live (`browser.rs`).
     Browser,
+    /// The user's own shells (`terminal.rs`).
+    Terminal,
 }
 
 /// Where the list of files is.

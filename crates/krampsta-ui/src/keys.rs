@@ -462,3 +462,18 @@ pub const BROWSER_ADDRESS: &str = "krampsta-browser-address";
 pub const BROWSER_PAGE: &str = "krampsta-browser-page";
 pub const BROWSER_EMPTY: &str = "krampsta-browser-empty";
 pub const BROWSER_PROBLEM: &str = "krampsta-browser-problem";
+
+/// The "Terminal" view (`views/terminal.rs`): its tabs, the screen, the empty state, what failed.
+pub const TERMINAL_NEW: &str = "krampsta-terminal-new";
+pub const TERMINAL_TABS: &str = "krampsta-terminal-tabs";
+pub const TERMINAL_SCREEN: &str = "krampsta-terminal-screen";
+pub const TERMINAL_EMPTY: &str = "krampsta-terminal-empty";
+pub const TERMINAL_PROBLEM: &str = "krampsta-terminal-problem";
+
+pub fn terminal_tab(index: usize) -> String {
+    format!("krampsta-terminal-tab-{index}")
+}
+
+pub fn terminal_close(index: usize) -> String {
+    format!("krampsta-terminal-close-{index}")
+}

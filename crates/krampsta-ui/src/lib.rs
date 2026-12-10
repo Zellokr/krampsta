@@ -61,6 +61,7 @@ pub mod slash;
 pub mod state;
 pub mod stats;
 pub mod tabs;
+pub mod terminal;
 pub mod theme;
 mod titles;
 pub mod touched;

@@ -197,6 +197,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   usa un perfil nuevo y temporal (no tiene tus sesiones iniciadas), arranca la primera vez que se
   usa y se cierra con Krampsta. Busca Edge o Chrome donde se instalan; `KRAMPSTA_BROWSER` elige
   otro ejecutable basado en Chromium.
+- **Terminal**: la vista «Terminal» del panel derecho (icono de consola, `Ctrl+`` o `líder x`)
+  abre tu shell (PowerShell en Windows, `$SHELL` en el resto) en la carpeta del proyecto, en un
+  pseudoterminal real: colores, programas a pantalla completa, historial hacia atrás con la rueda.
+  Haz clic en ella para escribir; `Ctrl+C` interrumpe y `Ctrl+V` pega. Con + abres otra, en
+  pestañas. Es tuya: lo que ejecutas no pide permiso y el agente no lo ve.
 - **Plan visible**: en una tarea de varios pasos, el agente lleva un plan con `update_plan` y el
   chat lo muestra como una lista: lo hecho, lo que está haciendo y lo que queda, actualizada en
   cada paso. No necesita permiso ni toca archivos.
@@ -301,6 +306,7 @@ krampsta/
 │   │   └── tests/          servidor HTTP falso que reproduce streams grabados
 │   ├── krampsta-mcp/          cliente MCP (SDK `rmcp`): servidores por stdio y por HTTP
 │   ├── krampsta-store/        historial: cada sesión en un JSON, escrito en un hilo propio
+│   ├── krampsta-terminal/     terminal del usuario: su shell en un PTY, con alacritty_terminal
 │   ├── krampsta-tools/        herramientas del agente: read_file, list_files, search, edit_file,
 │   │                       run_command, y las reglas de permisos
 │   ├── krampsta-ui/           estado de la UI, tema, vistas y componentes Rune/rune-kit
@@ -316,6 +322,7 @@ krampsta-app ──▶ krampsta-providers ──▶ krampsta-agent
 krampsta-app ──▶ krampsta-tools ──────▶ krampsta-agent
 krampsta-app ──▶ krampsta-store ──────▶ krampsta-agent
 krampsta-app ──▶ krampsta-browser ────▶ krampsta-agent
+krampsta-app ──▶ krampsta-terminal ───▶ krampsta-agent
        (krampsta-ui, krampsta-providers y krampsta-store también usan krampsta-core)
           (Rune y rune-kit sólo en krampsta-ui y krampsta-app)
 ```

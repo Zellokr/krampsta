@@ -179,6 +179,8 @@ pub struct KrampstaApp {
     pub servers: crate::servers::ServerList,
     /// The agent's browser, as the right panel shows it.
     pub browser: crate::browser::BrowserPanel,
+    /// The user's shells, as the right panel shows them.
+    pub terminal: crate::terminal::TerminalPanel,
     /// Reads pasted and saved images off the UI thread.
     pub(crate) images: crate::images::Images,
     pub(crate) ids: IdGen,
@@ -361,6 +363,7 @@ impl KrampstaApp {
             renaming: crate::rename::Renaming::default(),
             servers: crate::servers::ServerList::default(),
             browser: crate::browser::BrowserPanel::default(),
+            terminal: crate::terminal::TerminalPanel::default(),
             images: crate::images::Images::default(),
             ids,
             window_width: None,
@@ -384,6 +387,7 @@ impl KrampstaApp {
         self.set_images_notifier(notify.clone());
         self.set_servers_notifier(notify.clone());
         self.set_browser_notifier(notify.clone());
+        self.set_terminal_notifier(notify.clone());
         self.agent.set_notifier(notify);
     }
 
@@ -580,6 +584,7 @@ impl KrampstaApp {
         changed |= self.land_images();
         changed |= self.land_servers();
         changed |= self.land_browser();
+        changed |= self.land_terminal();
         // Runs that ended, for their queues, once every event has landed.
         let mut ended = Vec::new();
         for e in self.agent.drain() {

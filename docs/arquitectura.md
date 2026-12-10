@@ -99,6 +99,14 @@ lee aquí la sección de lo que vayas a tocar.
   con el `Tab` bloqueado, de una en una; también implementa `BrowserView`, y lo que pide el panel
   no pregunta permiso).
   `tests/real.rs` lo prueba con el navegador de la máquina (`--ignored`). No depende de Rune.
+- `crates/krampsta-terminal` — el terminal del usuario: `Shells` (implementa `Terminals`; cada
+  shell, PowerShell o `$SHELL`, en un pseudoterminal de `alacritty_terminal::tty`, ConPTY en
+  Windows, con el hilo de E/S de su `EventLoop`; el `Listener` guarda título y salida, contesta lo
+  que el programa pregunta, `PtyWrite`, y despierta la ventana; la pantalla se construye sólo si
+  cambió), `screen` (`snapshot`: las líneas visibles como tramos con el mismo aspecto, los colores
+  por defecto y los 16 ANSI para el tema, el resto exactos) y `keys` (cada tecla como los bytes de
+  xterm: flechas según el modo de cursor, pegado entre corchetes si el programa lo pidió).
+  `tests/real.rs` lo prueba con la shell de la máquina. No depende de Rune.
 - `crates/krampsta-store` — historial en disco: `FileStore` (implementa `SessionStore` de
   `krampsta-agent`; un JSON por sesión, escrito por un hilo propio, de forma atómica; las imágenes
   de los mensajes, en `images/<sesión>-<mensaje>.png`, escritas una vez), `load` (lectura
@@ -195,6 +203,11 @@ lee aquí la sección de lo que vayas a tocar.
     toma el ratón (`on_drag`: pulsar, arrastrar, soltar), la rueda y, enfocada, el teclado, y los
     pasa en píxeles de la página con `BrowserView::input`; `Ctrl+V` pega el portapapeles del
     sistema; la vista en `views/browser.rs`).
+  - `terminal.rs` (la vista «Terminal», desde `Terminals`: pestañas, la primera shell se abre la
+    primera vez que se muestra la vista; sólo se lee la pantalla de la pestaña visible y sólo
+    cuando cambia la versión; la rejilla sigue al tamaño de la vista, `on_layout`, medido con el
+    ancho de una `M` monoespaciada; la vista, `views/terminal.rs`, pinta cada fila con `rich` y
+    tramos de color, y el cursor como un bloque).
   - `servers.rs` (los servidores MCP en Ajustes, desde `ToolServers`: la lista se copia en `pump`
     sólo cuando cambia su versión; un servidor que falla lo avisa en el composer; el formulario
     para añadir y la confirmación de quitar; la vista en `views/mcp.rs`).

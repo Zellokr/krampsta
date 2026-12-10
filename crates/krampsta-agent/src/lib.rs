@@ -27,6 +27,7 @@ mod projects;
 pub mod replay;
 mod servers;
 mod store;
+mod terminal;
 pub mod title;
 mod tools;
 
@@ -53,6 +54,7 @@ pub use mock::MockConfig;
 pub use projects::{OpenedProject, ProjectOpened, ProjectOpener, project_name};
 pub use servers::{FixedServers, NewServer, ServerKind, ServerState, ServerStatus, ToolServers};
 pub use store::{History, MemoryStore, SessionStore};
+pub use terminal::{FixedTerminals, TermColor, TermKey, TermRun, TermScreen, TerminalId, Terminals};
 pub use tokio_util::sync::CancellationToken;
 pub use tools::{
     Access, Approval, Branch, Call, Decision, ProjectFiles, RepoChange, RepoDiff, SkillRef, ToolOutput, ToolSpec,

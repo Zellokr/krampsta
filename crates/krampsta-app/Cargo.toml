@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 krampsta-agent.workspace = true
 krampsta-browser.workspace = true
+krampsta-terminal.workspace = true
 krampsta-mcp.workspace = true
 krampsta-providers.workspace = true
 krampsta-store.workspace = true

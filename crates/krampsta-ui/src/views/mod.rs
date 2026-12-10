@@ -12,4 +12,5 @@ pub mod mcp;
 pub mod palette;
 pub mod settings;
 pub mod sidebar;
+pub mod terminal;
 pub mod usage;

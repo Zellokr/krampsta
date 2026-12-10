@@ -37,6 +37,7 @@ pub enum Command {
     ShowGit,
     ShowFiles,
     ShowBrowser,
+    ShowTerminal,
     Split,
     CloseTab,
     Reopen,
@@ -51,7 +52,7 @@ pub enum Command {
 
 impl Command {
     /// Every command, in the order the palette lists them.
-    pub const ALL: [Command; 21] = [
+    pub const ALL: [Command; 22] = [
         Command::NewSession,
         Command::OpenFolder,
         Command::Palette,
@@ -63,6 +64,7 @@ impl Command {
         Command::ShowGit,
         Command::ShowFiles,
         Command::ShowBrowser,
+        Command::ShowTerminal,
         Command::Split,
         Command::CloseTab,
         Command::Reopen,
@@ -89,6 +91,7 @@ impl Command {
             Command::ShowGit => "show_git",
             Command::ShowFiles => "show_files",
             Command::ShowBrowser => "show_browser",
+            Command::ShowTerminal => "show_terminal",
             Command::Split => "split",
             Command::CloseTab => "close_tab",
             Command::Reopen => "reopen",
@@ -116,6 +119,7 @@ impl Command {
             Command::ShowGit => "Show what differs from the last commit (Git)",
             Command::ShowFiles => "Show the project's files",
             Command::ShowBrowser => "Show the agent's browser",
+            Command::ShowTerminal => "Show the terminal",
             Command::Split => "Split the conversation",
             Command::CloseTab => "Close the tab",
             Command::Reopen => "Reopen the last closed tab or folder",
@@ -342,6 +346,7 @@ impl Default for Keymap {
             (Chord::ctrl('\\'), C::Split),
             (Chord::ctrl('w'), C::CloseTab),
             (Chord::ctrl_shift('t'), C::Reopen),
+            (Chord::ctrl('`'), C::ShowTerminal),
             (Chord::ctrl(','), C::Settings),
             // "+" is a key of its own on some layouts and Shift+= on others: both, with or
             // without Shift, make it bigger.
@@ -364,6 +369,7 @@ impl Default for Keymap {
             ('g', C::ShowGit),
             ('e', C::ShowFiles),
             ('u', C::ShowBrowser),
+            ('x', C::ShowTerminal),
             ('s', C::Split),
             ('w', C::CloseTab),
             ('t', C::Reopen),
@@ -487,6 +493,7 @@ impl KrampstaApp {
             Command::ShowGit => self.show_inspector(Inspector::Git),
             Command::ShowFiles => self.show_inspector(Inspector::Files),
             Command::ShowBrowser => self.show_inspector(Inspector::Browser),
+            Command::ShowTerminal => self.show_inspector(Inspector::Terminal),
             Command::Split => {
                 self.screen = Screen::Chat;
                 self.toggle_split();
