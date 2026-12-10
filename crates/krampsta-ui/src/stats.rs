@@ -177,7 +177,7 @@ mod tests {
             s.bill_to("openai", model);
         }
         s.date_run(day);
-        s.apply(&AgentEvent::Usage { run: RunId(id), usage: Usage { input, output } });
+        s.apply(&AgentEvent::Usage { run: RunId(id), usage: Usage::new(input, output) });
         s.apply(&AgentEvent::Completed { run: RunId(id) });
         s
     }
@@ -186,15 +186,15 @@ mod tests {
     fn tokens_spent_on_the_side_count_in_their_day_and_project() {
         let mut app = app();
         app.sessions = vec![ran(1, Some("/code/api"), today(), Some("gpt"), 1_000_000, 0)];
-        let used = Usage { input: 0, output: 100_000 };
+        let used = Usage::new(0, 100_000);
         app.count_side_usage(Some(PathBuf::from("/code/api")), "openai".into(), Some("gpt".into()), used);
         app.count_side_usage(Some(PathBuf::from("/code/web")), "openai".into(), Some("other".into()), used);
         let days = app.usage_by_day();
-        assert_eq!(days[0].usage, Usage { input: 1_000_000, output: 200_000 });
+        assert_eq!(days[0].usage, Usage::new(1_000_000, 200_000));
         assert_eq!(days[0].cost, Cost::Unpriced(2.0), "$1 + $1 priced, and a model with no price");
         let projects = app.usage_by_project();
         let api = projects.iter().find(|p| p.label == "api").unwrap();
-        assert_eq!((api.usage, api.cost), (Usage { input: 1_000_000, output: 100_000 }, Cost::Known(2.0)));
+        assert_eq!((api.usage, api.cost), (Usage::new(1_000_000, 100_000), Cost::Known(2.0)));
         assert!(projects.iter().any(|p| p.label == "web"), "a project only the side tokens touched");
     }
 
@@ -219,16 +219,8 @@ mod tests {
         assert_eq!(
             days,
             [
-                UsageRow {
-                    label: "Today".into(),
-                    usage: Usage { input: 1_000_500, output: 500 },
-                    cost: Cost::Known(1.0)
-                },
-                UsageRow {
-                    label: "Sun, Dec 7".into(),
-                    usage: Usage { input: 0, output: 100_000 },
-                    cost: Cost::Known(1.0)
-                },
+                UsageRow { label: "Today".into(), usage: Usage::new(1_000_500, 500), cost: Cost::Known(1.0) },
+                UsageRow { label: "Sun, Dec 7".into(), usage: Usage::new(0, 100_000), cost: Cost::Known(1.0) },
             ],
             "the 31st day back is out"
         );
@@ -248,6 +240,6 @@ mod tests {
         let projects = app.usage_by_project();
         let labels: Vec<(&str, Cost)> = projects.iter().map(|r| (r.label.as_str(), r.cost)).collect();
         assert_eq!(labels, [("api", Cost::Unpriced(1.0)), ("web", Cost::Free), ("No folder", Cost::Free)]);
-        assert_eq!(projects[0].usage, Usage { input: 1_000_005, output: 5 }, "old days count too");
+        assert_eq!(projects[0].usage, Usage::new(1_000_005, 5), "old days count too");
     }
 }

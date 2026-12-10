@@ -422,10 +422,13 @@ fn on_event(
     }
 }
 
-/// The tokens a finished response counted (`usage.input_tokens`, `usage.output_tokens`).
+/// The tokens a finished response counted (`usage.input_tokens`, `usage.output_tokens`), and how
+/// many of its input came from the cache (`usage.input_tokens_details.cached_tokens`).
 fn usage(response: &Value) -> Usage {
-    let count = |field: &str| response["usage"][field].as_u64().unwrap_or(0);
-    Usage { input: count("input_tokens"), output: count("output_tokens") }
+    let usage = &response["usage"];
+    let count = |field: &str| usage[field].as_u64().unwrap_or(0);
+    let cached = usage["input_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0);
+    Usage::new(count("input_tokens"), count("output_tokens")).with_cached(cached)
 }
 
 fn tracing() -> bool {
@@ -479,6 +482,13 @@ mod tests {
     use krampsta_core::{MessageId, RunId};
 
     use super::*;
+
+    #[test]
+    fn usage_says_how_much_came_from_the_cache() {
+        let done = json!({"usage": {"input_tokens": 1200, "output_tokens": 30, "input_tokens_details": {"cached_tokens": 1024}}});
+        assert_eq!(usage(&done), Usage::new(1200, 30).with_cached(1024));
+        assert_eq!(usage(&json!({"usage": {"input_tokens": 5, "output_tokens": 1}})), Usage::new(5, 1));
+    }
 
     /// The first request of a run without tools, as JSON.
     fn body(model: &str, history: &[Message], shape: &ModelShape) -> Value {

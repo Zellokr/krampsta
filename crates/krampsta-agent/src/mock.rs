@@ -104,7 +104,7 @@ impl AgentEngine for MockAgent {
             }
             // Counted as a provider would, roughly: four characters a token.
             let read: usize = request.history.iter().map(|m| m.content.len()).sum();
-            ctx.usage(Usage { input: tokens(read), output: tokens(REASONING.len() + reply.len()) });
+            ctx.usage(Usage::new(tokens(read), tokens(REASONING.len() + reply.len())));
             Ok(())
         })
     }

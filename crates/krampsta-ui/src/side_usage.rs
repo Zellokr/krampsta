@@ -34,7 +34,7 @@ impl SideUsage {
     }
 
     pub fn usage(&self) -> Usage {
-        Usage { input: self.input, output: self.output }
+        Usage::new(self.input, self.output)
     }
 
     pub fn project(&self) -> Option<&Path> {
@@ -87,13 +87,13 @@ mod tests {
         let mut app = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())));
         app.set_today(Some(Day(20_000)));
         let root = Some(PathBuf::from("/code/api"));
-        let used = Usage { input: 1_000, output: 50 };
+        let used = Usage::new(1_000, 50);
         app.count_side_usage(root.clone(), "openai".into(), Some("gpt".into()), used);
         app.count_side_usage(root.clone(), "openai".into(), Some("gpt".into()), used);
         app.count_side_usage(None, "openai".into(), Some("gpt".into()), used);
         app.count_side_usage(root, "openai".into(), Some("gpt".into()), Usage::default());
         assert_eq!(app.side_usage.len(), 2, "one line per project, nothing for no tokens");
-        assert_eq!(app.side_usage[0].usage(), Usage { input: 2_000, output: 100 });
+        assert_eq!(app.side_usage[0].usage(), Usage::new(2_000, 100));
         assert_eq!(app.side_usage[0].day_usage().model, Some(("openai".into(), "gpt".into())));
     }
 }

@@ -229,7 +229,7 @@ pub(crate) fn sessions_scene(s: &mut KrampstaApp) {
         for n in 0..prompts {
             x.push_message(MessageRole::User, format!("Step {n}"));
         }
-        x.by_day.push(DayUsage { day: today.plus(-days_ago), model: None, usage: Usage { input: 10, output: 10 } });
+        x.by_day.push(DayUsage { day: today.plus(-days_ago), model: None, usage: Usage::new(10, 10) });
     };
     for (title, root, days_ago, prompts) in [
         ("Paginate the orders endpoint", Some("/code/api"), 1, 4),

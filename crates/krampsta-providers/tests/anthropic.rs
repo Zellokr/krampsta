@@ -174,7 +174,7 @@ fn a_turn_thinks_calls_a_tool_sends_the_blocks_back_and_answers() {
         .collect();
     assert_eq!(
         usage,
-        [Usage { input: 940, output: 20 }, Usage { input: 1010, output: 5 }],
+        [Usage::new(940, 20).with_cached(900), Usage::new(1010, 5).with_cached(1000)],
         "cache reads count as input"
     );
 

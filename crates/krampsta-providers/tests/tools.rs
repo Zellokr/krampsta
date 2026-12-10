@@ -187,7 +187,7 @@ fn chat_completions_runs_the_calls_and_sends_their_results_back() {
         .iter()
         .filter_map(|e| if let AgentEvent::Usage { usage, .. } = e { Some(*usage) } else { None })
         .collect();
-    assert_eq!(usage, [Usage { input: 50, output: 20 }, Usage { input: 90, output: 5 }], "one count per request");
+    assert_eq!(usage, [Usage::new(50, 20), Usage::new(90, 5)], "one count per request");
 
     let first = bodies.recv_timeout(Duration::from_secs(5)).unwrap();
     assert_eq!(
@@ -290,7 +290,7 @@ fn a_recorded_chatgpt_turn_calls_the_tool_and_answers_with_its_output() {
         .iter()
         .filter_map(|e| if let AgentEvent::Usage { usage, .. } = e { Some(*usage) } else { None })
         .collect();
-    assert_eq!(usage, [Usage { input: 1122, output: 23 }, Usage { input: 1170, output: 32 }]);
+    assert_eq!(usage, [Usage::new(1122, 23), Usage::new(1170, 32)]);
 
     let _first = bodies.recv_timeout(Duration::from_secs(5)).unwrap();
     let second = bodies.recv_timeout(Duration::from_secs(5)).unwrap();

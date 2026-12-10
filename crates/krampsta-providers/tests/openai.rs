@@ -172,7 +172,7 @@ fn a_recorded_llama_cpp_stream_streams_its_reasoning_apart_from_the_reply() {
     );
     assert_eq!(text(&events), "Hello there!");
     // From its `timings`: 17 prompt tokens evaluated + 42 reused from the cache, 36 predicted.
-    assert_eq!(usage(&events), [Usage { input: 59, output: 36 }]);
+    assert_eq!(usage(&events), [Usage::new(59, 36).with_cached(42)]);
     assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })));
 }
 
@@ -195,7 +195,7 @@ fn a_usage_chunk_counts_the_tokens_once_even_beside_llama_cpp_timings() {
     start(&mut host, "hi");
     let events = events_until(&mut host, finished);
     assert_eq!(text(&events), "Hi");
-    assert_eq!(usage(&events), [Usage { input: 12, output: 2 }]);
+    assert_eq!(usage(&events), [Usage::new(12, 2)]);
     // A stream with no counts reports none.
     assert!(usage(&events_for(RECORDED)).is_empty());
 }

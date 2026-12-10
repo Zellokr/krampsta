@@ -443,13 +443,13 @@ mod tests {
     fn usage_adds_up_across_requests_and_runs_but_not_from_stale_ones() {
         let mut s = session();
         s.submit("one", RunId(1)).unwrap();
-        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage { input: 100, output: 20 } });
-        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage { input: 130, output: 5 } });
+        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage::new(100, 20) });
+        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage::new(130, 5) });
         s.apply(&AgentEvent::Cancelled { run: RunId(1) });
-        assert!(!s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage { input: 9, output: 9 } }));
+        assert!(!s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage::new(9, 9) }));
         s.submit("two", RunId(2)).unwrap();
-        s.apply(&AgentEvent::Usage { run: RunId(2), usage: Usage { input: 170, output: 30 } });
-        assert_eq!(s.usage, Usage { input: 400, output: 55 });
+        s.apply(&AgentEvent::Usage { run: RunId(2), usage: Usage::new(170, 30) });
+        assert_eq!(s.usage, Usage::new(400, 55));
     }
 
     #[test]
@@ -457,23 +457,23 @@ mod tests {
         let mut s = session();
         s.submit("one", RunId(1)).unwrap();
         s.bill_to("openai", "gpt-a");
-        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage { input: 100, output: 10 } });
+        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage::new(100, 10) });
         s.apply(&AgentEvent::Completed { run: RunId(1) });
         s.submit("two", RunId(2)).unwrap();
         s.bill_to("openai", "gpt-b");
-        s.apply(&AgentEvent::Usage { run: RunId(2), usage: Usage { input: 50, output: 5 } });
+        s.apply(&AgentEvent::Usage { run: RunId(2), usage: Usage::new(50, 5) });
         s.apply(&AgentEvent::Completed { run: RunId(2) });
         s.submit("three", RunId(3)).unwrap();
         s.bill_to("openai", "gpt-a");
-        s.apply(&AgentEvent::Usage { run: RunId(3), usage: Usage { input: 1, output: 1 } });
+        s.apply(&AgentEvent::Usage { run: RunId(3), usage: Usage::new(1, 1) });
         s.apply(&AgentEvent::Cancelled { run: RunId(3) });
         // Not billed: counts in the total only.
         s.submit("four", RunId(4)).unwrap();
-        s.apply(&AgentEvent::Usage { run: RunId(4), usage: Usage { input: 7, output: 7 } });
+        s.apply(&AgentEvent::Usage { run: RunId(4), usage: Usage::new(7, 7) });
 
-        assert_eq!(s.usage, Usage { input: 158, output: 23 });
+        assert_eq!(s.usage, Usage::new(158, 23));
         let by: Vec<(&str, Usage)> = s.by_model.iter().map(|m| (m.model.as_str(), m.usage)).collect();
-        assert_eq!(by, [("gpt-a", Usage { input: 101, output: 11 }), ("gpt-b", Usage { input: 50, output: 5 })]);
+        assert_eq!(by, [("gpt-a", Usage::new(101, 11)), ("gpt-b", Usage::new(50, 5))]);
         // Billing outside a run does nothing.
         s.apply(&AgentEvent::Completed { run: RunId(4) });
         s.bill_to("openai", "gpt-c");
@@ -487,26 +487,26 @@ mod tests {
         s.submit("one", RunId(1)).unwrap();
         s.bill_to("openai", "gpt-a");
         s.date_run(mon);
-        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage { input: 100, output: 10 } });
-        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage { input: 20, output: 2 } });
+        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage::new(100, 10) });
+        s.apply(&AgentEvent::Usage { run: RunId(1), usage: Usage::new(20, 2) });
         s.apply(&AgentEvent::Completed { run: RunId(1) });
         s.submit("two", RunId(2)).unwrap();
         s.date_run(tue);
-        s.apply(&AgentEvent::Usage { run: RunId(2), usage: Usage { input: 5, output: 5 } });
+        s.apply(&AgentEvent::Usage { run: RunId(2), usage: Usage::new(5, 5) });
         s.apply(&AgentEvent::Completed { run: RunId(2) });
         // No day: counts in the total only.
         s.submit("three", RunId(3)).unwrap();
-        s.apply(&AgentEvent::Usage { run: RunId(3), usage: Usage { input: 1, output: 1 } });
+        s.apply(&AgentEvent::Usage { run: RunId(3), usage: Usage::new(1, 1) });
 
         let a = Some(("openai".to_owned(), "gpt-a".to_owned()));
         assert_eq!(
             s.by_day,
             [
-                DayUsage { day: mon, model: a, usage: Usage { input: 120, output: 12 } },
-                DayUsage { day: tue, model: None, usage: Usage { input: 5, output: 5 } },
+                DayUsage { day: mon, model: a, usage: Usage::new(120, 12) },
+                DayUsage { day: tue, model: None, usage: Usage::new(5, 5) },
             ]
         );
-        assert_eq!(s.usage, Usage { input: 126, output: 18 });
+        assert_eq!(s.usage, Usage::new(126, 18));
     }
 
     #[test]

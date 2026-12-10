@@ -72,15 +72,38 @@ impl std::fmt::Debug for ToolImage {
     }
 }
 
-/// Tokens a provider counted: what it read (the prompt, history included) and what it wrote
-/// (reply and reasoning).
+/// Tokens a provider counted: what it read (the prompt, history included), how much of that it
+/// read from its prompt cache, and what it wrote (reply and reasoning).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Usage {
     pub input: u64,
     pub output: u64,
+    /// The part of `input` the provider read from its cache (billed at a fraction).
+    pub cached: u64,
 }
 
 impl Usage {
+    /// `input` read and `output` written, none of it from the cache.
+    pub const fn new(input: u64, output: u64) -> Self {
+        Usage { input, output, cached: 0 }
+    }
+
+    /// The same, with `cached` of the input read from the cache (at most all of it).
+    #[must_use]
+    pub fn with_cached(self, cached: u64) -> Self {
+        Usage { cached: cached.min(self.input), ..self }
+    }
+
+    /// The share of the input read from the cache, from 0 to 1 (0 when nothing was read).
+    pub fn cache_hit(self) -> f32 {
+        if self.input == 0 {
+            return 0.0;
+        }
+        #[expect(clippy::cast_precision_loss, reason = "a share shown as a percentage")]
+        let hit = self.cached as f32 / self.input as f32;
+        hit
+    }
+
     pub fn is_empty(self) -> bool {
         self.input == 0 && self.output == 0
     }
@@ -90,6 +113,7 @@ impl std::ops::AddAssign for Usage {
     fn add_assign(&mut self, other: Usage) {
         self.input = self.input.saturating_add(other.input);
         self.output = self.output.saturating_add(other.output);
+        self.cached = self.cached.saturating_add(other.cached);
     }
 }
 

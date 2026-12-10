@@ -69,7 +69,7 @@ mod tests {
             turns.push(s.submit(prompt, run).unwrap());
             s.apply(&AgentEvent::Started { run });
             s.apply(&AgentEvent::TextDelta { run, text: format!("reply {n}") });
-            s.apply(&AgentEvent::Usage { run, usage: Usage { input: 10, output: 2 } });
+            s.apply(&AgentEvent::Usage { run, usage: Usage::new(10, 2) });
             s.apply(&AgentEvent::Completed { run });
         }
         (s, turns[1])

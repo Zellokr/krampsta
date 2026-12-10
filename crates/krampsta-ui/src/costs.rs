@@ -211,7 +211,7 @@ mod tests {
     }
 
     fn used(provider: &str, model: &str, input: u64, output: u64) -> ModelUsage {
-        ModelUsage { provider: provider.into(), model: model.into(), usage: Usage { input, output } }
+        ModelUsage { provider: provider.into(), model: model.into(), usage: Usage::new(input, output) }
     }
 
     #[test]
@@ -269,7 +269,7 @@ mod tests {
         app.set_draft("hi");
         let run: RunId = app.send().unwrap();
         let session = app.sessions.iter_mut().find(|s| s.id == id).unwrap();
-        session.apply(&AgentEvent::Usage { run, usage: Usage { input: 3, output: 4 } });
+        session.apply(&AgentEvent::Usage { run, usage: Usage::new(3, 4) });
         let selection = &app.engine.selection;
         let by = &app.session(id).unwrap().by_model;
         assert_eq!(by.len(), 1);

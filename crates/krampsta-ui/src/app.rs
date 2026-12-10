@@ -618,7 +618,7 @@ pub(crate) fn scene_completed(s: &mut KrampstaApp) {
                  rune::App::new(krampsta_ui::spec()).init(|| KrampstaApp::new(engine)).run();\n```\n\n\
                  Swap the engine there to use a real provider.";
     // Counted as a provider reports it, so the toolbar shows the session's tokens.
-    let usage = AgentEvent::Usage { run, usage: Usage { input: 12_480, output: 342 } };
+    let usage = AgentEvent::Usage { run, usage: Usage::new(12_480, 342) };
     apply(
         s,
         &[started, finished, AgentEvent::TextDelta { run, text: reply.into() }, usage, AgentEvent::Completed { run }],
@@ -637,7 +637,7 @@ fn scene_cost(s: &mut KrampstaApp) {
         x.bill_to("openai", "gpt-5.1");
     }
     let reply = "It's loaded in `crates/krampsta-app/src/main.rs`, before the first frame.";
-    let usage = AgentEvent::Usage { run, usage: Usage { input: 182_480, output: 6_342 } };
+    let usage = AgentEvent::Usage { run, usage: Usage::new(182_480, 6_342) };
     apply(s, &[AgentEvent::TextDelta { run, text: reply.into() }, usage, AgentEvent::Completed { run }]);
 }
 
@@ -684,7 +684,7 @@ fn scene_usage(s: &mut KrampstaApp) {
                 x.bill_to("openai", m);
             }
             x.date_run(today.plus(-back));
-            x.apply(&AgentEvent::Usage { run, usage: Usage { input, output } });
+            x.apply(&AgentEvent::Usage { run, usage: Usage::new(input, output) });
             x.apply(&AgentEvent::Completed { run });
         }
         s.sessions.push(x);

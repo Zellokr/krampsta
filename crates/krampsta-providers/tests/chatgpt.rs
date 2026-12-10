@@ -164,7 +164,7 @@ fn reply_text(c: &Catalog, effort: Option<Effort>) -> String {
         .iter()
         .filter_map(|e| if let AgentEvent::Usage { usage, .. } = e { Some(*usage) } else { None })
         .collect();
-    assert_eq!(usage, [Usage { input: 42, output: 18 }], "counted from `response.completed`");
+    assert_eq!(usage, [Usage::new(42, 18)], "counted from `response.completed`");
     events
         .iter()
         .filter_map(|e| if let AgentEvent::TextDelta { text, .. } = e { Some(text.as_str()) } else { None })

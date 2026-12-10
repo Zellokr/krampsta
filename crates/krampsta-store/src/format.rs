@@ -55,6 +55,8 @@ pub struct SavedModelUsage {
     pub model: String,
     pub input: u64,
     pub output: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cached: u64,
 }
 
 /// Tokens used on a day, `day` as `2026-12-09`; `provider` and `model` absent when billed to none.
@@ -67,6 +69,13 @@ pub struct SavedDayUsage {
     pub model: Option<String>,
     pub input: u64,
     pub output: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cached: u64,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde passes the field by reference")]
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// `2026-12-09` as a day; anything else is `None`.
@@ -91,6 +100,9 @@ pub enum SavedStatus {
 pub struct SavedUsage {
     pub input: u64,
     pub output: u64,
+    /// The part of `input` read from the provider's cache (absent in older files).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cached: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -166,7 +178,7 @@ impl SavedSession {
                 AgentStatus::Failed { error } => SavedStatus::Failed { error: error.clone() },
                 AgentStatus::Cancelled => SavedStatus::Cancelled,
             },
-            usage: SavedUsage { input: s.usage.input, output: s.usage.output },
+            usage: SavedUsage { input: s.usage.input, output: s.usage.output, cached: s.usage.cached },
             by_model: s
                 .by_model
                 .iter()
@@ -175,6 +187,7 @@ impl SavedSession {
                     model: m.model.clone(),
                     input: m.usage.input,
                     output: m.usage.output,
+                    cached: m.usage.cached,
                 })
                 .collect(),
             by_day: s
@@ -186,6 +199,7 @@ impl SavedSession {
                     model: d.model.as_ref().map(|(_, m)| m.clone()),
                     input: d.usage.input,
                     output: d.usage.output,
+                    cached: d.usage.cached,
                 })
                 .collect(),
             messages: s.messages.iter().map(|m| SavedMessage::from_message(s.id, m)).collect(),
@@ -210,7 +224,7 @@ impl SavedSession {
             SavedStatus::Failed { error } => AgentStatus::Failed { error },
             SavedStatus::Cancelled => AgentStatus::Cancelled,
         };
-        let usage = Usage { input: self.usage.input, output: self.usage.output };
+        let usage = Usage::new(self.usage.input, self.usage.output).with_cached(self.usage.cached);
         let messages = self.messages.into_iter().map(SavedMessage::into_message).collect();
         let mut session = Session::restore(SessionId(self.id), self.title, messages, status, usage);
         session.project = self.project;
@@ -229,7 +243,7 @@ impl SavedSession {
             .map(|m| ModelUsage {
                 provider: m.provider,
                 model: m.model,
-                usage: Usage { input: m.input, output: m.output },
+                usage: Usage::new(m.input, m.output).with_cached(m.cached),
             })
             .collect();
         // A day that doesn't read (edited by hand) is dropped: its tokens still count in the totals.
@@ -238,7 +252,11 @@ impl SavedSession {
             .into_iter()
             .filter_map(|d| {
                 let model = d.provider.zip(d.model);
-                Some(DayUsage { day: parse_day(&d.day)?, model, usage: Usage { input: d.input, output: d.output } })
+                Some(DayUsage {
+                    day: parse_day(&d.day)?,
+                    model,
+                    usage: Usage::new(d.input, d.output).with_cached(d.cached),
+                })
             })
             .collect();
         session

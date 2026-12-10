@@ -71,7 +71,7 @@ mod tests {
     }
 
     fn answer(session: SessionId, title: &str) -> TitleAnswer {
-        TitleAnswer { session, result: Ok((title.into(), Usage { input: 40, output: 5 })) }
+        TitleAnswer { session, result: Ok((title.into(), Usage::new(40, 5))) }
     }
 
     #[test]

@@ -384,6 +384,7 @@ fn on_event(
             step.usage.input =
                 count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens");
             step.usage.output = count("output_tokens");
+            step.usage.cached = count("cache_read_input_tokens");
         }
         "content_block_start" => {
             step.close_block();

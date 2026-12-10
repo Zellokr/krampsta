@@ -226,7 +226,7 @@ fn a_price_typed_in_settings_shows_the_sessions_cost_in_the_toolbar() {
     let session = state.sessions.iter_mut().find(|x| x.id == id).unwrap();
     session.submit("hi", krampsta_core::RunId(900)).unwrap();
     session.bill_to("openai", "gpt-x");
-    let usage = krampsta_core::Usage { input: 1_000_000, output: 100_000 };
+    let usage = krampsta_core::Usage::new(1_000_000, 100_000);
     session.apply(&krampsta_core::AgentEvent::Usage { run: krampsta_core::RunId(900), usage });
     session.apply(&krampsta_core::AgentEvent::Completed { run: krampsta_core::RunId(900) });
     let mut rt = Runtime::new(state, app::view, SIZE, Env::new(true, 1.0));

@@ -27,7 +27,7 @@ impl AgentEngine for Recorder {
         Box::pin(async move {
             let asks_summary = request.history.first().is_some_and(|m| m.content == SUMMARY_PROMPT);
             self.seen.lock().unwrap().push(request.history);
-            ctx.usage(Usage { input: 10, output: 1 });
+            ctx.usage(Usage::new(10, 1));
             match (asks_summary, self.summary) {
                 (true, Ok(summary)) => ctx.text(summary),
                 (true, Err(why)) => return Err(AgentError::Provider(why.into())),

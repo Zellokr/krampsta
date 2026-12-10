@@ -308,8 +308,13 @@ struct Counted {
 }
 
 impl Counted {
+    /// `usage`, else `timings`; what llama.cpp's timings say it reused counts as cached when
+    /// `usage` doesn't say.
     fn usage(&self) -> Usage {
-        self.usage.or(self.timings).unwrap_or_default()
+        match (self.usage, self.timings) {
+            (Some(usage), Some(timings)) if usage.cached == 0 => usage.with_cached(timings.cached),
+            (usage, timings) => usage.or(timings).unwrap_or_default(),
+        }
     }
 }
 
@@ -332,11 +337,11 @@ fn on_event(
         return Err(AgentError::Provider(error.message.unwrap_or_else(|| "the provider reported an error".into())));
     }
     if let Some(u) = chunk.usage {
-        counted.usage = Some(Usage { input: u.prompt_tokens, output: u.completion_tokens });
+        counted.usage = Some(Usage::new(u.prompt_tokens, u.completion_tokens).with_cached(u.cached()));
     }
     if let Some(t) = chunk.timings {
         // `prompt_n` counts only the prompt tokens it had to evaluate; `cache_n` the ones it reused.
-        counted.timings = Some(Usage { input: t.prompt_n.saturating_add(t.cache_n), output: t.predicted_n });
+        counted.timings = Some(Usage::new(t.prompt_n.saturating_add(t.cache_n), t.predicted_n).with_cached(t.cache_n));
     }
     for choice in chunk.choices {
         let Delta { content, reasoning_content, reasoning, tool_calls } = choice.delta;
@@ -549,6 +554,21 @@ struct WireUsage {
     prompt_tokens: u64,
     #[serde(default)]
     completion_tokens: u64,
+    /// OpenAI: `prompt_tokens_details.cached_tokens`.
+    #[serde(default)]
+    prompt_tokens_details: Option<PromptDetails>,
+}
+
+impl WireUsage {
+    fn cached(&self) -> u64 {
+        self.prompt_tokens_details.as_ref().map_or(0, |d| d.cached_tokens)
+    }
+}
+
+#[derive(Deserialize)]
+struct PromptDetails {
+    #[serde(default)]
+    cached_tokens: u64,
 }
 
 /// llama.cpp's per-reply statistics.
@@ -601,6 +621,19 @@ struct StreamError {
 mod tests {
     use super::*;
     use krampsta_core::{MessageId, RunId};
+
+    #[test]
+    fn cached_tokens_come_from_usage_or_from_llama_cpp_timings() {
+        let chunk = |data: &str| serde_json::from_str::<Chunk>(data).unwrap();
+        let openai = chunk(
+            r#"{"choices":[],"usage":{"prompt_tokens":2000,"completion_tokens":9,"prompt_tokens_details":{"cached_tokens":1920}}}"#,
+        );
+        assert_eq!(openai.usage.unwrap().cached(), 1920);
+        let both = Counted { usage: Some(Usage::new(300, 4)), timings: Some(Usage::new(300, 4).with_cached(256)) };
+        assert_eq!(both.usage(), Usage::new(300, 4).with_cached(256));
+        let timings = Counted { usage: None, timings: Some(Usage::new(300, 4).with_cached(256)) };
+        assert_eq!(timings.usage().cached, 256);
+    }
 
     fn cfg(url: &str, key: Option<&str>) -> OpenAiConfig {
         OpenAiConfig { base_url: url.into(), api_key: key.map(str::to_owned), model: "m".into() }
