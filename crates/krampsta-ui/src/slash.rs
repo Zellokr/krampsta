@@ -1,5 +1,5 @@
 //! `/` at the start of the composer: a list over it of Krampsta's commands (the palette's, as
-//! `/new-session`, plus `/compact` for the session) and of the skills the project offers
+//! `/new-session`, plus `/compact` and `/fork` for the session) and of the skills the project offers
 //! (`Toolbox::skills`), filtered by what follows the `/`. ↑/↓ move, Enter or Tab picks, Escape
 //! closes it for that draft. A command runs and the `/word` goes; a skill puts a line asking the
 //! agent to use it, with its guide's path, in place of the `/word`. Text that matches nothing
@@ -22,6 +22,8 @@ pub enum SlashAction {
     Run(Command),
     /// Sums up the session's conversation now (`context.rs`).
     Compact,
+    /// Opens a new session with a copy of this conversation (`fork.rs`).
+    Fork,
     /// Asks the agent to use the skill whose guide is at this path.
     Skill {
         name: String,
@@ -90,11 +92,18 @@ impl KrampstaApp {
 
     /// Every command, then the session's, then its project's skills.
     fn slash_items(&self, session: SessionId) -> Vec<SlashItem> {
-        let mut items: Vec<SlashItem> = vec![SlashItem {
-            name: "/compact".into(),
-            detail: "Sum up the conversation now, keeping the last turn".into(),
-            action: SlashAction::Compact,
-        }];
+        let mut items: Vec<SlashItem> = vec![
+            SlashItem {
+                name: "/compact".into(),
+                detail: "Sum up the conversation now, keeping the last turn".into(),
+                action: SlashAction::Compact,
+            },
+            SlashItem {
+                name: "/fork".into(),
+                detail: "Continue this conversation in a new session, leaving this one as it is".into(),
+                action: SlashAction::Fork,
+            },
+        ];
         items.extend(Command::ALL.into_iter().filter(|c| *c != Command::Palette).map(|c| SlashItem {
             name: command_name(c),
             detail: c.label().to_owned(),
@@ -183,6 +192,11 @@ impl KrampstaApp {
                 view.draft = TextEdit::new(rest);
                 self.focus_composer(session);
                 self.compact_now(session);
+            }
+            SlashAction::Fork => {
+                // What was typed after `/fork` goes to the new session's composer.
+                view.draft = TextEdit::new("");
+                self.fork_session(session, None, &rest);
             }
             SlashAction::Run(command) => {
                 view.draft = TextEdit::new(rest);

@@ -173,7 +173,7 @@ pub struct KrampstaApp {
     pub servers: crate::servers::ServerList,
     /// Reads pasted and saved images off the UI thread.
     pub(crate) images: crate::images::Images,
-    ids: IdGen,
+    pub(crate) ids: IdGen,
     pub(crate) window_width: Option<f32>,
     pub(crate) auto_hidden: AutoHidden,
     pub(crate) keep: Pane,

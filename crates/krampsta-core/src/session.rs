@@ -6,7 +6,7 @@ use crate::{AgentEvent, AgentStatus, Day, DayUsage, Message, MessageId, MessageR
 
 /// The title a session has until its first message names it.
 pub const UNTITLED: &str = "New session";
-const TITLE_MAX_CHARS: usize = 48;
+pub(crate) const TITLE_MAX_CHARS: usize = 48;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum SessionError {

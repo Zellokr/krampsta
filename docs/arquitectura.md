@@ -10,7 +10,9 @@ lee aquí la sección de lo que vayas a tocar.
   `Session::apply` es la única forma de cambiar una sesión a partir de eventos. `checkpoint`
   (`FileWrite`: lo que Krampsta escribió para una sesión, por el turno que lo propuso;
   `Session::rewind` quita la conversación desde un mensaje del usuario y devuelve un `Restore` por
-  archivo, con lo que tenía antes de la primera escritura y lo último que se escribió). Una
+  archivo, con lo que tenía antes de la primera escritura y lo último que se escribió). `fork`
+  (`Session::fork`: una sesión nueva con la conversación hasta antes de un mensaje del usuario, o
+  entera; sin tokens, checkpoints ni yolo, y la original no cambia). Una
   respuesta es un `Message` con todo su texto en `content` y sus llamadas en `tool_calls`;
   `tool_text_at` apunta cuánto texto había al empezar cada llamada, y `Message::parts` corta el
   texto por ahí para que el chat dibuje texto, tarjetas, texto… en el orden en que llegaron (un
@@ -144,6 +146,8 @@ lee aquí la sección de lo que vayas a tocar.
     `MAX_CHECKPOINT_BYTES`); el rewind rechaza lo que esos turnos propusieron sin aceptar y pide al
     host devolver los archivos (`Toolbox::restore`, que no toca un archivo cambiado desde entonces).
     Los comandos no se registran: lo que cambien no se deshace.
+  - `fork.rs` («Fork from here» en el menú de un mensaje del usuario, y `/fork` en `slash.rs`): la
+    sesión nueva va primera en la lista, con el mensaje (o lo escrito tras `/fork`) en su composer.
   - `search.rs` (buscar sesiones por título y mensajes desde la sidebar; las coincidencias se
     calculan al escribir y en momentos concretos, `sessions_changed`, nunca por frame; `groups`
     las filtra), `rename.rs` (renombrar una sesión en su fila, `SidebarRow::renaming`: Enter

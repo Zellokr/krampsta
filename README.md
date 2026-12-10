@@ -161,6 +161,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   los que creó, se borran. Un archivo que cambió después de que Krampsta lo escribiera se deja como
   está, y el composer lo avisa. Lo que cambiaron los comandos no se deshace. Las escrituras se
   guardan con la sesión, así que funciona también tras reiniciar.
+- **Bifurcar (fork)**: «Fork from here» en el menú de un mensaje tuyo abre una sesión nueva con la
+  conversación de antes y ese mensaje en el composer, para mandarlo de otra forma; `/fork` copia la
+  conversación entera (lo que escribas tras `/fork` va a su composer). La sesión original y los
+  archivos no cambian, y la nueva empieza sin tokens gastados ni modo yolo. Una imagen del mensaje
+  no se adjunta otra vez: el composer lo avisa.
 - **Páginas web**: con `fetch_url` el agente lee una página (`http`/`https`): documentación, una
   issue, una referencia de API. El HTML llega como texto (sin scripts), hasta 32 KB. Cada sitio
   pide permiso; «Always allow» guarda la regla `fetch_url:<sitio>` en `permissions.json`, sólo para

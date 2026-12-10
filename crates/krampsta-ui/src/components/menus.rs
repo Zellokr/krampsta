@@ -113,13 +113,20 @@ pub fn message(s: &KrampstaApp, x: &Session, m: &Message, trigger: El, k: &Kit, 
             .on_select_tx(move |s: &mut KrampstaApp, tx: &mut Tx| s.copy_message(id, tx)),
     );
     if m.role == MessageRole::User {
-        menu = menu.separator().item(
-            MenuItem::new("Rewind to here…")
-                .icon(&icons::UNDO)
-                // A run in progress has to stop first.
-                .disabled(x.status.is_running())
-                .on_select(move |s: &mut KrampstaApp| s.ask_rewind(session, id)),
-        );
+        menu = menu
+            .separator()
+            .item(
+                MenuItem::new("Fork from here")
+                    .icon(&icons::BRANCH)
+                    .on_select(move |s: &mut KrampstaApp| s.fork_session(session, Some(id), "")),
+            )
+            .item(
+                MenuItem::new("Rewind to here…")
+                    .icon(&icons::UNDO)
+                    // A run in progress has to stop first.
+                    .disabled(x.status.is_running())
+                    .on_select(move |s: &mut KrampstaApp| s.ask_rewind(session, id)),
+            );
     }
     menu.on_close(|s: &mut KrampstaApp| s.close_menu()).build(k, layer)
 }
