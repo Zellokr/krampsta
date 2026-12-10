@@ -198,27 +198,47 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         )
 }
 
-/// The messages waiting for the run to end, one line each with a button that takes it out.
+/// One line of the queue: what it is, and the message cut to a line.
+fn queue_line(label: &str, message: &str, k: &Kit) -> El {
+    row()
+        .w_full()
+        .gap(6.0)
+        .items_center()
+        .px(8.0)
+        .radius(k.radius.sm)
+        .fill(k.c.bg_base)
+        .child(text(label.to_owned()).font(k.ty.small).color(k.c.text_faint))
+        // One line: a long or multi-line message is cut, as the sidebar's previews are.
+        .child(text(message.replace('\n', " ")).font(k.ty.small).color(k.c.text_base).truncate().shrink().min_w(0.0))
+        .child(el().grow(1.0))
+}
+
+/// The messages sent to the agent that it hasn't read yet, then those waiting for the run to
+/// end, each with buttons that send it now or take it out.
 fn queued(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
-    let messages = s.queued(session);
-    if messages.is_empty() {
+    let (sent, messages) = (s.steering(session), s.queued(session));
+    if messages.is_empty() && sent.is_empty() {
         return None;
     }
+    let sent = sent.iter().enumerate().map(|(i, message)| {
+        queue_line("Sent", message, k)
+            .key(keys::steering(i))
+            .help("The agent reads it before its next step")
+            .child(text("before the next step").font(k.ty.small).color(k.c.text_faint))
+            .h(28.0)
+    });
     let rows = messages.iter().enumerate().map(|(i, message)| {
-        row()
+        queue_line("Queued", message, k)
             .key(keys::queued(i))
-            .w_full()
-            .gap(6.0)
-            .items_center()
-            .px(8.0)
-            .radius(k.radius.sm)
-            .fill(k.c.bg_base)
-            .child(text("Queued").font(k.ty.small).color(k.c.text_faint))
-            // One line: a long or multi-line message is cut, as the sidebar's previews are.
             .child(
-                text(message.replace('\n', " ")).font(k.ty.small).color(k.c.text_base).truncate().shrink().min_w(0.0),
+                IconButton::new(&icons::ARROW_UP)
+                    .variant(IconButtonVariant::GhostMuted)
+                    .label("Send the queued message now")
+                    .help("Send now: the agent reads it before its next step (Ctrl+Enter)")
+                    .on_press(move |s: &mut KrampstaApp| s.steer_queued(session, i))
+                    .build(k)
+                    .key(keys::queued_steer(i)),
             )
-            .child(el().grow(1.0))
             .child(
                 IconButton::new(&icons::XMARK)
                     .variant(IconButtonVariant::GhostMuted)
@@ -229,7 +249,7 @@ fn queued(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
                     .key(keys::queued_remove(i)),
             )
     });
-    Some(col().key(keys::COMPOSER_QUEUE).w_full().gap(4.0).children(rows))
+    Some(col().key(keys::COMPOSER_QUEUE).w_full().gap(4.0).children(sent.chain(rows)))
 }
 
 /// Under the field while the session is in yolo mode.

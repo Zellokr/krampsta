@@ -392,6 +392,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("slash", crate::slash::scene),
     ("sessions", crate::palette::sessions_scene),
     ("plan-pill", crate::plan_pill::scene),
+    ("steer", crate::scenes::steer),
     ("review-comments", crate::comments::scene),
     // The "Git" view: the example changes, written and not committed yet, and a binary file.
     ("git", crate::git::scene),

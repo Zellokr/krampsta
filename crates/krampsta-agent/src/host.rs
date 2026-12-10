@@ -47,6 +47,8 @@ pub struct AgentHost {
     git_rx: Receiver<git::GitAnswer>,
     /// Calls waiting for the user to allow them, shared with every run's context.
     approvals: Approvals,
+    /// What the user wrote to running runs, for their engines' next steps.
+    steering: crate::engine::Steering,
     /// The sign-in in progress, if any (one at a time).
     sign_in: Option<CancellationToken>,
 }
@@ -148,6 +150,7 @@ impl AgentHost {
             git_tx,
             git_rx,
             approvals: Approvals::default(),
+            steering: crate::engine::Steering::default(),
             engine,
             runtime: None,
             events_tx,
@@ -446,6 +449,7 @@ impl AgentHost {
             cancel.clone(),
             tools,
             self.approvals.clone(),
+            self.steering.clone(),
         );
         let runtime = self.runtime()?;
         let handle = runtime.handle().clone();
@@ -488,6 +492,18 @@ impl AgentHost {
         }
     }
 
+    /// Writes `text` to a run while it works: its engine reads it before its next step
+    /// ([`RunContext::take_steering`]), and the conversation gets it then
+    /// ([`AgentEvent::Steered`]). False if the run isn't running. A run that ends without another
+    /// step never reads it: the caller sends it as a prompt then.
+    pub fn steer(&self, run: RunId, text: impl Into<String>) -> bool {
+        if !self.runs.contains_key(&run) {
+            return false;
+        }
+        lock(&self.steering).entry(run).or_default().push(text.into());
+        true
+    }
+
     /// Asks a run to stop. Returns false if it isn't running. The run still ends with a
     /// `Cancelled` event through [`drain`](Self::drain).
     pub fn cancel(&mut self, run: RunId) -> bool {
@@ -506,6 +522,7 @@ impl AgentHost {
         for e in &events {
             if e.event.is_terminal() {
                 self.runs.remove(&e.event.run());
+                lock(&self.steering).remove(&e.event.run());
             }
         }
         events
@@ -602,6 +619,40 @@ mod tests {
         assert_eq!(events.get(1), Some(&AgentEvent::TextDelta { run, text: "hello".into() }));
         assert_eq!(events.last(), Some(&AgentEvent::Completed { run }));
         assert!(!host.is_active(run));
+    }
+
+    /// Waits for the user to write, then answers what it read.
+    struct Listens;
+
+    impl AgentEngine for Listens {
+        fn name(&self) -> &str {
+            "listens"
+        }
+        fn run(self: Arc<Self>, _: RunRequest, ctx: RunContext) -> BoxFuture<'static, Result<(), AgentError>> {
+            Box::pin(async move {
+                loop {
+                    let read = ctx.take_steering();
+                    if !read.is_empty() {
+                        ctx.text(format!("read {}", read.join(", ")));
+                        return Ok(());
+                    }
+                    ctx.sleep(Duration::from_millis(2)).await?;
+                }
+            })
+        }
+    }
+
+    #[test]
+    fn a_run_reads_what_the_user_writes_while_it_works() {
+        let mut host = AgentHost::new(Arc::new(Listens));
+        let run = host.start(request(&host), None).unwrap();
+        assert!(host.steer(run, "only the lib"));
+        let events = events_until_done(&mut host);
+        let steered = events.iter().position(|e| *e == AgentEvent::Steered { run, text: "only the lib".into() });
+        let answered =
+            events.iter().position(|e| *e == AgentEvent::TextDelta { run, text: "read only the lib".into() });
+        assert!(steered.is_some() && steered < answered, "{events:?}");
+        assert!(!host.steer(run, "too late"), "the run is over");
     }
 
     #[test]

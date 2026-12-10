@@ -103,10 +103,18 @@ impl Toolbox for Echo {
 }
 
 fn run(engine: Arc<dyn AgentEngine>) -> Vec<AgentEvent> {
+    run_steered(engine, None)
+}
+
+/// Runs `engine`, writing `steer` to it as soon as it starts (before its first reply is in).
+fn run_steered(engine: Arc<dyn AgentEngine>, steer: Option<&str>) -> Vec<AgentEvent> {
     let mut host = AgentHost::new(engine);
     let run = host.next_run_id();
     let history = vec![Message::user(MessageId(1), "check")];
     host.start(RunRequest { session: SessionId(1), run, history, effort: None }, Some(Arc::new(Echo))).unwrap();
+    if let Some(text) = steer {
+        assert!(host.steer(run, text));
+    }
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut events = Vec::new();
     while !events.last().is_some_and(AgentEvent::is_terminal) {
@@ -367,4 +375,29 @@ fn the_responses_api_answers_without_tools_at_the_step_limit() {
     let output = last["output"].as_str().unwrap();
     assert!(output.starts_with("echo {}") && output.contains("can't call tools"), "{output}");
     assert_eq!(choice, "none");
+}
+
+#[test]
+fn what_the_user_writes_meanwhile_goes_after_the_tool_results() {
+    let delta = |d: Value| json!({"choices": [{"index": 0, "delta": d}]});
+    let first = sse(&[
+        delta(
+            json!({"tool_calls": [{"index": 0, "id": "call_a", "type": "function", "function": {"name": "echo", "arguments": "{}"}}]}),
+        ),
+        json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}),
+    ]) + "data: [DONE]\n\n";
+    let second = sse(&[delta(json!({"content": "Only the lib, then."}))]) + "data: [DONE]\n\n";
+    let (url, bodies) = serve(vec![first, second]);
+    let config = OpenAiConfig { base_url: url, api_key: None, model: "m".into() };
+    let events = run_steered(Arc::new(OpenAiEngine::new(config).unwrap()), Some("only the lib"));
+
+    assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
+    let steered = events.iter().position(|e| matches!(e, AgentEvent::Steered { text, .. } if text == "only the lib"));
+    let finished = events.iter().position(|e| matches!(e, AgentEvent::ToolCallFinished { .. }));
+    assert!(finished < steered, "read after the step's results: {events:?}");
+    bodies.recv_timeout(Duration::from_secs(5)).unwrap();
+    let second = bodies.recv_timeout(Duration::from_secs(5)).unwrap();
+    let messages = second["messages"].as_array().unwrap();
+    assert_eq!(messages[messages.len() - 2]["role"], "tool");
+    assert_eq!(messages.last().unwrap(), &json!({"role": "user", "content": "only the lib"}));
 }

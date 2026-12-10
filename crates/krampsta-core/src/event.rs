@@ -150,6 +150,12 @@ pub enum AgentEvent {
         summary: String,
         before: MessageId,
     },
+    /// The user wrote to the agent while it worked, and the engine read it before its next
+    /// step: it goes in the conversation as the user's, where the model saw it.
+    Steered {
+        run: RunId,
+        text: String,
+    },
     /// Tokens one request to the provider used. A run that makes several requests reports each.
     Usage {
         run: RunId,
@@ -177,6 +183,7 @@ impl AgentEvent {
             | AgentEvent::ToolCallFinished { run, .. }
             | AgentEvent::Usage { run, .. }
             | AgentEvent::Compacted { run, .. }
+            | AgentEvent::Steered { run, .. }
             | AgentEvent::ChangeProposed { run, .. }
             | AgentEvent::ToolOutputDelta { run, .. }
             | AgentEvent::ApprovalRequested { run, .. }

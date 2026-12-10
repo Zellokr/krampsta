@@ -98,7 +98,10 @@ lee aquí la sección de lo que vayas a tocar.
     plegados; `poll` compara sin asignar y guarda medio segundo después de que paren de cambiar).
   - `session_view.rs` (lo que la ventana guarda por sesión: borrador, ritmo del streaming,
     imágenes, cola), `queue.rs` (escribir mientras el agente trabaja: `submit` con la sesión en
-    marcha encola en `SessionView::queued`; `pump` reúne las ejecuciones que terminan y
+    marcha encola en `SessionView::queued`; la flecha o `Ctrl+Enter` lo pasan a `SessionView::steering`
+    con `AgentHost::steer`, el motor lo recoge con `RunContext::take_steering` tras cada ronda de
+    herramientas (que emite `AgentEvent::Steered`: un mensaje del usuario con su `run`) y lo no leído
+    vuelve a la cola al terminar; `pump` reúne las ejecuciones que terminan y
     `release_queue` manda la cola con `start_run(.., Source::Queue)`, sin imagen ni tocar el
     borrador, o la devuelve al composer si falló o se paró; Escape dos veces, `composer_key` desde
     `on_input_key` del campo, con `Tx::clock` y `STOP_WINDOW`; `poll` quita el aviso al pasar la

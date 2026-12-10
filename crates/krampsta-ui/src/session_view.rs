@@ -30,6 +30,9 @@ pub struct SessionView {
     pub(crate) pace: Option<Pace>,
     /// Messages written while it ran, sent when the run completes (`queue.rs`).
     pub(crate) queued: Vec<String>,
+    /// Queued messages sent to the agent while it works, waiting for its next step to read them
+    /// (`queue.rs`). Its run ending first puts them back at the head of the queue.
+    pub(crate) steering: Vec<String>,
     /// When a first Escape asked to stop its run, waiting for the second (window clock).
     pub(crate) stop_armed: Option<f64>,
     /// How many prompts back ↑ took the composer (`recall.rs`), while it still holds that one.
@@ -67,6 +70,7 @@ impl Default for SessionView {
             images: HashMap::new(),
             pace: None,
             queued: Vec::new(),
+            steering: Vec::new(),
             stop_armed: None,
             recall: None,
             far_up: false,

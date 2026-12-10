@@ -37,7 +37,9 @@ fn stamp(session: &Session) -> (usize, usize, usize, bool) {
 
 /// The latest plan since the user last wrote, if the agent works or steps remain.
 pub(crate) fn current_plan(session: &Session) -> Option<Plan> {
-    let turn = session.messages.iter().rposition(|m| m.role == MessageRole::User).map_or(0, |i| i + 1);
+    // A message written during a run (a steer) doesn't start a turn.
+    let turn =
+        session.messages.iter().rposition(|m| m.role == MessageRole::User && m.run.is_none()).map_or(0, |i| i + 1);
     let latest = session.messages[turn..].iter().rev().find_map(|m| {
         m.tool_calls.iter().rev().filter(|c| c.name == plan::TOOL).find_map(|c| {
             let failed = m.tool_results.iter().any(|r| r.call_id == c.id && r.is_error);

@@ -17,7 +17,7 @@ pub const STOP_WINDOW: f64 = 0.7;
 /// Under the composer while a first Escape waits for the second.
 pub const STOP_HINT: &str = "Press Esc again to stop the agent";
 /// Under the composer while the agent runs.
-pub const RUNNING_HINT: &str = "Enter queues a message for when the agent finishes · Esc twice stops it";
+pub const RUNNING_HINT: &str = "Enter queues a message · Ctrl+Enter sends it now · Esc twice stops the agent";
 /// An image can't wait in the queue: it is read and checked when sent.
 const IMAGE_WAITS: &str = "Send the image once the agent finishes: only text can wait in the queue.";
 
@@ -55,6 +55,42 @@ impl KrampstaApp {
         self.views.get(&session).map_or(&[], |v| &v.queued)
     }
 
+    /// The queued messages sent to the agent that it hasn't read yet, oldest first.
+    pub fn steering(&self, session: SessionId) -> &[String] {
+        self.views.get(&session).map_or(&[], |v| &v.steering)
+    }
+
+    /// Sends queued message `index` to the agent now: its engine reads it before its next step
+    /// (`AgentHost::steer`), without stopping. It waits, marked, until then.
+    pub fn steer_queued(&mut self, session: SessionId, index: usize) {
+        let Some(run) = self.session(session).and_then(krampsta_core::Session::active_run) else { return };
+        let Some(view) = self.views.get_mut(&session).filter(|v| index < v.queued.len()) else { return };
+        let text = view.queued.remove(index);
+        if self.agent.steer(run, text.clone()) {
+            self.view_mut(session).steering.push(text);
+        } else {
+            self.view_mut(session).queued.insert(index, text);
+        }
+    }
+
+    /// Ctrl+Enter while `session` runs: the draft goes to the agent now.
+    pub(crate) fn steer_draft(&mut self, session: SessionId) {
+        let before = self.queued(session).len();
+        self.queue_draft(session);
+        if self.queued(session).len() > before {
+            self.steer_queued(session, before);
+        }
+    }
+
+    /// The agent read `text` (`AgentEvent::Steered`): it no longer waits.
+    pub(crate) fn steered(&mut self, session: SessionId, text: &str) {
+        if let Some(view) = self.views.get_mut(&session)
+            && let Some(i) = view.steering.iter().position(|t| t == text)
+        {
+            view.steering.remove(i);
+        }
+    }
+
     /// Takes one message out of the queue (its × button).
     pub fn unqueue(&mut self, session: SessionId, index: usize) {
         if let Some(view) = self.views.get_mut(&session)
@@ -70,6 +106,9 @@ impl KrampstaApp {
     pub(crate) fn release_queue(&mut self, session: SessionId, end: RunEnd, draft_first: bool) -> bool {
         let Some(view) = self.views.get_mut(&session) else { return false };
         view.stop_armed = None;
+        // Sent to the agent but never read (no step came after): they go first, as written first.
+        let unread = std::mem::take(&mut view.steering);
+        view.queued.splice(0..0, unread);
         if view.queued.is_empty() {
             return false;
         }
@@ -104,6 +143,12 @@ impl KrampstaApp {
         }
         // And the `/` list (`slash.rs`).
         if self.slash_key(session, ev, tx) {
+            return true;
+        }
+        // Ctrl+Enter while the agent works: the draft goes to it now, not after.
+        let running = self.session(session).is_some_and(|s| s.status.is_running());
+        if running && ev.key == Key::Enter && (ev.mods.ctrl || ev.mods.cmd) && !ev.mods.shift {
+            self.steer_draft(session);
             return true;
         }
         // ↑ and ↓ bring back earlier prompts (`recall.rs`).
@@ -212,6 +257,46 @@ mod tests {
         assert!(app.queued(session).is_empty());
         assert_eq!(users(&app), ["first", "second\n\nthird"]);
         assert_eq!(app.current().map(|s| s.status.clone()), Some(AgentStatus::Completed));
+    }
+
+    #[test]
+    fn send_now_reaches_the_agent_before_its_next_step_without_stopping_it() {
+        let mut app = app(MockConfig { think: Duration::from_millis(150), ..MockConfig::instant() });
+        app.set_draft("Find the config");
+        app.submit();
+        let session = app.selected;
+        app.set_draft("only crates/");
+        app.submit();
+        app.steer_queued(session, 0);
+        assert!(app.queued(session).is_empty());
+        assert_eq!(app.steering(session), ["only crates/"], "sent, not read yet");
+
+        pump_until_idle(&mut app);
+        assert!(app.steering(session).is_empty(), "read");
+        assert_eq!(users(&app), ["Find the config", "only crates/"], "in the conversation, in one run");
+        let reply = app.current().unwrap().messages.last().unwrap().content.clone();
+        assert!(reply.starts_with("Noted: only crates/."), "{reply}");
+        assert_eq!(app.current().map(|s| s.status.clone()), Some(AgentStatus::Completed));
+    }
+
+    #[test]
+    fn a_message_sent_now_but_never_read_goes_out_after_the_run() {
+        // Stopped before its next step: what was sent was never read, and comes back with the rest.
+        let mut app = app(slow());
+        app.set_draft("first");
+        app.submit();
+        let session = app.selected;
+        app.set_draft("then this");
+        app.submit();
+        app.steer_queued(session, 0);
+        app.set_draft("and this");
+        app.submit();
+        let run = app.current().and_then(krampsta_core::Session::active_run).unwrap();
+        // The run ends before the agent's next step.
+        app.agent.cancel(run);
+        pump_until_idle(&mut app);
+        assert!(app.steering(session).is_empty());
+        assert_eq!(app.draft().text, "then this\n\nand this", "back, oldest first");
     }
 
     #[test]

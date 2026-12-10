@@ -137,6 +137,10 @@ impl AgentEngine for ResponsesEngine {
                         .map(|r| json!({"type": "function_call_output", "call_id": r.call_id.0, "output": r.output})),
                 );
                 input.extend(pictures);
+                // What the user wrote meanwhile, for the next step.
+                input.extend(ctx.take_steering().into_iter().map(|text| {
+                    json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]})
+                }));
             }
             Err(steps::too_many_steps())
         })

@@ -102,6 +102,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   composer sin enviar, delante de lo que estés escribiendo. Sólo texto: una imagen espera a que
   acabe. Escape dos veces seguidas (en menos de 0,7 s) con el cursor en el composer para el agente;
   la primera sólo avisa debajo.
+- **Redirigir al agente sin pararlo**: la flecha de un mensaje en cola, o `Ctrl+Enter` (`⌘Enter`)
+  al escribir, se lo manda ya: el agente lo lee antes de su siguiente paso, tras los resultados de
+  sus herramientas, y sigue trabajando con él. Mientras espera sale como «Sent» sobre el composer;
+  al leerlo entra en la conversación como tuyo, entre los pasos. Si la ejecución acaba antes de otro
+  paso, vuelve a la cabeza de la cola y sale (o se devuelve) con ella.
 - **Recuperar prompts**: ↑ con el composer vacío trae el último mensaje que enviaste en la sesión;
   más ↑, los anteriores, y ↓ vuelve hacia el más nuevo y, pasado éste, al composer vacío. En cuanto
   editas el texto recuperado es un borrador normal y las flechas mueven el cursor.

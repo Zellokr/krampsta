@@ -150,7 +150,10 @@ impl AgentEngine for AnthropicEngine {
                 paragraphs.next_step();
                 let results = steps::run_calls(&ctx, &calls).await?;
                 messages.push(json!({"role": "assistant", "content": step.blocks}));
-                messages.push(json!({"role": "user", "content": results.iter().map(tool_result).collect::<Vec<_>>()}));
+                let mut content: Vec<_> = results.iter().map(tool_result).collect();
+                // What the user wrote meanwhile, after the results in the same turn.
+                content.extend(ctx.take_steering().into_iter().map(|text| json!({"type": "text", "text": text})));
+                messages.push(json!({"role": "user", "content": content}));
             }
             Err(steps::too_many_steps())
         })

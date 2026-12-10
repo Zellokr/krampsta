@@ -26,7 +26,8 @@ pub async fn propose(
 ) -> Result<(String, Usage), AgentError> {
     let (events, received) = std::sync::mpsc::channel();
     let (session, run) = (SessionId(0), RunId(0));
-    let ctx = RunContext::new(session, run, events, Arc::new(|| {}), cancel, None, Default::default());
+    let ctx =
+        RunContext::new(session, run, events, Arc::new(|| {}), cancel, None, Default::default(), Default::default());
     let history =
         vec![Message::new(MessageId(0), MessageRole::System, COMMIT_PROMPT), Message::user(MessageId(1), context)];
     let request = RunRequest { session, run, history, effort: None };

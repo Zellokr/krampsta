@@ -123,6 +123,8 @@ pub async fn summarize(
         ctx.cancellation().child_token(),
         None,
         Default::default(),
+        // Its own: what the user writes meanwhile is for the run, not for the summary.
+        Default::default(),
     );
     let history =
         vec![Message::new(MessageId(0), MessageRole::System, SUMMARY_PROMPT), Message::user(MessageId(1), transcript)];

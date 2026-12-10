@@ -91,6 +91,14 @@ pub fn queued(index: usize) -> String {
 pub fn queued_remove(index: usize) -> String {
     format!("krampsta-composer-queued-remove-{index}")
 }
+/// The button that sends queued message `index` to the agent now (`queue.rs`).
+pub fn queued_steer(index: usize) -> String {
+    format!("krampsta-composer-queued-steer-{index}")
+}
+/// A message sent to the agent that it hasn't read yet, over the composer.
+pub fn steering(index: usize) -> String {
+    format!("krampsta-composer-steering-{index}")
+}
 
 /// The dialog that asks to allow a command (rune-kit keys its panel `<key>-dialog`), and its
 /// buttons.

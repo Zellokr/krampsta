@@ -232,6 +232,11 @@ impl Session {
                 let summary = Message { run: Some(run), ..Message::new(id, MessageRole::Summary, summary.clone()) };
                 self.messages.insert(at, summary);
             }
+            AgentEvent::Steered { text, .. } => {
+                // Marked with its run: written during it, not a prompt that started one.
+                let id = self.mint_message_id();
+                self.messages.push(Message { run: Some(run), ..Message::user(id, text.clone()) });
+            }
             // Changes belong to the project, not the conversation: the app keeps them.
             AgentEvent::ChangeProposed { .. } => return false,
             AgentEvent::Completed { .. } => self.finish(AgentStatus::Completed),
@@ -337,6 +342,28 @@ mod tests {
         );
         let unknown = AgentEvent::Compacted { run, summary: "x".into(), before: MessageId(99) };
         assert!(!s.apply(&unknown), "no such message: nothing changes");
+    }
+
+    #[test]
+    fn a_steer_goes_between_the_steps_it_came_between() {
+        let mut s = session();
+        let run = RunId(1);
+        s.submit("Fix the build", run).unwrap();
+        s.apply(&AgentEvent::Started { run });
+        s.apply(&AgentEvent::TextDelta { run, text: "Looking".into() });
+        s.apply(&AgentEvent::Steered { run, text: "Only the lib".into() });
+        s.apply(&AgentEvent::TextDelta { run, text: "Done".into() });
+        let roles: Vec<_> = s.messages.iter().map(|m| (m.role, m.content.as_str(), m.run)).collect();
+        assert_eq!(
+            roles,
+            [
+                (MessageRole::User, "Fix the build", None),
+                (MessageRole::Assistant, "Looking", Some(run)),
+                (MessageRole::User, "Only the lib", Some(run)),
+                (MessageRole::Assistant, "Done", Some(run)),
+            ]
+        );
+        assert!(s.status.is_running(), "the run goes on");
     }
 
     #[test]

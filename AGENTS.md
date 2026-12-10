@@ -79,6 +79,8 @@ Errores que ya costaron tiempo, con su arreglo. Añade aquí el siguiente, en un
   por petición), espera de forma cancelable y comprueba `ctx.check_cancelled()`. **No** emite
   `Started` ni eventos terminales (los pone el host) y nunca bloquea un hilo de tokio. Las
   instrucciones salen de `steps::instructions(&ctx)`; el bucle tiene el tope `steps::MAX_STEPS`.
+  Tras los resultados de cada ronda de herramientas, añade `ctx.take_steering()` como mensajes del
+  usuario antes de la petición siguiente (lo que el usuario escribió mientras tanto).
 - Las herramientas nunca escriben: `edit_file` propone y sólo `Toolbox::write`, al aceptar desde
   el panel, toca el disco (comprobando que el archivo sigue como se propuso).
 - Permisos: `Toolbox::check` dice `Allow`, `Ask` o `Deny` antes de ejecutar; las reglas viven en

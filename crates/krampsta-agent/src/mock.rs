@@ -89,7 +89,12 @@ impl AgentEngine for MockAgent {
                 image: None,
             });
 
-            let reply = reply_for(&prompt, request.history.len());
+            // What the user wrote meanwhile, read before the next step as a real engine does.
+            let steered = ctx.take_steering();
+            let mut reply = reply_for(&prompt, request.history.len());
+            if !steered.is_empty() {
+                reply = format!("Noted: {}. {reply}", steered.join("; "));
+            }
             for chunk in chunks(&reply) {
                 ctx.check_cancelled()?;
                 ctx.text(chunk);

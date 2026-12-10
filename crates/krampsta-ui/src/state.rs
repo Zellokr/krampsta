@@ -589,6 +589,9 @@ impl KrampstaApp {
                     if event.is_terminal() {
                         self.forget_approvals(event.run());
                     }
+                    if let AgentEvent::Steered { text, .. } = &event {
+                        self.steered(e.session, text);
+                    }
                     let applied = self.session_mut(e.session).is_some_and(|s| s.apply(&event));
                     changed |= applied;
                     if applied && event.is_terminal() {
@@ -603,7 +606,8 @@ impl KrampstaApp {
                     }
                     // Saved at each step's end, not per word: a crash mid-run keeps the
                     // finished steps, and no frame writes.
-                    let step_ended = matches!(event, AgentEvent::ToolCallFinished { .. }) || event.is_terminal();
+                    let step_ended = matches!(event, AgentEvent::ToolCallFinished { .. } | AgentEvent::Steered { .. })
+                        || event.is_terminal();
                     if applied && event.is_terminal() {
                         // Behind, the window calls the person back.
                         self.needs_attention(e.session);

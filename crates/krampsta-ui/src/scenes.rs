@@ -34,6 +34,25 @@ pub fn plan(s: &mut KrampstaApp) {
 }
 
 /// Two messages written while the agent works, waiting above the composer for the run to end.
+/// Writing to the agent while it works: one message it read between its steps, in the
+/// conversation; one sent that waits for its next step; one queued for after.
+pub fn steer(s: &mut KrampstaApp) {
+    let run = staged(s, "Find where the configuration is loaded");
+    apply(
+        s,
+        &[
+            AgentEvent::TextDelta { run, text: "Looking through the workspace for `Config::load`.".into() },
+            AgentEvent::Steered { run, text: "Only under crates/, vendor/ is someone else's".into() },
+            AgentEvent::TextDelta { run, text: "Only `crates/`, then. It is loaded in".into() },
+        ],
+    );
+    s.catch_up();
+    let id = s.selected;
+    s.view_mut(id).steering = vec!["And say where the defaults come from".into()];
+    s.view_mut(id).queued = vec!["Then add a test for a missing config file".into()];
+    s.focus_composer(id);
+}
+
 pub fn queued(s: &mut KrampstaApp) {
     let run = staged(s, "Find where the configuration is loaded");
     apply(s, &[AgentEvent::TextDelta { run, text: "Looking through the workspace for".into() }]);

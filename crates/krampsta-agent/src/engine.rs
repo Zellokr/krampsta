@@ -112,7 +112,11 @@ pub struct RunContext {
     tools: Option<Arc<dyn Toolbox>>,
     specs: Arc<[ToolSpec]>,
     approvals: Approvals,
+    steering: Steering,
 }
+
+/// What the user wrote to each run while it worked, waiting for its engine's next step.
+pub(crate) type Steering = Arc<Mutex<HashMap<RunId, Vec<String>>>>;
 
 /// Calls waiting for the user, by run and call, each with the channel its answer goes down.
 pub(crate) type Approvals = Arc<Mutex<HashMap<(RunId, ToolCallId), oneshot::Sender<Decision>>>>;
@@ -123,6 +127,7 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl RunContext {
+    #[expect(clippy::too_many_arguments, reason = "the host's shared pieces, passed once where it builds a run")]
     pub(crate) fn new(
         session: SessionId,
         run: RunId,
@@ -131,9 +136,10 @@ impl RunContext {
         cancel: CancellationToken,
         tools: Option<Arc<dyn Toolbox>>,
         approvals: Approvals,
+        steering: Steering,
     ) -> Self {
         let specs = tools.as_ref().map_or_else(|| Arc::from([]), |t| t.specs());
-        RunContext { session, run, events, notify, cancel, tools, specs, approvals }
+        RunContext { session, run, events, notify, cancel, tools, specs, approvals, steering }
     }
 
     /// A context with no audience and no tools, for engine tests that drive `run` by hand.
@@ -147,6 +153,7 @@ impl RunContext {
             CancellationToken::new(),
             tools,
             Approvals::default(),
+            Steering::default(),
         );
         (ctx, rx)
     }
@@ -270,6 +277,22 @@ impl RunContext {
     fn stopped(&self, call: ToolCall) -> AgentError {
         self.tool_finished(ToolResult { call_id: call.id, output: "Stopped.".into(), is_error: true, image: None });
         AgentError::Cancelled
+    }
+
+    /// What the user wrote to this run since the last call, oldest first, each now part of the
+    /// conversation ([`AgentEvent::Steered`]). An engine calls it between steps, after the
+    /// tool results, and sends them to the model as the user's messages.
+    pub fn take_steering(&self) -> Vec<String> {
+        let texts = lock(&self.steering).remove(&self.run).unwrap_or_default();
+        for text in &texts {
+            self.emit(AgentEvent::Steered { run: self.run, text: text.clone() });
+        }
+        texts
+    }
+
+    /// Writes to this run, as [`crate::AgentHost::steer`] does (for engine tests).
+    pub fn steer(&self, text: impl Into<String>) {
+        lock(&self.steering).entry(self.run).or_default().push(text.into());
     }
 
     pub fn run(&self) -> RunId {

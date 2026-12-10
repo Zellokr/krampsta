@@ -182,6 +182,12 @@ impl AgentEngine for OpenAiEngine {
                 let added = messages.len();
                 messages.push(WireMessage::assistant(step.text, &calls));
                 messages.extend(results.into_iter().map(WireMessage::tool));
+                // What the user wrote meanwhile, for the next step.
+                messages.extend(ctx.take_steering().into_iter().map(|text| WireMessage {
+                    role: "user",
+                    content: Some(Cow::Owned(text)),
+                    ..WireMessage::default()
+                }));
                 fill.added(bytes(&messages[added..]));
             }
             Err(steps::too_many_steps())
