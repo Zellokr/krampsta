@@ -142,3 +142,36 @@ fn a_file_an_agent_read_goes_to_that_agents_session() {
     assert_eq!(rt.state.center, Center::Conversation);
     assert_eq!(rt.state.selected, reader[0]);
 }
+
+#[test]
+fn the_timeline_replays_its_session_on_the_map() {
+    let mut rt = scene("timeline");
+    let id = rt.state.selected;
+    click(&mut rt, keys::REPLAY_FROM_TIMELINE);
+    assert_eq!(rt.state.center, Center::Map);
+    let replay = rt.state.repo_map.replay.as_ref().unwrap();
+    assert_eq!(replay.session, id);
+    assert!(matches!(replay.play, krampsta_ui::map_replay::Play::Playing { .. }));
+    assert!(rt.find(keys::REPLAY).is_some(), "its bar under the map");
+}
+
+#[test]
+fn a_replay_plays_on_from_where_it_was_paused_and_closes() {
+    let mut rt = scene("map-replay");
+    let at = |rt: &Runtime<KrampstaApp>| rt.state.repo_map.replay.as_ref().map(|r| r.at);
+    assert_eq!(at(&rt), Some(4), "paused on its first change");
+    click(&mut rt, keys::REPLAY_PLAY);
+    for clock in [100.0, 100.7] {
+        rt.update(|s, tx| {
+            app::poll(s, clock, tx);
+        });
+    }
+    settle(&mut rt);
+    assert_eq!(at(&rt), Some(5), "a step later");
+    click(&mut rt, keys::REPLAY_CLOSE);
+    assert_eq!(at(&rt), None);
+    assert!(rt.find(keys::REPLAY).is_none());
+    // The selected session can be replayed again from the map's header.
+    click(&mut rt, keys::REPLAY_START);
+    assert_eq!(at(&rt), Some(0), "from the start");
+}

@@ -10,6 +10,7 @@ pub mod git;
 pub mod history;
 pub mod inspector;
 pub mod leader;
+pub mod map_replay;
 pub mod mcp;
 pub mod palette;
 pub mod repo_map;

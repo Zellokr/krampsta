@@ -42,6 +42,8 @@ pub struct RepoMap {
     pub zoom: ZoomPan,
     /// The file pressed last, its actions under the map.
     pub picked: Option<String>,
+    /// A session replayed on the map (`map_replay.rs`): its marks stand in for the live ones.
+    pub replay: Option<crate::map_replay::Replay>,
 }
 
 /// What the rectangles' colours say.
@@ -212,6 +214,9 @@ impl KrampstaApp {
 
     /// The marks of the files something happened to: a few dozen, worked out when the view runs.
     pub fn map_marks(&self) -> HashMap<&str, Mark> {
+        if let Some(replay) = &self.repo_map.replay {
+            return replay.marks();
+        }
         let review = self.review.proposals().iter().map(|c| (c.path.as_str(), Activity::Review, false));
         let agents = self.agent_map.files.iter().flat_map(|(path, m)| {
             let changed = m.changed.then_some((path.as_str(), Activity::Changed, m.now));
@@ -299,7 +304,7 @@ pub(crate) fn scene_activity(s: &mut KrampstaApp) {
 }
 
 /// The sample files' sizes, the tree built from them and the map in the middle.
-fn with_sizes(s: &mut KrampstaApp) {
+pub(crate) fn with_sizes(s: &mut KrampstaApp) {
     let sizes: Vec<u64> = s
         .files
         .paths

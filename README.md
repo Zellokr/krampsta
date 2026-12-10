@@ -50,6 +50,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   salen nombres que no cabían, con el texto siempre del mismo tamaño. Pulsar un archivo lo elige,
   y debajo del mapa salen su ruta y tamaño, «Mention in the message», «Show in Files» y un botón
   para ir a cada sesión que lo leyó o lo cambió.
+  **Repetir una sesión** en el mapa («Replay» en su cabecera, para la sesión elegida, o «Replay on
+  the map» en la línea de tiempo de una sesión): sus pasos uno tras otro, acelerados (1×, 2× o
+  4×), con los archivos encendiéndose según los leyó y cambió, el del paso con borde, el contexto
+  llenándose y el diff de cada cambio. Se pausa, se reanuda y se recorre con el deslizador.
 - **Varios proyectos a la vez**: abrir otra carpeta la añade como workspace sin cerrar las
   demás, y sus agentes siguen trabajando. Cada sesión usa las herramientas de su carpeta, y lo
   que propone espera en el panel de cambios de su workspace. Elegir una sesión pone su workspace

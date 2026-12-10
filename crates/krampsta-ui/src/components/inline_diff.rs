@@ -16,14 +16,18 @@ pub fn view(diff: &FileDiff, k: &Kit) -> El {
     view_lines(diff, MAX_LINES, k)
 }
 
-/// [`view`] showing at most `max` lines (an agent's card in the "Agents" view shows fewer).
-pub fn view_lines(diff: &FileDiff, max: usize, k: &Kit) -> El {
-    let lines = diff.hunks.iter().flat_map(|h| &h.lines);
-    let (added, removed) = lines.clone().fold((0, 0), |(a, r), l| match l.kind {
+/// The lines `diff` adds and removes.
+pub fn counts(diff: &FileDiff) -> (usize, usize) {
+    diff.hunks.iter().flat_map(|h| &h.lines).fold((0, 0), |(a, r), l| match l.kind {
         LineKind::Added => (a + 1, r),
         LineKind::Removed => (a, r + 1),
         LineKind::Context => (a, r),
-    });
+    })
+}
+
+/// [`view`] showing at most `max` lines (an agent's card in the "Agents" view shows fewer).
+pub fn view_lines(diff: &FileDiff, max: usize, k: &Kit) -> El {
+    let (added, removed) = counts(diff);
     let path = diff.new_path.as_deref().or(diff.old_path.as_deref()).unwrap_or_default();
     let (add_bg, add_ink) = theme::diff_line(k, true);
     let (del_bg, del_ink) = theme::diff_line(k, false);

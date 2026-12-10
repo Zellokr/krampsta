@@ -58,7 +58,8 @@ pub fn poll(s: &mut KrampstaApp, clock: f64, tx: &mut Tx) -> bool {
     // Settings that changed are saved once they settle (nothing visible changes).
     s.sync_prefs(clock, tx);
     // Then one frame's worth of the streaming reply (asks for the next frame while any waits).
-    s.step_pace(clock, tx) | landed
+    // And a session replayed on the map, a step at a time.
+    s.step_pace(clock, tx) | s.step_replay(clock, tx) | landed
 }
 
 pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -413,6 +414,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("agents-map", crate::agent_map::scene),
     ("repo-map", crate::repo_map::scene),
     ("repo-map-activity", crate::repo_map::scene_activity),
+    ("map-replay", crate::map_replay::scene),
     // The session's steps over the composer: its prompt, the calls, one failed.
     ("timeline", |s| {
         scene_tools(s);

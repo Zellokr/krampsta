@@ -257,6 +257,10 @@ lee aquí la sección de lo que vayas a tocar.
     reciben el arrastre con `on_drag` y lo pasan a `ZoomPan::handle_drag`: un `on_press` le
     quitaría el gesto al lienzo; si no se movió, es un clic que elige el archivo, `picked`, o
     encuadra la carpeta con `fit_rect`, que necesita `grows(true)` para pasar de escala 1).
+  - `map_replay.rs` (repetir una sesión en el mapa: `beats` saca sus pasos de los mensajes, con
+    el archivo de cada llamada y el contexto hasta ella, `replay::estimated_bytes`; `poll` avanza
+    con el reloj, `step_replay`, y pide el siguiente despertar; mientras dura, `map_marks` da sus
+    marcas en lugar de las de ahora. La barra va en `views/map_replay.rs`).
   - `agent_map.rs` (qué leyeron con `read_file` y cambiaron los agentes de este arranque en el
     workspace en pantalla, por ruta del árbol; se recalcula en `pump` sólo si cambia su sello, y
     `views/files.rs` lo pinta: ojo y `+/−` en archivos, ojo en carpetas).

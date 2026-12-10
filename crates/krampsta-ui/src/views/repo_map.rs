@@ -38,6 +38,8 @@ const CLICK_TRAVEL: f32 = 4.0;
 
 pub fn view(s: &KrampstaApp, k: &Kit) -> El {
     let root = &s.repo_map.root;
+    // A replay lights files by what the session did.
+    let color = if s.repo_map.replay.is_some() { ColorBy::Activity } else { s.repo_map.color };
     let mut line = format!("{} files · {}", root.files, size_text(root.size));
     if s.files.truncated {
         line.push_str(" · only the first ones");
@@ -48,7 +50,9 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         .items_center()
         .child(text("Repository map").font(k.ty.body_medium).color(k.c.text_strong))
         .child(text(line).font(k.ty.small).color(k.c.text_muted).grow(1.0).truncate().shrink().min_w(0.0))
-        .child(
+        .children(crate::views::map_replay::start_button(s, k))
+        // A replay colours by what its session did: no choice then.
+        .children(s.repo_map.replay.is_none().then(|| {
             SegmentedControl::new(&["Activity", "Kind"], Some(usize::from(s.repo_map.color == ColorBy::Kind)))
                 .label("Colour by")
                 .fit()
@@ -56,8 +60,8 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
                     s.set_map_color(if i == 1 { ColorBy::Kind } else { ColorBy::Activity });
                 })
                 .build(k)
-                .key(keys::REPO_MAP_COLOR),
-        );
+                .key(keys::REPO_MAP_COLOR)
+        }));
     let body = match &s.files.listing {
         Listing::Failed(why) => message(k, "Couldn't list the files", why),
         Listing::Ready if root.files == 0 => message(k, "No files", "This folder has no files to map."),
@@ -81,8 +85,9 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         .pt(20.0)
         .pb(20.0)
         .gap(12.0)
-        .child(col().w_full().gap(8.0).child(header).child(legend(s.repo_map.color, k)))
+        .child(col().w_full().gap(8.0).child(header).child(legend(color, s.repo_map.replay.is_some(), k)))
         .child(body)
+        .children(crate::views::map_replay::bar(s, k))
         .children(picked(s, k))
         .child(hint)
 }
@@ -99,7 +104,7 @@ fn area(s: &KrampstaApp, root: &Node, k: &Kit) -> El {
     let scale = s.repo_map.zoom.scale().max(0.01);
     let paint = Paint {
         k,
-        color: s.repo_map.color,
+        color: if s.repo_map.replay.is_some() { ColorBy::Activity } else { s.repo_map.color },
         marks: s.map_marks(),
         u: 1.0 / scale,
         picked: s.repo_map.picked.as_deref(),
@@ -408,7 +413,7 @@ fn kind(path: &str) -> Kind {
 }
 
 /// What each colour means.
-fn legend(color: ColorBy, k: &Kit) -> El {
+fn legend(color: ColorBy, replay: bool, k: &Kit) -> El {
     let swatch = |fill: Color, label: &'static str| {
         row()
             .gap(4.0)
@@ -424,7 +429,10 @@ fn legend(color: ColorBy, k: &Kit) -> El {
                 .items_center()
                 .child(rune::el().w(9.0).h(9.0).radius(2.0).border(1.5, k.c.text_strong))
                 .child(text("Being read now").font(k.ty.text_xsmall).color(k.c.text_muted));
-            Activity::ALL.iter().map(|a| swatch(activity_color(*a, k), a.label())).chain([now]).collect()
+            // A replay marks only what its session read and changed.
+            let shown = |a: &&Activity| !replay || matches!(a, Activity::Changed | Activity::Read);
+            let marks = Activity::ALL.iter().filter(shown).map(|a| swatch(activity_color(*a, k), a.label()));
+            marks.chain([now]).collect()
         }
     };
     row().key(keys::REPO_MAP_LEGEND).gap(10.0).items_center().flex_wrap().children(items)

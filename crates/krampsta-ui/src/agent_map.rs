@@ -36,7 +36,7 @@ pub struct AgentMap {
 }
 
 /// `path` as the tree names it: from the project root, `/` between folders, no `./`.
-fn tree_path(path: &str, root: Option<&std::path::Path>) -> String {
+pub(crate) fn tree_path(path: &str, root: Option<&std::path::Path>) -> String {
     let mut p = path.replace('\\', "/");
     if let Some(root) = root.map(|r| r.to_string_lossy().replace('\\', "/")) {
         let root = root.trim_start_matches("//?/");

@@ -104,7 +104,7 @@ pub fn chip(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>) -
         .hover(k.c.hover)
         .child(icon(&icons::TIMELINE, 14.0).color(k.c.text_faint))
         .child(text(count.to_string()).font(k.ty.small).color(k.c.text_faint));
-    let body = if open { list(s, x, k) } else { col() };
+    let body = if open { col().w_full().gap(8.0).child(list(s, x, k)).children(replay_button(x, k)) } else { col() };
     let built = Popover::new(keys::TIMELINE_MENU)
         .trigger(trigger)
         .title("Timeline")
@@ -124,15 +124,7 @@ pub fn chip(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>) -
 /// The steps in order, the latest at the bottom, scrolled to it.
 fn list(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
     let session = x.id;
-    let all = steps(x, |id| {
-        s.card_diffs.get(id).map(|d| {
-            d.hunks.iter().flat_map(|h| &h.lines).fold((0, 0), |(a, r), l| match l.kind {
-                rune_kit::diff::LineKind::Added => (a + 1, r),
-                rune_kit::diff::LineKind::Removed => (a, r + 1),
-                rune_kit::diff::LineKind::Context => (a, r),
-            })
-        })
-    });
+    let all = steps(x, |id| s.card_diffs.get(id).map(crate::components::inline_diff::counts));
     let rows = all.into_iter().enumerate().map(|(i, step)| {
         let (mark, ink): (&'static Icon, Color) = match step.kind {
             StepKind::Prompt => (&icons::SESSION, k.c.text_base),
@@ -183,6 +175,22 @@ fn list(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
         .scroll(rune::ScrollSpec { stick_bottom: true })
         .scroll_edge_fade(12.0)
         .child(col().w_full().gap(2.0).children(rows))
+}
+
+/// Replays the session on the repository map, if it called anything.
+fn replay_button(x: &Session, k: &Kit) -> Option<El> {
+    let session = x.id;
+    x.messages.iter().any(|m| !m.tool_calls.is_empty()).then(|| {
+        rune_kit::Button::new("Replay on the map")
+            .variant(rune_kit::ButtonVariant::Outline)
+            .control_size(rune_kit::ControlSize::Small)
+            .on_press(move |s: &mut KrampstaApp| {
+                s.view_mut(session).timeline_open = false;
+                s.replay_on_map(session);
+            })
+            .build(k)
+            .key(keys::REPLAY_FROM_TIMELINE)
+    })
 }
 
 #[cfg(test)]

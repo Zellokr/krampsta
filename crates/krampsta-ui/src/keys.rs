@@ -585,3 +585,14 @@ pub fn repo_map_block(path: &str) -> String {
 pub fn repo_map_session(id: krampsta_core::SessionId) -> String {
     format!("krampsta-repo-map-session-{id}")
 }
+
+/// A session replayed on the repository map (`views/map_replay.rs`): the header's button, the
+/// bar, its controls and the step on screen.
+pub const REPLAY_START: &str = "krampsta-replay-start";
+pub const REPLAY: &str = "krampsta-replay";
+pub const REPLAY_PLAY: &str = "krampsta-replay-play";
+pub const REPLAY_SLIDER: &str = "krampsta-replay-slider";
+pub const REPLAY_SPEED: &str = "krampsta-replay-speed";
+pub const REPLAY_CLOSE: &str = "krampsta-replay-close";
+pub const REPLAY_STEP: &str = "krampsta-replay-step";
+pub const REPLAY_FROM_TIMELINE: &str = "krampsta-replay-from-timeline";
