@@ -3,10 +3,16 @@
 //! A turn's calls and results live in its assistant message ([`Message::tool_calls`],
 //! [`Message::tool_results`]); [`turn`] puts them back between its text, in the order they came.
 //! Sending them again lets the model build on what it already read instead of reading it all
-//! again; how much of each goes back depends on the turn's age: the
-//! last [`RECENT_TURNS`] turns keep up to [`RECENT_OUTPUT_MAX`] bytes of each result, older ones
-//! a line or so ([`OLD_OUTPUT_MAX`]), which says what was looked at and that it can be looked
-//! at again, and turns older than [`FORGET_AFTER`] only their text. A recent turn spends at most
+//! again; how much of each goes back depends on the turn's age ([`ages`]): recent turns keep up
+//! to [`RECENT_OUTPUT_MAX`] bytes of each result, older ones a line or so ([`OLD_OUTPUT_MAX`]),
+//! which says what was looked at and that it can be looked at again, and the oldest only their
+//! text.
+//!
+//! Ages move in blocks of [`TURN_BLOCK`] turns, not one turn at a time, for the providers' prompt
+//! caches: a cache only serves a request whose start matches an earlier one's byte for byte, so
+//! shortening the turn that just got old would make every request pay again for everything
+//! after it. Within a block, earlier turns go as they went before; only the turn that just
+//! ended is shortened once (its results went whole while it ran). A recent turn spends at most
 //! [`RECENT_TURN_MAX`] on results, so one busy turn can't push the conversation out of
 //! [`HISTORY_BUDGET`], past which the engines drop whole turns.
 //!
@@ -31,6 +37,12 @@ pub fn numbered(images: &[std::sync::Arc<str>]) -> impl Iterator<Item = (Option<
     let label = images.len() > 1;
     images.iter().enumerate().map(move |(i, png)| (label.then(|| format!("Image #{}", i + 1)), png.as_ref()))
 }
+
+/// Turns grow old together, this many at a time: between blocks, the earlier turns go back
+/// unchanged and the providers' caches keep serving them.
+pub const TURN_BLOCK: usize = 4;
+/// Blocks before the recent turns whose calls still go back, shortened.
+pub const OLD_BLOCKS: usize = 2;
 
 /// Turns before the current one whose results go back nearly whole.
 pub const RECENT_TURNS: usize = 2;
@@ -80,18 +92,42 @@ pub fn estimated_bytes(history: &[Message]) -> usize {
         .sum()
 }
 
-/// How many user turns came after each message of `history` (0 for the current prompt and
-/// anything after it). An answer to the previous question is 1.
+/// How old each message of `history` is, as [`calls`] reads it: 0 for the current prompt and
+/// what follows it, then, in blocks of [`TURN_BLOCK`] turns counted from [`start`], recent (at most
+/// [`RECENT_TURNS`]), old (past it: shortened), or forgotten (past [`FORGET_AFTER`]: text only).
+/// The earlier turns are recent until [`TURN_BLOCK`] of them have ended; then they all turn old at
+/// once, and [`OLD_BLOCKS`] blocks later forgotten.
 pub fn ages(history: &[Message]) -> Vec<usize> {
-    let mut ages = vec![0; history.len()];
-    let mut later_users = 0;
-    for (age, message) in ages.iter_mut().zip(history).rev() {
-        *age = later_users;
-        if message.role == MessageRole::User {
-            later_users += 1;
-        }
-    }
-    ages
+    const RECENT: usize = 1;
+    const OLD: usize = RECENT_TURNS + 1;
+    const FORGOTTEN: usize = FORGET_AFTER + 1;
+    let from = start(history);
+    let users = history[from..].iter().filter(|m| m.role == MessageRole::User).count();
+    // The turns before the current one that have grown old, a whole block at a time.
+    let ended = users.saturating_sub(1);
+    let recent_from = ended / TURN_BLOCK * TURN_BLOCK;
+    let old_from = recent_from.saturating_sub(OLD_BLOCKS * TURN_BLOCK);
+    let mut turn = 0;
+    let mut seen_user = false;
+    history
+        .iter()
+        .enumerate()
+        .map(|(index, message)| {
+            if index < from {
+                return FORGOTTEN;
+            }
+            if message.role == MessageRole::User {
+                turn += usize::from(seen_user);
+                seen_user = true;
+            }
+            match turn {
+                t if t + 1 >= users => 0,
+                t if t >= recent_from => RECENT,
+                t if t >= old_from => OLD,
+                _ => FORGOTTEN,
+            }
+        })
+        .collect()
 }
 
 /// The calls `message` made that finished, in order, with what each returned. A call with no
@@ -215,7 +251,43 @@ mod tests {
             answered(4, &[]),
             Message::user(MessageId(5), "now"),
         ];
-        assert_eq!(ages(&history), [2, 2, 1, 1, 0]);
+        assert_eq!(ages(&history), [1, 1, 1, 1, 0], "the first block: all recent");
+    }
+
+    /// What each earlier turn of a conversation with `turns` prompts sends again.
+    fn sent(turns: u64) -> Vec<Vec<String>> {
+        let mut history = Vec::new();
+        for t in 0..turns {
+            history.push(Message::user(MessageId(t * 2), format!("ask {t}")));
+            if t + 1 < turns {
+                history.push(answered(t * 2 + 1, &[("a", "{}", Some(&"x".repeat(2000)))]));
+            }
+        }
+        let ages = ages(&history);
+        history
+            .iter()
+            .zip(ages)
+            .filter(|(m, _)| m.role == MessageRole::Assistant)
+            .map(|(m, age)| turn(m, age).iter().map(|s| format!("{s:?}")).collect())
+            .collect()
+    }
+
+    #[test]
+    fn earlier_turns_go_back_unchanged_until_a_block_of_them_grows_old() {
+        // Within a block, each prompt resends the turns before it as they went (the cache keeps
+        // serving them); only the block's end shortens them, all at once.
+        let mut rewrites = Vec::new();
+        for turns in 2..=24 {
+            let (before, now) = (sent(turns - 1), sent(turns));
+            let kept = before.iter().zip(&now).take_while(|(a, b)| a == b).count();
+            if kept < before.len() {
+                rewrites.push(turns - 1);
+            }
+        }
+        assert_eq!(rewrites, [4, 8, 12, 16, 20], "once every {TURN_BLOCK} turns");
+        let last = sent(24);
+        assert!(last[0].iter().all(|s| !s.contains("Call")), "the oldest go as text only");
+        assert!(last[last.len() - 1][0].contains(&"x".repeat(2000)), "the last ended turn goes whole");
     }
 
     #[test]
