@@ -163,6 +163,9 @@ lee aquí la sección de lo que vayas a tocar.
   - `drop.rs` (archivos soltados en el composer con `El::on_drop_files`: una imagen va al hilo de
     imágenes, `Job::DraftFile`, que convierte un JPEG en PNG; un archivo del proyecto se menciona con
     `mention_in_draft`, que comparte con la vista «Files»).
+  - `plan_pill.rs` (la pastilla del plan arriba de la conversación: el último `update_plan` desde
+    el último mensaje del usuario, si el agente trabaja o quedan pasos; se calcula en `pump` y al
+    mostrar la sesión, con sello, y vive en `SessionView::plan` con si está desplegada).
   - `slash.rs` (`/` al principio del composer: los comandos de `keymap::Command` con su nombre
     `keymap.json` con guiones, `/compact`, y las skills que da `Toolbox::skills`, leídas al abrir el
     proyecto con `guidance::read_all`; la lista se calcula al editar el borrador y vive en

@@ -425,3 +425,7 @@ pub const SLASH: &str = "krampsta-slash";
 pub fn slash_item(index: usize) -> String {
     format!("krampsta-slash-{index}")
 }
+
+/// The agent's plan over the conversation (`plan_pill.rs`), and its steps when unfolded.
+pub const PLAN_PILL: &str = "krampsta-plan-pill";
+pub const PLAN_STEPS: &str = "krampsta-plan-steps";

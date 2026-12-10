@@ -39,6 +39,7 @@ pub mod palette;
 pub mod panes;
 pub mod pastes;
 pub mod picker;
+pub mod plan_pill;
 pub mod prefs;
 pub mod projects;
 pub mod queue;

@@ -452,6 +452,7 @@ impl KrampstaApp {
             self.focus_composer(id);
             // Its context ring, worked out now rather than in the view.
             self.refresh_context();
+            self.refresh_plans();
         }
     }
 
@@ -635,6 +636,8 @@ impl KrampstaApp {
         changed |= self.refresh_touched();
         // And how much of the context its conversation takes.
         changed |= self.refresh_context();
+        // And the agent's plan over the conversation.
+        changed |= self.refresh_plans();
         changed
     }
 }

@@ -53,6 +53,8 @@ pub struct SessionView {
     pub(crate) touched: crate::touched::Touched,
     /// How much of the context its conversation takes (`context.rs`).
     pub(crate) context: crate::context::ContextUse,
+    /// The agent's plan over the conversation, and whether its steps show (`plan_pill.rs`).
+    pub(crate) plan: crate::plan_pill::PlanPill,
 }
 
 impl Default for SessionView {
@@ -76,6 +78,7 @@ impl Default for SessionView {
             slash_closed: false,
             touched: crate::touched::Touched::default(),
             context: crate::context::ContextUse::default(),
+            plan: crate::plan_pill::PlanPill::default(),
         }
     }
 }

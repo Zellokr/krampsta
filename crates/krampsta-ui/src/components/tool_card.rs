@@ -117,21 +117,35 @@ fn plan_card(call: &ToolCall, plan: &Plan, outcome: Outcome, k: &Kit) -> El {
         .child(text(format!("{done}/{total}")).font(k.ty.small).color(k.c.text_muted))
         .child(el().grow(1.0))
         .child(status);
-    let steps = plan.steps.iter().map(|step| {
-        let (mark, ink, font) = match step.status {
-            StepStatus::Completed => (icon(&icons::CIRCLE_CHECK, 14.0).color(k.c.icon_muted), k.c.text_faint, k.ty.ui),
-            StepStatus::InProgress => {
-                (icon(&icons::CHEVRON_RIGHT, 14.0).color(theme::accent(k.dark)), k.c.text_base, k.ty.ui_medium)
-            }
-            StepStatus::Pending => (icon(&icons::DASH, 14.0).color(k.c.icon_weaker), k.c.text_muted, k.ty.ui),
-        };
-        row().w_full().gap(8.0).items_center().child(mark).child(text(step.text.clone()).font(font).color(ink).wrap())
-    });
-    let mut list = col().key(keys::plan(&call.id)).w_full().gap(6.0).px(12.0).pb(12.0).children(steps);
+    let mut list = col().key(keys::plan(&call.id)).w_full().gap(6.0).px(12.0).pb(12.0).children(plan_steps(plan, k));
     if let Some(note) = &plan.note {
         list = list.child(text(note.clone()).font(k.ty.small).color(k.c.text_faint).wrap().mt(2.0));
     }
     col().w_full().radius(k.radius.md).fill(k.c.layer_01).border(1.0, k.c.border_weak).child(header).child(list)
+}
+
+/// A plan's steps, one row each with a mark for where it stands.
+pub(crate) fn plan_steps(plan: &Plan, k: &Kit) -> Vec<El> {
+    plan.steps
+        .iter()
+        .map(|step| {
+            let (mark, ink, font) = match step.status {
+                StepStatus::Completed => {
+                    (icon(&icons::CIRCLE_CHECK, 14.0).color(k.c.icon_muted), k.c.text_faint, k.ty.ui)
+                }
+                StepStatus::InProgress => {
+                    (icon(&icons::CHEVRON_RIGHT, 14.0).color(theme::accent(k.dark)), k.c.text_base, k.ty.ui_medium)
+                }
+                StepStatus::Pending => (icon(&icons::DASH, 14.0).color(k.c.icon_weaker), k.c.text_muted, k.ty.ui),
+            };
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(mark)
+                .child(text(step.text.clone()).font(font).color(ink).wrap())
+        })
+        .collect()
 }
 
 /// Lines of live output a running call shows.

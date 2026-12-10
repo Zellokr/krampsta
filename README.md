@@ -160,6 +160,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Plan visible**: en una tarea de varios pasos, el agente lleva un plan con `update_plan` y el
   chat lo muestra como una lista: lo hecho, lo que está haciendo y lo que queda, actualizada en
   cada paso. No necesita permiso ni toca archivos.
+  Mientras trabaja o quedan pasos, una pastilla arriba de la conversación dice «Plan 2/4 · el paso
+  en curso»; al pulsarla despliega todos los pasos. Desaparece al terminar o al escribir otra cosa.
 - **Modo yolo**: el interruptor «Yolo» sobre el composer lo activa en esa sesión, que lo recuerda
   entre arranques. Mientras está activo, lo que pediría permiso (comandos, herramientas MCP, leer
   un archivo de secretos) se permite sin preguntar, y los cambios de `edit_file` se escriben al

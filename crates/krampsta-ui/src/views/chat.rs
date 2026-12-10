@@ -21,6 +21,7 @@ pub fn view(s: &KrampstaApp, id: SessionId, k: &Kit, layer: &mut Vec<El>) -> El 
         Some(session) => (empty_state(k), session.status.is_running()),
         None => (empty_state(k), false),
     };
+    let plan = crate::plan_pill::view(s, id, k);
     let scroll = col()
         .key(keys::TRANSCRIPT_SCROLL)
         .w_full()
@@ -35,9 +36,16 @@ pub fn view(s: &KrampstaApp, id: SessionId, k: &Kit, layer: &mut Vec<El>) -> El 
             view.far_up = far;
             changed
         })
-        .child(col().w_full().items_center().px(28.0).pt(24.0).pb(16.0).child(content));
-    // The scroll, with the button floating over its bottom edge while it is far up.
+        // Room above the first message for the plan pill, when there is one.
+        .child(
+            col().w_full().items_center().px(28.0).pt(if plan.is_some() { 52.0 } else { 24.0 }).pb(16.0).child(content),
+        );
+    // The scroll, with the plan floating over its top edge and the button over its bottom one
+    // while it is far up.
     let mut area = col().w_full().grow(1.0).min_h(0.0).child(scroll);
+    if let Some(plan) = plan {
+        area = area.child(plan);
+    }
     if s.views.get(&id).is_some_and(|v| v.far_up) {
         area = area.child(jump_to_latest(id, k));
     }
