@@ -52,6 +52,9 @@ pub struct OpenAiEngine {
     model: String,
     client: reqwest::Client,
     name: String,
+    /// Sends the session's `prompt_cache_key`: only OpenAI's own API takes it (others may refuse
+    /// a field they don't know).
+    cache_key: bool,
 }
 
 impl OpenAiEngine {
@@ -66,12 +69,14 @@ impl OpenAiEngine {
     /// as "<label> · <model>".
     pub fn with_client(config: OpenAiConfig, client: reqwest::Client, label: &str) -> Result<Self, AgentError> {
         let access = Arc::new(StaticAccess::new(&config.base_url, config.api_key.as_deref())?);
-        Ok(Self::with_access(access, &config.model, client, label))
+        let mut engine = Self::with_access(access, &config.model, client, label);
+        engine.cache_key = config.base_url.trim_end_matches('/') == DEFAULT_BASE_URL;
+        Ok(engine)
     }
 
     /// An engine whose server and credentials come from `access` on every request.
     pub fn with_access(access: Arc<dyn Access>, model: &str, client: reqwest::Client, label: &str) -> Self {
-        OpenAiEngine { access, model: model.to_owned(), client, name: format!("{label} · {model}") }
+        OpenAiEngine { access, model: model.to_owned(), client, name: format!("{label} · {model}"), cache_key: false }
     }
 }
 
@@ -221,6 +226,7 @@ impl OpenAiEngine {
             messages,
             tools,
             tool_choice: (last && !tools.is_empty()).then_some("none"),
+            prompt_cache_key: self.cache_key.then(|| steps::cache_key(ctx.session())),
         };
         let body = serde_json::to_vec(&body)
             .map_err(|e| AgentError::Provider(format!("could not encode the request: {e}")))?;
@@ -439,6 +445,9 @@ struct ChatRequest<'a> {
     /// `none` in a run's last request; otherwise the server's default (`auto` with tools).
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_choice: Option<&'static str>,
+    /// The session's key ([`steps::cache_key`]), on OpenAI's own API.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_key: Option<String>,
 }
 
 /// A tool as Chat Completions declares it: `{"type": "function", "function": {…}}`.
@@ -655,6 +664,8 @@ mod tests {
     fn engine_name_says_which_server_and_model() {
         assert_eq!(OpenAiEngine::new(cfg(DEFAULT_BASE_URL, None)).unwrap().name(), "OpenAI · m");
         assert_eq!(OpenAiEngine::new(cfg("http://localhost:8080/v1", None)).unwrap().name(), "OpenAI-compatible · m");
+        assert!(OpenAiEngine::new(cfg(DEFAULT_BASE_URL, None)).unwrap().cache_key);
+        assert!(!OpenAiEngine::new(cfg("http://localhost:8080/v1", None)).unwrap().cache_key);
     }
 
     #[test]
@@ -702,6 +713,7 @@ mod tests {
                 messages,
                 tools: &[],
                 tool_choice: None,
+                prompt_cache_key: None,
             })
             .unwrap()
             .len()

@@ -250,6 +250,7 @@ fn a_recorded_stream_becomes_streamed_text_and_completes() {
     assert_eq!(body["stream"], true);
     assert_eq!(body["stream_options"], serde_json::json!({ "include_usage": true }));
     assert_eq!(body["messages"], serde_json::json!([{ "role": "user", "content": "say hello" }]));
+    assert_eq!(body.get("prompt_cache_key"), None, "only OpenAI's own API takes it");
 }
 
 #[test]

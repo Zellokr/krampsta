@@ -43,6 +43,13 @@ pub fn instructions(ctx: &RunContext) -> String {
     out
 }
 
+/// The key a session's requests carry (`prompt_cache_key`, `session_id`) so the provider sends
+/// them to where it cached the earlier ones: a prompt cache only helps a request that lands on the
+/// machine holding its prefix. Session ids come from the clock, so keys don't repeat.
+pub fn cache_key(session: krampsta_core::SessionId) -> String {
+    format!("krampsta-{session}")
+}
+
 /// Requests one run may make before Krampsta stops it: a model calling tools in circles would
 /// otherwise spend tokens forever.
 pub const MAX_STEPS: usize = 50;

@@ -86,6 +86,7 @@ impl AgentEngine for ResponsesEngine {
             let reasoning = reasoning(&shape);
             let tools: Vec<Value> = ctx.tool_specs().iter().map(wire_tool).collect();
             let mut input = input(&request.history, steps::instructions(&ctx));
+            let cache_key = steps::cache_key(ctx.session());
             let mut paragraphs = Paragraphs::default();
             for number in 0..MAX_STEPS {
                 let endpoint = tokio::select! {
@@ -104,7 +105,7 @@ impl AgentEngine for ResponsesEngine {
                     steps::wrap_up(output);
                 }
                 trim_history(&mut input);
-                let mut request = Request::new(&self.model, &input, &reasoning, &tools);
+                let mut request = Request::new(&self.model, &input, &reasoning, &tools, &cache_key);
                 if last {
                     request.tool_choice = "none";
                 }
@@ -114,7 +115,9 @@ impl AgentEngine for ResponsesEngine {
                     .client
                     .post(endpoint.url("responses"))
                     .headers(endpoint.headers)
-                    .header("content-type", "application/json");
+                    .header("content-type", "application/json")
+                    // As Codex words it: the session the request belongs to.
+                    .header("session_id", cache_key.as_str());
                 if shape.lite {
                     req = req.header(crate::chatgpt::RESPONSES_LITE_HEADER, "true");
                 }
@@ -190,6 +193,9 @@ struct Request<'a> {
     include: [&'static str; 1],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     tools: &'a [Value],
+    /// The session's key ([`steps::cache_key`]): its requests go where the earlier ones are cached.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    prompt_cache_key: &'a str,
 }
 
 impl<'a> Request<'a> {
@@ -198,6 +204,7 @@ impl<'a> Request<'a> {
         input: &'a [Value],
         reasoning: &'a serde_json::Map<String, Value>,
         tools: &'a [Value],
+        prompt_cache_key: &'a str,
     ) -> Self {
         Request {
             model,
@@ -209,6 +216,7 @@ impl<'a> Request<'a> {
             reasoning,
             include: ["reasoning.encrypted_content"],
             tools,
+            prompt_cache_key,
         }
     }
 }
@@ -493,7 +501,7 @@ mod tests {
     /// The first request of a run without tools, as JSON.
     fn body(model: &str, history: &[Message], shape: &ModelShape) -> Value {
         let (input, reasoning) = (input(history, INSTRUCTIONS.into()), reasoning(shape));
-        serde_json::to_value(Request::new(model, &input, &reasoning, &[])).unwrap()
+        serde_json::to_value(Request::new(model, &input, &reasoning, &[], "krampsta-ses7")).unwrap()
     }
 
     #[test]
@@ -503,7 +511,7 @@ mod tests {
         let (input, reasoning) =
             (input(&[Message::user(MessageId(1), "hi")], INSTRUCTIONS.into()), reasoning(&ModelShape::default()));
         let tools = [wire_tool(&spec)];
-        let with = serde_json::to_value(Request::new("m", &input, &reasoning, &tools)).unwrap();
+        let with = serde_json::to_value(Request::new("m", &input, &reasoning, &tools, "")).unwrap();
         assert_eq!(
             with["tools"],
             json!([{"type": "function", "name": "search", "description": "Find", "parameters": {"type": "object"}, "strict": false}])

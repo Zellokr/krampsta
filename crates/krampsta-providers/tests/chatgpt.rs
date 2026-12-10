@@ -209,6 +209,9 @@ fn a_chatgpt_plan_signs_in_lists_models_replies_and_refreshes_after_a_restart() 
         assert!(headers.contains("authorization: bearer e30."), "{headers}");
         let body: serde_json::Value = serde_json::from_str(body).unwrap();
         assert_eq!((body["model"].as_str(), body["store"].as_bool()), (Some("gpt-6-sol"), Some(false)));
+        // Every request of the session names it, so it lands where the earlier ones are cached.
+        assert_eq!(body["prompt_cache_key"], "krampsta-ses1");
+        assert!(headers.contains("session_id: krampsta-ses1"), "{headers}");
         // Worded as the catalog describes gpt-6-sol: a Responses Lite model, high effort.
         assert!(headers.contains("x-openai-internal-codex-responses-lite: true"), "{headers}");
         assert_eq!(
