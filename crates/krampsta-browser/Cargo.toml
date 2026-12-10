@@ -20,6 +20,9 @@ process-wrap = { version = "10", default-features = false, features = ["tokio1",
 tempfile = "3"
 serde.workspace = true
 serde_json.workspace = true
+# Screencast frames come as JPEG, base64.
+base64.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 # CREATE_NO_WINDOW, as krampsta-mcp; the same version process-wrap uses.
 [target.'cfg(windows)'.dependencies]

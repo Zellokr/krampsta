@@ -1,5 +1,6 @@
 //! Screens and panes.
 
+pub mod browser;
 pub mod changes;
 pub mod chat;
 pub mod diagram;

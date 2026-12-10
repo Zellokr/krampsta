@@ -17,6 +17,7 @@ pub mod approvals;
 pub mod attach;
 pub mod attention;
 pub mod branches;
+pub mod browser;
 pub mod changes;
 pub mod comments;
 pub mod commit;

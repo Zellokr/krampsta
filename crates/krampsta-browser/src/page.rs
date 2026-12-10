@@ -114,6 +114,13 @@ impl Tab {
         Ok(self.evaluate("location.href").await?.as_str().unwrap_or_default().to_owned())
     }
 
+    /// The page's address and title.
+    pub async fn place(&self) -> Result<(String, String), String> {
+        let at: Value = self.evaluate("({ url: location.href, title: document.title })").await?;
+        let text = |key: &str| at[key].as_str().unwrap_or_default().to_owned();
+        Ok((text("url"), text("title")))
+    }
+
     /// The page's address and title, for a short answer.
     pub async fn whereabouts(&self) -> Result<String, String> {
         let at: Value = self.evaluate("({ url: location.href, title: document.title })").await?;

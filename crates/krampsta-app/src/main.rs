@@ -177,6 +177,10 @@ fn main() {
             let browser = krampsta_browser::Browser::new()
                 .inspect_err(|why| eprintln!("krampsta: {why}; the agent runs without its browser"))
                 .ok();
+            if let Some(browser) = &browser {
+                // The right panel's "Browser" view shows what it shows.
+                app = app.with_browser(browser.clone());
+            }
             let opener = mcp.map(|mcp| Arc::new(Opener { mcp, browser }));
             app = match &opener {
                 Some(opener) => app.with_opener(opener.clone()),

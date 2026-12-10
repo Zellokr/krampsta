@@ -402,6 +402,8 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
         });
     }),
     ("files", crate::files::scene),
+    ("browser", crate::browser::scene),
+    ("browser-empty", crate::browser::scene_empty),
     ("mention", crate::mentions::scene),
     ("touched", crate::touched::scene),
     ("context", crate::context::scene),

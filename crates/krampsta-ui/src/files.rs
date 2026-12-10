@@ -20,6 +20,8 @@ pub enum Inspector {
     Git,
     /// The project's files.
     Files,
+    /// The agent's browser, live (`browser.rs`).
+    Browser,
 }
 
 /// Where the list of files is.

@@ -8,19 +8,23 @@
 //! Opening a page, clicking and typing ask the user unless a `tools` rule allows them; reading
 //! the page and taking its picture don't (the page is one the user let it open).
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
-use krampsta_agent::{Access, Approval, Call, CancellationToken, ToolOutput, ToolSpec, Toolbox};
+use krampsta_agent::{
+    Access, Approval, BrowserAction, BrowserState, BrowserView, Call, CancellationToken, Notifier, ToolOutput,
+    ToolSpec, Toolbox,
+};
 use krampsta_core::ToolImage;
 use serde::Deserialize;
 use serde_json::json;
 
 pub mod cdp;
 pub mod launch;
+mod live;
 pub mod page;
 
-use cdp::{CLOSED, Cdp};
-use launch::Launched;
+use cdp::CLOSED;
+use live::Shared;
 use page::{Tab, Target};
 
 pub const OPEN: &str = "browser_open";
@@ -31,18 +35,13 @@ pub const SCREENSHOT: &str = "browser_screenshot";
 /// The most of what is typed that the user is shown when asked.
 const SHOWN_TEXT: usize = 200;
 
-/// The browser while it runs, and the page it shows.
-struct Live {
-    tab: Tab,
-    /// Last: the page's socket closes before the process is killed.
-    _launched: Launched,
-}
-
 /// Something done in the page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Op {
     /// Go to the address (already checked by [`check_url`]) and read the page.
     Open(String),
+    /// Go to the address (already checked), without reading the page: the user's, from the panel.
+    Go(String),
     Read,
     Click(Target),
     Type {
@@ -70,6 +69,10 @@ impl Op {
                 tab.goto(&url).await?;
                 tab.read().await?
             }
+            Op::Go(url) => {
+                tab.goto(&url).await?;
+                tab.whereabouts().await?
+            }
             Op::Read => tab.read().await?,
             Op::Click(target) => tab.click(&target).await?,
             Op::Type { target, text, clear, submit } => tab.type_text(&target, &text, clear, submit).await?,
@@ -90,10 +93,8 @@ impl Op {
 /// The agent's browser. Cheap until first used.
 pub struct Browser {
     runtime: Option<tokio::runtime::Runtime>,
-    live: Arc<tokio::sync::Mutex<Option<Live>>>,
+    shared: Arc<Shared>,
     specs: Arc<[ToolSpec]>,
-    /// The page's address after the last call, for what the user is asked.
-    at: Arc<Mutex<String>>,
 }
 
 impl Browser {
@@ -105,38 +106,18 @@ impl Browser {
             .enable_all()
             .build()
             .map_err(|e| format!("the browser's runtime can't start: {e}"))?;
-        Ok(Arc::new(Browser { runtime: Some(runtime), live: Arc::default(), specs: specs(), at: Arc::default() }))
+        Ok(Arc::new(Browser { runtime: Some(runtime), shared: Arc::default(), specs: specs() }))
     }
 
-    /// Runs `op` on the page (starting the browser if it isn't running) and waits for it on
-    /// this (blocking) thread; stops waiting when `cancel` fires.
     /// Does `op` on the page (starting the browser if it isn't running) and waits for it on
     /// this (blocking) thread; stops waiting when `cancel` fires.
     pub fn perform(&self, op: Op, cancel: &CancellationToken) -> Result<Done, String> {
         let runtime = self.runtime.as_ref().ok_or("the browser has closed")?;
-        let (live, at, cancel) = (self.live.clone(), self.at.clone(), cancel.clone());
+        let (shared, cancel) = (self.shared.clone(), cancel.clone());
         let (reply, answer) = std::sync::mpsc::sync_channel(1);
         runtime.spawn(async move {
-            let work = async {
-                let mut guard = live.lock().await;
-                let running = guard.as_ref().is_some_and(|l| l.tab.cdp.is_open());
-                if !running {
-                    // A browser that closed (or crashed) is started afresh.
-                    *guard = None;
-                    let launched = launch::start().await?;
-                    let cdp = Cdp::connect(&launched.socket).await?;
-                    let tab = Tab::open(cdp).await?;
-                    *guard = Some(Live { tab, _launched: launched });
-                }
-                let Some(running) = guard.as_ref() else { return Err(CLOSED.to_owned()) };
-                let done = op.on(&running.tab).await;
-                if let Ok(url) = running.tab.url().await {
-                    *at.lock().unwrap_or_else(PoisonError::into_inner) = url;
-                }
-                done
-            };
             let done = tokio::select! {
-                done = work => done,
+                done = shared.run(op) => done,
                 () = cancel.cancelled() => Err("stopped".to_owned()),
             };
             // The receiver is gone only if the call was abandoned: nobody is left to tell.
@@ -146,8 +127,8 @@ impl Browser {
     }
 
     fn at(&self) -> String {
-        let at = self.at.lock().unwrap_or_else(PoisonError::into_inner);
-        if at.is_empty() { "the browser's page".to_owned() } else { at.clone() }
+        let url = self.shared.url();
+        if url.is_empty() { "the browser's page".to_owned() } else { url }
     }
 }
 
@@ -155,12 +136,73 @@ impl Drop for Browser {
     fn drop(&mut self) {
         let Some(runtime) = self.runtime.take() else { return };
         // The browser is killed inside the runtime its process belongs to.
-        if let Ok(mut live) = self.live.try_lock() {
-            let _inside = runtime.enter();
-            live.take();
-        }
+        let _inside = runtime.enter();
+        self.shared.close();
+        drop(_inside);
         runtime.shutdown_background();
     }
+}
+
+impl BrowserView for Browser {
+    fn version(&self) -> u64 {
+        self.shared.version()
+    }
+
+    fn state(&self) -> BrowserState {
+        self.shared.state()
+    }
+
+    fn set_notifier(&self, notify: Notifier) {
+        self.shared.set_notifier(notify);
+    }
+
+    fn watch(&self, on: bool) {
+        let Some(runtime) = &self.runtime else { return };
+        let _inside = runtime.enter();
+        self.shared.watch(on);
+    }
+
+    /// What the user does from the panel: no permission asked (it is theirs to do).
+    fn act(&self, action: BrowserAction) {
+        let Some(runtime) = &self.runtime else { return };
+        let op = match action {
+            BrowserAction::Go(typed) => match address(&typed) {
+                Ok(url) => Op::Go(url),
+                Err(why) => return self.shared.change(|s| s.problem = Some(why)),
+            },
+            BrowserAction::Back => Op::History(-1),
+            BrowserAction::Forward => Op::History(1),
+            BrowserAction::Reload => Op::History(0),
+        };
+        let shared = self.shared.clone();
+        shared.change(|s| {
+            s.loading = true;
+            s.problem = None;
+        });
+        runtime.spawn(async move {
+            let done = shared.run(op).await;
+            shared.change(|s| {
+                s.loading = false;
+                s.problem = done.err();
+            });
+        });
+    }
+}
+
+/// What the user typed as an address: `https://` added when it has no scheme (`http://` for
+/// this machine), then checked as [`check_url`] does.
+pub fn address(typed: &str) -> Result<String, String> {
+    let typed = typed.trim();
+    if typed.is_empty() || typed.contains(char::is_whitespace) {
+        return Err("type a web address, like localhost:3000 or example.com".into());
+    }
+    if typed.contains("://") {
+        return check_url(typed);
+    }
+    let local = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]
+        .iter()
+        .any(|h| typed.strip_prefix(h).is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/'])));
+    check_url(&format!("{}://{typed}", if local { "http" } else { "https" }))
 }
 
 #[derive(Deserialize)]
@@ -383,5 +425,25 @@ mod tests {
     fn long_text_is_cut_for_the_user() {
         assert_eq!(short("abc"), "abc");
         assert_eq!(short(&"x".repeat(SHOWN_TEXT + 5)).chars().count(), SHOWN_TEXT + 1);
+    }
+
+    #[test]
+    fn a_typed_address_gets_its_scheme() {
+        assert_eq!(address("localhost:3000").unwrap(), "http://localhost:3000");
+        assert_eq!(address("127.0.0.1/app").unwrap(), "http://127.0.0.1/app");
+        assert_eq!(address("example.com").unwrap(), "https://example.com");
+        assert_eq!(address("localhostel.com").unwrap(), "https://localhostel.com");
+        assert_eq!(address(" http://a.test ").unwrap(), "http://a.test");
+        assert!(address("rust borrow checker").is_err());
+        assert!(address("file:///etc/passwd").is_err());
+    }
+
+    #[test]
+    fn the_window_sees_what_it_asked_fail() {
+        let browser = Browser::new().unwrap();
+        browser.act(BrowserAction::Go("not an address".into()));
+        let state = browser.state();
+        assert!(state.problem.unwrap().contains("type a web address"));
+        assert!(!state.running, "nothing started for it");
     }
 }

@@ -2221,7 +2221,9 @@ dependencies = [
 name = "krampsta-browser"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "futures-util",
+ "image",
  "krampsta-agent",
  "krampsta-core",
  "process-wrap",

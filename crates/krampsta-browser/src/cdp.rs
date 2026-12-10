@@ -66,6 +66,8 @@ impl Cdp {
                 let Ok(value) = serde_json::from_str::<Value>(&text) else { continue };
                 dispatch(value, &answers, &said);
             }
+            // Listeners learn the browser is gone (they may hold no other sign of it).
+            let _ = said.send(Event { session: None, method: CLOSED_EVENT.to_owned(), params: Value::Null });
             let waiting: Vec<_> = answers.lock().unwrap_or_else(PoisonError::into_inner).drain().collect();
             for (_, waiter) in waiting {
                 // Nobody waits any more if the call was abandoned: nothing to tell.
@@ -113,6 +115,9 @@ impl Cdp {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
     }
 }
+
+/// The event every listener gets last, once the socket has closed.
+pub const CLOSED_EVENT: &str = "Krampsta.closed";
 
 /// What a failed call says once the browser is gone.
 pub const CLOSED: &str = "the browser closed";

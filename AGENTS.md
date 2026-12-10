@@ -11,7 +11,7 @@ usa.
 - `krampsta-core` — dominio puro (sesiones, mensajes, eventos). `Session::apply` es la única forma
   de cambiar una sesión a partir de eventos.
 - `krampsta-agent` — contratos (`AgentEngine`, `Toolbox`, `EngineCatalog`, `SessionStore`,
-  `ToolServers`) y `AgentHost` (tokio; canal + notificador hacia la UI).
+  `ToolServers`, `BrowserView`) y `AgentHost` (tokio; canal + notificador hacia la UI).
 - `krampsta-providers` — motores reales (OpenAI, Responses/ChatGPT, Copilot) y `Catalog`.
 - `krampsta-tools` — las herramientas sobre la carpeta del proyecto (`Workspace`) y los permisos.
 - `krampsta-mcp` — servidores MCP y `ToolSet` (las herramientas del proyecto más las suyas).

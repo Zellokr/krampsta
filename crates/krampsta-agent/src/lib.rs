@@ -13,6 +13,7 @@
 //!
 //! This crate knows nothing about the UI framework.
 
+mod browser;
 mod catalog;
 pub mod command;
 pub mod commit;
@@ -29,6 +30,7 @@ mod store;
 pub mod title;
 mod tools;
 
+pub use browser::{BrowserAction, BrowserFrame, BrowserState, BrowserView, FixedBrowser};
 pub use catalog::{
     Account, DeviceCode, EngineCatalog, KeySource, LoginPrompt, MOCK_MODEL, MOCK_PROVIDER, MockCatalog, Provider,
     ProviderKind, Selection,

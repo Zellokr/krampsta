@@ -44,8 +44,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   como archivo aparte (`images/` junto a las sesiones).
 - **Panel derecho**: los cambios que propone el agente, como diff (`rune-kit` `DiffView`): cada
   archivo se acepta o rechaza entero desde su cabecera, y cada bloque desde debajo;
-  se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera elige la vista con tres iconos
-  (± **Changes**, la rama **Git** y la carpeta **Files**; el nombre sale al pasar el ratón y lo
+  se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera elige la vista con cuatro iconos
+  (± **Changes**, la rama **Git**, la carpeta **Files** y el globo **Browser**; el nombre sale al pasar el ratón y lo
   leen los lectores de pantalla). **Git** muestra lo que difiere
   del último commit (preparado o no, y los archivos sin seguimiento), en un diff de sólo lectura
   que lee `git`; los binarios o los muy grandes sólo se nombran. Encima, la rama en que estás: elegir otra la
@@ -66,6 +66,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   de archivos del proyecto (`Tree` de rune-kit), como lo deja `.gitignore`, con un filtro y una marca
   en los archivos (y carpetas) con cambios propuestos; abrir un archivo (doble clic o Enter) añade
   su ruta al mensaje.
+  **Browser** (líder + `U`) muestra en directo la página del navegador del agente, encajada en el
+  panel, con su título en la cabecera; atrás, adelante, recargar y una barra de dirección para abrir
+  tú una página (`localhost:3000` va por `http`, lo demás por `https`). Sólo se retransmite mientras
+  la vista está a la vista. Por ahora la página no responde al ratón ni al teclado del panel.
 - **MockAgent**: al enviar un mensaje publica `Started`, «piensa», llama a una herramienta
   simulada (`list_files`), transmite la respuesta palabra a palabra y termina con `Completed`.
   Un mensaje que empieza por `/fail` simula un fallo; **Stop** cancela la ejecución.

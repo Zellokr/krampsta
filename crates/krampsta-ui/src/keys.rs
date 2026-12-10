@@ -453,3 +453,12 @@ pub fn slash_item(index: usize) -> String {
 /// The agent's plan over the conversation (`plan_pill.rs`), and its steps when unfolded.
 pub const PLAN_PILL: &str = "krampsta-plan-pill";
 pub const PLAN_STEPS: &str = "krampsta-plan-steps";
+
+/// The "Browser" view (`views/browser.rs`): its bar, the page, the empty state, what failed.
+pub const BROWSER_BACK: &str = "krampsta-browser-back";
+pub const BROWSER_FORWARD: &str = "krampsta-browser-forward";
+pub const BROWSER_RELOAD: &str = "krampsta-browser-reload";
+pub const BROWSER_ADDRESS: &str = "krampsta-browser-address";
+pub const BROWSER_PAGE: &str = "krampsta-browser-page";
+pub const BROWSER_EMPTY: &str = "krampsta-browser-empty";
+pub const BROWSER_PROBLEM: &str = "krampsta-browser-problem";

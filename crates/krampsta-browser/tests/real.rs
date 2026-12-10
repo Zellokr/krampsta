@@ -68,3 +68,48 @@ fn the_agent_reads_types_clicks_and_sees_the_page() {
     let back = browser.perform(Op::History(-1), &cancel).unwrap().text;
     assert!(back.starts_with("Greeter"), "{back}");
 }
+
+#[test]
+#[ignore = "needs Edge or Chrome"]
+fn the_window_watches_the_page_live_and_steers_it() {
+    use krampsta_agent::{BrowserAction, BrowserView};
+    use std::time::{Duration, Instant};
+
+    let address = serve();
+    let browser = Browser::new().unwrap();
+    let woken = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = woken.clone();
+    browser.set_notifier(std::sync::Arc::new(move || _ = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+    browser.watch(true);
+    let typed = address.trim_start_matches("http://").to_owned();
+    browser.act(BrowserAction::Go(typed));
+
+    let wait = |what: &str, done: &dyn Fn(&krampsta_agent::BrowserState) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let state = browser.state();
+            if done(&state) {
+                return state;
+            }
+            assert!(Instant::now() < deadline, "never {what}: {state:?}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let state = wait("showed the page", &|s| s.frame.is_some() && !s.loading && s.title == "Greeter");
+    assert_eq!(state.url, address);
+    let frame = state.frame.unwrap();
+    assert_eq!((frame.width, frame.height), (1280, 800));
+    assert!(state.running && state.problem.is_none());
+    assert!(woken.load(std::sync::atomic::Ordering::SeqCst) > 0, "the window was woken");
+
+    // The agent changes the page: a new picture follows on its own.
+    let cancel = CancellationToken::new();
+    let typed = Op::Type { target: Target::Selector("#name".into()), text: "Ada".into(), clear: true, submit: false };
+    browser.perform(typed, &cancel).unwrap();
+    wait("sent a new picture", &|s| s.frame.as_ref().is_some_and(|f| !f.same(&frame)));
+
+    browser.act(BrowserAction::Go(format!("{address}other")));
+    wait("followed the link", &|s| s.url.ends_with("/other") && !s.loading);
+    browser.act(BrowserAction::Back);
+    wait("went back", &|s| s.url == address && !s.loading);
+}

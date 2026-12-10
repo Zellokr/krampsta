@@ -36,6 +36,7 @@ pub enum Command {
     ShowChanges,
     ShowGit,
     ShowFiles,
+    ShowBrowser,
     Split,
     CloseTab,
     Reopen,
@@ -50,7 +51,7 @@ pub enum Command {
 
 impl Command {
     /// Every command, in the order the palette lists them.
-    pub const ALL: [Command; 20] = [
+    pub const ALL: [Command; 21] = [
         Command::NewSession,
         Command::OpenFolder,
         Command::Palette,
@@ -61,6 +62,7 @@ impl Command {
         Command::ShowChanges,
         Command::ShowGit,
         Command::ShowFiles,
+        Command::ShowBrowser,
         Command::Split,
         Command::CloseTab,
         Command::Reopen,
@@ -86,6 +88,7 @@ impl Command {
             Command::ShowChanges => "show_changes",
             Command::ShowGit => "show_git",
             Command::ShowFiles => "show_files",
+            Command::ShowBrowser => "show_browser",
             Command::Split => "split",
             Command::CloseTab => "close_tab",
             Command::Reopen => "reopen",
@@ -112,6 +115,7 @@ impl Command {
             Command::ShowChanges => "Show the proposed changes",
             Command::ShowGit => "Show what differs from the last commit (Git)",
             Command::ShowFiles => "Show the project's files",
+            Command::ShowBrowser => "Show the agent's browser",
             Command::Split => "Split the conversation",
             Command::CloseTab => "Close the tab",
             Command::Reopen => "Reopen the last closed tab or folder",
@@ -359,6 +363,7 @@ impl Default for Keymap {
             ('c', C::ShowChanges),
             ('g', C::ShowGit),
             ('e', C::ShowFiles),
+            ('u', C::ShowBrowser),
             ('s', C::Split),
             ('w', C::CloseTab),
             ('t', C::Reopen),
@@ -481,6 +486,7 @@ impl KrampstaApp {
             Command::ShowChanges => self.show_inspector(Inspector::Changes),
             Command::ShowGit => self.show_inspector(Inspector::Git),
             Command::ShowFiles => self.show_inspector(Inspector::Files),
+            Command::ShowBrowser => self.show_inspector(Inspector::Browser),
             Command::Split => {
                 self.screen = Screen::Chat;
                 self.toggle_split();

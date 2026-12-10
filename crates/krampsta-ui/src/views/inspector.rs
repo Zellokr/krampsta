@@ -1,6 +1,7 @@
 //! The right-hand panel: a header that switches between "Changes" (the diff to review,
 //! `views/changes.rs`), "Git" (what differs from the last commit, `views/git.rs`) and "Files"
-//! (the project's files, `views/files.rs`), and the view chosen.
+//! (the project's files, `views/files.rs`) and "Browser" (the agent's browser, live,
+//! `views/browser.rs`), and the view chosen.
 
 use rune::{El, Tx, col, el, row};
 use rune_kit::{Kit, SegmentedControl};
@@ -9,16 +10,17 @@ use crate::components::icons;
 use crate::files::Inspector;
 use crate::keys;
 use crate::state::KrampstaApp;
-use crate::views::{changes, files, git};
+use crate::views::{browser, changes, files, git};
 
 pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     let index = match s.inspector {
         Inspector::Changes => 0,
         Inspector::Git => 1,
         Inspector::Files => 2,
+        Inspector::Browser => 3,
     };
     let tabs = SegmentedControl::icons_only(
-        &[("Changes", &icons::REVIEW), ("Git", &icons::BRANCH), ("Files", &icons::FOLDER)],
+        &[("Changes", &icons::REVIEW), ("Git", &icons::BRANCH), ("Files", &icons::FOLDER), ("Browser", &icons::GLOBE)],
         Some(index),
     )
     .label("Right panel view")
@@ -26,6 +28,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         s.show_inspector(match i {
             1 => Inspector::Git,
             2 => Inspector::Files,
+            3 => Inspector::Browser,
             _ => Inspector::Changes,
         });
     })
@@ -36,6 +39,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         Inspector::Changes => (changes::counts(s, k), None),
         Inspector::Git => (git::counts(s, k), Some(git::refresh(k))),
         Inspector::Files => (None, Some(files::refresh(k))),
+        Inspector::Browser => (browser::title(s, k), None),
     };
     // In a narrow panel the counts give way (cut at the edge); the switch and the button don't.
     let info = info.map(|i| row().shrink().min_w(0.0).justify_end().clip_rounded(0.0).child(i));
@@ -53,6 +57,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         Inspector::Changes => changes::body(s, k),
         Inspector::Git => git::body(s, k, layer),
         Inspector::Files => files::body(s, k),
+        Inspector::Browser => browser::body(s, k),
     };
     col()
         .key(keys::CHANGES)
@@ -61,6 +66,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
             Inspector::Changes => "Changes",
             Inspector::Git => "Git",
             Inspector::Files => "Files",
+            Inspector::Browser => "Browser",
         })
         .w_full()
         .h_full()
