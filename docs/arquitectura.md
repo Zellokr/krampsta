@@ -248,7 +248,10 @@ lee aquí la sección de lo que vayas a tocar.
     `repo_map.rs` (el árbol de tamaños del mapa del repositorio, rehecho en `land_files` con los
     bytes que trae `ProjectFiles::sizes`, y `squarify`, el reparto en rectángulos casi cuadrados;
     `views/repo_map.rs` lo coloca en el tamaño que tuvo su área el fotograma anterior,
-    `rune::memo::layout_size`, como elementos con posición absoluta, hasta `MAX_BLOCKS`).
+    `rune::memo::layout_size`, como elementos con posición absoluta, hasta `MAX_BLOCKS`; por
+    actividad, `map_marks` junta en cada pasada de la vista lo que espera revisión, lo de
+    `agent_map` y `RepoMap::git`, las rutas del último diff de Git que `land_repo` le deja, y pide
+    ese diff si el mapa lo necesita y no está leído).
   - `agent_map.rs` (qué leyeron con `read_file` y cambiaron los agentes de este arranque en el
     workspace en pantalla, por ruta del árbol; se recalcula en `pump` sólo si cambia su sello, y
     `views/files.rs` lo pinta: ojo y `+/−` en archivos, ojo en carpetas).

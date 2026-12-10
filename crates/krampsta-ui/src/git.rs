@@ -66,6 +66,9 @@ impl KrampstaApp {
             self.repo.ask = self.next_ask();
             self.repo.listing = Listing::Stale;
             self.repo.branches.listing = Listing::Stale;
+            // The map's marks would be the old folder's: read again if it shows.
+            self.repo_map.git.clear();
+            self.read_map_git();
         }
     }
 
@@ -88,6 +91,8 @@ impl KrampstaApp {
                         )
                     })
                     .collect();
+                self.repo_map.git =
+                    repo.changes.iter().map(|c| c.path.clone()).chain(repo.skipped.iter().cloned()).collect();
                 self.repo.diff.set_files(files);
                 self.repo.skipped = repo.skipped;
                 self.repo.truncated = repo.truncated;

@@ -571,6 +571,8 @@ pub fn timeline_step(index: usize) -> String {
 pub const REPO_MAP: &str = "krampsta-repo-map";
 pub const REPO_MAP_AREA: &str = "krampsta-repo-map-area";
 pub const REPO_MAP_TOGGLE: &str = "krampsta-repo-map-toggle";
+pub const REPO_MAP_COLOR: &str = "krampsta-repo-map-color";
+pub const REPO_MAP_LEGEND: &str = "krampsta-repo-map-legend";
 
 pub fn repo_map_block(path: &str) -> String {
     format!("krampsta-repo-map-{path}")

@@ -101,7 +101,8 @@ impl KrampstaApp {
     /// are read again if they show, else when they next do.
     pub(crate) fn disk_changed(&mut self) {
         self.repo_changed();
-        if self.inspector == Inspector::Files && self.changes.is_open() {
+        let shown = self.inspector == Inspector::Files && self.changes.is_open();
+        if shown || self.center == crate::center::Center::Map {
             self.refresh_files();
         } else {
             // A request still in flight is out of date too.

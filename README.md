@@ -39,9 +39,12 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   el composer); si ha terminado, es su siguiente mensaje.
 - **Mapa del repositorio** (`Ctrl+Shift+M`/`⇧⌘M`, líder y `m`, o su botón de la barra superior):
   en lugar de la conversación, todos los archivos del proyecto (los que lista «Files») como
-  rectángulos cuya área es su tamaño, dentro del de su carpeta, coloreados por tipo (código,
-  tests, documentación, configuración, multimedia). Al pasar el ratón dice su ruta y su tamaño;
-  las carpetas demasiado pequeñas para abrirse salen como un bloque.
+  rectángulos cuya área es su tamaño, dentro del de su carpeta. «Activity» (por defecto) los colorea
+  por lo que les pasó, de lo más urgente a lo menos: espera revisión, lo cambió un agente, cambió
+  en Git o lo leyó un agente; con borde el que un agente lee ahora, y el resto apagado. «Kind» los
+  colorea por tipo (código, tests, documentación, configuración, multimedia). Al pasar el ratón
+  dice su ruta, su tamaño y qué le pasó; las carpetas demasiado pequeñas para abrirse salen como
+  un bloque, del color de lo más urgente que tienen dentro.
 - **Varios proyectos a la vez**: abrir otra carpeta la añade como workspace sin cerrar las
   demás, y sus agentes siguen trabajando. Cada sesión usa las herramientas de su carpeta, y lo
   que propone espera en el panel de cambios de su workspace. Elegir una sesión pone su workspace

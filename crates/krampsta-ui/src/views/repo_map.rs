@@ -1,16 +1,19 @@
 //! The repository map in the middle of the window: every file a rectangle whose area is its
-//! size, inside its folder's, coloured by kind. Laid out from the space the area got on the last
+//! size, inside its folder's, coloured by what happened to it (the agents' reads and changes, Git, the
+//! review) or by kind. Laid out from the space the area got on the last
 //! frame (`rune::memo::layout_size`), so it follows the window; the tree comes ready from
 //! `repo_map.rs`.
 
-use rune::{Color, El, col, oklch, row, text};
-use rune_kit::{Kit, Spinner};
+use std::collections::HashMap;
+
+use rune::{Color, El, Tx, col, oklch, row, text};
+use rune_kit::{Kit, SegmentedControl, Spinner};
 
 use crate::components::empty::Empty;
 use crate::components::icons;
 use crate::files::Listing;
 use crate::keys;
-use crate::repo_map::{Node, size_text, squarify};
+use crate::repo_map::{Activity, ColorBy, Mark, Node, size_text, squarify};
 use crate::state::KrampstaApp;
 use crate::theme;
 
@@ -34,11 +37,21 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         .gap(10.0)
         .items_center()
         .child(text("Repository map").font(k.ty.body_medium).color(k.c.text_strong))
-        .child(text(line).font(k.ty.small).color(k.c.text_muted).grow(1.0).truncate().shrink().min_w(0.0));
+        .child(text(line).font(k.ty.small).color(k.c.text_muted).grow(1.0).truncate().shrink().min_w(0.0))
+        .child(
+            SegmentedControl::new(&["Activity", "Kind"], Some(usize::from(s.repo_map.color == ColorBy::Kind)))
+                .label("Colour by")
+                .fit()
+                .on_pick(|s: &mut KrampstaApp, i: usize, _: &mut Tx| {
+                    s.set_map_color(if i == 1 { ColorBy::Kind } else { ColorBy::Activity });
+                })
+                .build(k)
+                .key(keys::REPO_MAP_COLOR),
+        );
     let body = match &s.files.listing {
         Listing::Failed(why) => message(k, "Couldn't list the files", why),
         Listing::Ready if root.files == 0 => message(k, "No files", "This folder has no files to map."),
-        Listing::Ready => area(root, k),
+        Listing::Ready => area(root, &Paint { k, color: s.repo_map.color, marks: s.map_marks() }),
         Listing::Stale | Listing::Loading => {
             col().w_full().grow(1.0).items_center().justify_center().child(Spinner::new().build(k))
         }
@@ -52,7 +65,7 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         .pt(20.0)
         .pb(24.0)
         .gap(14.0)
-        .child(col().w_full().gap(8.0).child(header).child(legend(k)))
+        .child(col().w_full().gap(8.0).child(header).child(legend(s.repo_map.color, k)))
         .child(body)
 }
 
@@ -62,17 +75,17 @@ fn message(k: &Kit, title: &str, why: &str) -> El {
 }
 
 /// The rectangles, laid out in the area's size on the last frame (none on the first).
-fn area(root: &Node, k: &Kit) -> El {
+fn area(root: &Node, paint: &Paint) -> El {
     let mut blocks = Vec::new();
     if let Some([w, h]) = rune::memo::layout_size(keys::REPO_MAP_AREA) {
         let mut budget = MAX_BLOCKS;
-        place(root, [0.0, 0.0, w, h], k, &mut budget, &mut blocks);
+        place(root, [0.0, 0.0, w, h], paint, &mut budget, &mut blocks);
     }
     col().key(keys::REPO_MAP_AREA).w_full().grow(1.0).min_h(0.0).clip_rounded(4.0).children(blocks)
 }
 
 /// `node`'s children inside `rect`, then what each folder holds inside its own.
-fn place(node: &Node, rect: [f32; 4], k: &Kit, budget: &mut usize, out: &mut Vec<El>) {
+fn place(node: &Node, rect: [f32; 4], paint: &Paint, budget: &mut usize, out: &mut Vec<El>) {
     let sizes: Vec<u64> = node.children.iter().map(|c| c.size).collect();
     for (child, r) in node.children.iter().zip(squarify(&sizes, rect)) {
         if r[2] < 2.0 || r[3] < 2.0 || *budget == 0 {
@@ -81,11 +94,11 @@ fn place(node: &Node, rect: [f32; 4], k: &Kit, budget: &mut usize, out: &mut Vec
         *budget -= 1;
         let opens = child.is_dir() && r[2] >= FOLDER_MIN[0] && r[3] >= FOLDER_MIN[1] && *budget > child.children.len();
         if opens {
-            out.push(folder(child, r, k));
+            out.push(folder(child, r, paint.k));
             let inner = [r[0] + 2.0, r[1] + FOLDER_HEAD, r[2] - 4.0, r[3] - FOLDER_HEAD - 2.0];
-            place(child, inner, k, budget, out);
+            place(child, inner, paint, budget, out);
         } else {
-            out.push(block(child, r, k));
+            out.push(block(child, r, paint));
         }
     }
 }
@@ -114,12 +127,23 @@ fn folder(node: &Node, r: [f32; 4], k: &Kit) -> El {
 }
 
 /// A file, or a folder too small to open: one filled block.
-fn block(node: &Node, r: [f32; 4], k: &Kit) -> El {
-    let (fill, help) = if node.is_dir() {
-        (k.c.surface_raised, format!("{}/ · {} files · {}", node.path, node.files, size_text(node.size)))
+fn block(node: &Node, r: [f32; 4], paint: &Paint) -> El {
+    let k = paint.k;
+    let (fill, mark, mut help) = if node.is_dir() {
+        let mark = paint.inside(&node.path);
+        let fill = mark.map_or(k.c.surface_raised, |m| k.c.surface_raised.mix(activity_color(m.activity, k), 0.8));
+        (fill, mark, format!("{}/ · {} files · {}", node.path, node.files, size_text(node.size)))
     } else {
-        (kind(&node.path).color(k.dark), format!("{} · {}", node.path, size_text(node.size)))
+        let (fill, mark) = paint.file(&node.path);
+        (fill, mark, format!("{} · {}", node.path, size_text(node.size)))
     };
+    if let Some(m) = mark {
+        help.push_str(" · ");
+        help.push_str(m.activity.label());
+        if m.now {
+            help.push_str(" · being read now");
+        }
+    }
     // A point of gap between neighbours.
     let mut el = col()
         .key(keys::repo_map_block(&node.path))
@@ -134,9 +158,57 @@ fn block(node: &Node, r: [f32; 4], k: &Kit) -> El {
         .py(3.0);
     if r[2] >= LABEL_MIN[0] && r[3] >= LABEL_MIN[1] {
         let name = if node.is_dir() { format!("{}/", node.name) } else { node.name.clone() };
-        el = el.child(text(name).font(k.ty.text_xsmall).color(k.c.text_base).truncate().shrink().min_w(0.0));
+        // Dark ink on a light fill (a bright mark, the light theme), light ink on a dark one.
+        let ink = if fill.to_oklab()[0] > 0.62 { oklch(0.24, 0.0, 0.0) } else { oklch(0.94, 0.0, 0.0) };
+        el = el.child(text(name).font(k.ty.text_xsmall).color(ink).truncate().shrink().min_w(0.0));
     }
-    el
+    // What an agent reads right now: outlined.
+    if mark.is_some_and(|m| m.now) { el.border(2.0, k.c.text_strong) } else { el }
+}
+
+/// What the rectangles are painted with: the kit, the colouring and the files' marks.
+struct Paint<'a> {
+    k: &'a Kit,
+    color: ColorBy,
+    marks: HashMap<&'a str, Mark>,
+}
+
+impl Paint<'_> {
+    /// A file's fill, and its mark if the map colours by activity.
+    fn file(&self, path: &str) -> (Color, Option<Mark>) {
+        let base = kind(path).color(self.k.dark);
+        if self.color == ColorBy::Kind {
+            return (base, None);
+        }
+        // Kinds dimmed below, so what happened stands out.
+        let dim = base.mix(self.k.c.surface_raised, 0.55);
+        match self.marks.get(path) {
+            Some(mark) => (dim.mix(activity_color(mark.activity, self.k), 0.8), Some(*mark)),
+            None => (dim, None),
+        }
+    }
+
+    /// The most pressing mark of a file inside folder `dir`, for a folder shown as one block.
+    fn inside(&self, dir: &str) -> Option<Mark> {
+        if self.color == ColorBy::Kind {
+            return None;
+        }
+        self.marks
+            .iter()
+            .filter(|(path, _)| path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/')))
+            .map(|(_, m)| *m)
+            .reduce(|a, b| Mark { activity: a.activity.min(b.activity), now: a.now || b.now })
+    }
+}
+
+/// The colour of what happened to a file.
+fn activity_color(activity: Activity, k: &Kit) -> Color {
+    match activity {
+        Activity::Review => k.c.warning.icon,
+        Activity::Changed => k.c.success.icon,
+        Activity::Git => oklch(0.62, 0.13, 255.0),
+        Activity::Read => oklch(0.58, 0.07, 195.0),
+    }
 }
 
 /// What a file is, by its name, for its colour.
@@ -200,14 +272,26 @@ fn kind(path: &str) -> Kind {
 }
 
 /// What each colour means.
-fn legend(k: &Kit) -> El {
-    row().gap(10.0).items_center().children(Kind::ALL.iter().map(|kind| {
+fn legend(color: ColorBy, k: &Kit) -> El {
+    let swatch = |fill: Color, label: &'static str| {
         row()
             .gap(4.0)
             .items_center()
-            .child(rune::el().w(9.0).h(9.0).radius(2.0).fill(kind.color(k.dark)))
-            .child(text(kind.label()).font(k.ty.text_xsmall).color(k.c.text_muted))
-    }))
+            .child(rune::el().w(9.0).h(9.0).radius(2.0).fill(fill))
+            .child(text(label).font(k.ty.text_xsmall).color(k.c.text_muted))
+    };
+    let items: Vec<El> = match color {
+        ColorBy::Kind => Kind::ALL.iter().map(|kind| swatch(kind.color(k.dark), kind.label())).collect(),
+        ColorBy::Activity => {
+            let now = row()
+                .gap(4.0)
+                .items_center()
+                .child(rune::el().w(9.0).h(9.0).radius(2.0).border(1.5, k.c.text_strong))
+                .child(text("Being read now").font(k.ty.text_xsmall).color(k.c.text_muted));
+            Activity::ALL.iter().map(|a| swatch(activity_color(*a, k), a.label())).chain([now]).collect()
+        }
+    };
+    row().key(keys::REPO_MAP_LEGEND).gap(10.0).items_center().flex_wrap().children(items)
 }
 
 #[cfg(test)]

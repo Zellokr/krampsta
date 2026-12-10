@@ -71,3 +71,20 @@ fn a_bigger_file_gets_a_bigger_rectangle() {
     };
     assert!(area("src/net/client.rs") > area("src/net/backoff.rs") * 2.0, "18.4 KB against 6.2 KB");
 }
+
+#[test]
+fn the_map_colours_by_activity_or_by_kind_as_picked() {
+    use krampsta_ui::repo_map::ColorBy;
+
+    let mut rt = scene("repo-map-activity");
+    assert_eq!(rt.state.repo_map.color, ColorBy::Activity);
+    let says = |rt: &Runtime<KrampstaApp>, words: &str| rt.elements().iter().any(|e| e.text.as_deref() == Some(words));
+    assert!(says(&rt, "Waiting for review"));
+    let [x, y, w, h] = rect(&rt, keys::REPO_MAP_COLOR);
+    // The second segment, "Kind".
+    rt.pointer_down(x + w * 0.75, y + h / 2.0);
+    rt.pointer_up(x + w * 0.75, y + h / 2.0);
+    settle(&mut rt);
+    assert_eq!(rt.state.repo_map.color, ColorBy::Kind);
+    assert!(says(&rt, "Tests") && !says(&rt, "Waiting for review"), "the legend says what the colours mean now");
+}

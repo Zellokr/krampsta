@@ -2,6 +2,8 @@
 //! folders' (a treemap). The tree of sizes is built once per file list (`files.rs` lands it);
 //! the view (`views/repo_map.rs`) lays it out in the space it gets with [`squarify`].
 
+use std::collections::{HashMap, HashSet};
+
 use crate::center::Center;
 use crate::files::Listing;
 use crate::state::KrampstaApp;
@@ -24,10 +26,57 @@ impl Node {
     }
 }
 
-/// The map's state: the tree of the last file list.
+/// The map's state: the tree of the last file list, how it colours files, and the files that
+/// differ from the last commit.
 #[derive(Debug, Default)]
 pub struct RepoMap {
     pub root: Node,
+    pub color: ColorBy,
+    /// From the last Git diff (`git.rs` lands it), as the tree names files.
+    pub git: HashSet<String>,
+}
+
+/// What the rectangles' colours say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ColorBy {
+    /// What happened to each file: the agents' work, Git, the review; kinds dimmed below.
+    #[default]
+    Activity,
+    /// What each file is: code, tests, docs...
+    Kind,
+}
+
+/// What happened to a file, the most pressing first: a file shows the first that holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Activity {
+    /// A change to it waits in the changes panel.
+    Review,
+    /// An agent changed it this launch.
+    Changed,
+    /// It differs from the last commit.
+    Git,
+    /// An agent read it this launch.
+    Read,
+}
+
+impl Activity {
+    pub const ALL: [Activity; 4] = [Activity::Review, Activity::Changed, Activity::Git, Activity::Read];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Activity::Review => "Waiting for review",
+            Activity::Changed => "Changed by agents",
+            Activity::Git => "Changed in Git",
+            Activity::Read => "Read by agents",
+        }
+    }
+}
+
+/// A file's mark on the map: what happened to it, and whether an agent reads it right now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub activity: Activity,
+    pub now: bool,
 }
 
 /// The tree of `paths` with their `sizes` (same order; a missing or empty one counts 1 byte, so
@@ -136,6 +185,39 @@ impl KrampstaApp {
         if self.center == Center::Map && self.files.listing == Listing::Stale {
             self.refresh_files();
         }
+        self.read_map_git();
+    }
+
+    /// Colours the map by `color`; by activity it needs the Git diff, read if it isn't.
+    pub fn set_map_color(&mut self, color: ColorBy) {
+        self.repo_map.color = color;
+        self.read_map_git();
+    }
+
+    /// Reads the Git diff for the map if it shows, colouring by activity, and the diff isn't read.
+    pub(crate) fn read_map_git(&mut self) {
+        let wants = self.center == Center::Map && self.repo_map.color == ColorBy::Activity;
+        if wants && self.repo.listing == Listing::Stale {
+            self.refresh_repo();
+        }
+    }
+
+    /// The marks of the files something happened to: a few dozen, worked out when the view runs.
+    pub fn map_marks(&self) -> HashMap<&str, Mark> {
+        let review = self.review.proposals().iter().map(|c| (c.path.as_str(), Activity::Review, false));
+        let agents = self.agent_map.files.iter().flat_map(|(path, m)| {
+            let changed = m.changed.then_some((path.as_str(), Activity::Changed, m.now));
+            let read = (!m.read_by.is_empty()).then_some((path.as_str(), Activity::Read, m.now));
+            changed.into_iter().chain(read)
+        });
+        let git = self.repo_map.git.iter().map(|path| (path.as_str(), Activity::Git, false));
+        let mut marks: HashMap<&str, Mark> = HashMap::new();
+        for (path, activity, now) in review.chain(agents).chain(git) {
+            let mark = marks.entry(path).or_insert(Mark { activity, now });
+            mark.activity = mark.activity.min(activity);
+            mark.now |= now;
+        }
+        marks
     }
 
     /// Builds the map's tree again from the file list just landed.
@@ -144,9 +226,28 @@ impl KrampstaApp {
     }
 }
 
-/// The `repo-map` scene: the sample project's files with sizes, the map in the middle.
+/// The `repo-map` scene: the sample project's files with sizes, the map in the middle coloured by
+/// kind.
 pub(crate) fn scene(s: &mut KrampstaApp) {
     crate::files::scene(s);
+    with_sizes(s);
+    s.repo_map.color = ColorBy::Kind;
+}
+
+/// The `repo-map-activity` scene: the `agents-map` scene's agents at work (one reading
+/// `src/net/client.rs` now, two changes waiting for review), two files changed in Git, and the
+/// map coloured by what happened.
+pub(crate) fn scene_activity(s: &mut KrampstaApp) {
+    crate::agent_map::scene(s);
+    with_sizes(s);
+    s.repo_map.git = ["tests/retry.rs", "docs/retry.md"].into_iter().map(str::to_owned).collect();
+    s.repo_map.color = ColorBy::Activity;
+    // Its question stays on its card: the still is the map.
+    s.approvals.clear();
+}
+
+/// The sample files' sizes, the tree built from them and the map in the middle.
+fn with_sizes(s: &mut KrampstaApp) {
     let sizes: Vec<u64> = s
         .files
         .paths
@@ -208,6 +309,33 @@ mod tests {
         // Squarified: no sliver.
         let worst = rects.iter().map(|r| (r[2] / r[3]).max(r[3] / r[2])).fold(0.0_f32, f32::max);
         assert!(worst < 3.0, "near square: {worst}");
+    }
+
+    #[test]
+    fn a_file_shows_its_most_pressing_mark_and_whether_it_is_read_now() {
+        use std::sync::Arc;
+
+        use krampsta_agent::{MockCatalog, MockConfig};
+
+        use crate::agent_map::Marks;
+
+        let mut app = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())));
+        for change in crate::sample::changes() {
+            app.propose(change);
+        }
+        let read_now = Marks { read_by: vec![app.selected], now: true, ..Marks::default() };
+        let changed = Marks { changed: true, adds: 3, ..Marks::default() };
+        app.agent_map.files.insert("src/net/backoff.rs".into(), read_now.clone());
+        app.agent_map.files.insert("src/lib.rs".into(), changed);
+        app.agent_map.files.insert("src/main.rs".into(), read_now);
+        app.repo_map.git = ["src/lib.rs", "tests/retry.rs"].into_iter().map(str::to_owned).collect();
+        let marks = app.map_marks();
+        let at = |p: &str| marks.get(p).copied();
+        assert_eq!(at("src/net/backoff.rs"), Some(Mark { activity: Activity::Review, now: true }), "review first");
+        assert_eq!(at("src/lib.rs"), Some(Mark { activity: Activity::Changed, now: false }), "before Git");
+        assert_eq!(at("tests/retry.rs"), Some(Mark { activity: Activity::Git, now: false }));
+        assert_eq!(at("src/main.rs"), Some(Mark { activity: Activity::Read, now: true }));
+        assert_eq!(at("README.md"), None);
     }
 
     #[test]
