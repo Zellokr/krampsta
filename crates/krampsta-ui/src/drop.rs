@@ -1,6 +1,7 @@
-//! Files dropped on the composer from another app: an image (PNG or JPEG) is attached, as a
-//! pasted one is; a file of the session's project is mentioned by its path, as picking it in
-//! the Files view does; anything else is refused, since the agent couldn't read it.
+//! Files dropped on the composer from another app (or picked with its +, `attach.rs`): each
+//! image (PNG or JPEG) is attached, as a pasted one is; a file of the session's project is
+//! mentioned by its path, as picking it in the Files view does, for the agent's tools to read;
+//! any other file goes in the message whole, if it is text (`attach.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +9,7 @@ use krampsta_core::SessionId;
 
 use crate::state::KrampstaApp;
 
-/// The images a drop attaches (one per message, as a paste).
+/// The images a drop attaches.
 const IMAGES: [&str; 3] = ["png", "jpg", "jpeg"];
 
 fn is_image(path: &Path) -> bool {
@@ -29,23 +30,14 @@ impl KrampstaApp {
             .session(session)
             .and_then(|x| x.project.clone())
             .or_else(|| self.project.as_ref().map(|p| p.root.clone()));
-        let mut refused = Vec::new();
-        let mut attached = false;
         for path in paths {
-            if is_image(path) && !attached {
+            if is_image(path) {
                 self.attach_image_file(session, path.clone());
-                attached = true;
             } else if let Some(name) = root.as_deref().and_then(|r| in_project(r, path)) {
                 self.mention_in_draft(session, &name);
             } else {
-                refused.push(
-                    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned()),
-                );
+                self.attach_text_file(session, path.clone());
             }
-        }
-        if !refused.is_empty() {
-            self.notice =
-                Some(format!("Only files of the project (and one image) can be dropped here: {}", refused.join(", ")));
         }
         self.focus_composer(session);
     }
@@ -73,7 +65,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn project_files_are_mentioned_and_outsiders_refused() {
+    fn project_files_are_mentioned_and_others_go_in_the_message() {
         let mut app = KrampstaApp::new(Arc::new(MockCatalog::default()));
         app.new_session();
         let id = app.sessions[0].id;
@@ -83,9 +75,22 @@ mod tests {
         assert_eq!(app.draft_of(id).text, "src/main.rs README.md ");
         assert_eq!(app.notice, None);
 
-        app.drop_files(id, &[PathBuf::from("/etc/hosts")]);
-        assert_eq!(app.notice.as_deref(), Some("Only files of the project (and one image) can be dropped here: hosts"));
+        // A file outside the project: its tools can't read it, so its text goes in the message.
+        let dir = tempfile::tempdir().unwrap();
+        let notes = dir.path().join("notes.txt");
+        std::fs::write(&notes, "deploy on friday\n").unwrap();
+        app.drop_files(id, std::slice::from_ref(&notes));
         assert_eq!(app.draft_of(id).text, "src/main.rs README.md ", "nothing mentioned");
+        for _ in 0..200 {
+            if app.views[&id].attaching == 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            app.land_images();
+        }
+        assert_eq!(app.pasted(id).len(), 1);
+        assert_eq!(app.pasted(id)[0].file.as_deref(), Some("notes.txt"));
+        assert!(app.draft_message(id).ends_with("```txt\ndeploy on friday\n```"), "{}", app.draft_message(id));
     }
 
     #[test]

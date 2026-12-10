@@ -95,8 +95,11 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         field = field.child(row().gap(10.0).wrap().children(previews));
     }
     if attaching > 0 {
-        let reading =
-            if attaching == 1 { "Reading the image…".to_owned() } else { format!("Reading {attaching} images…") };
+        let reading = if attaching == 1 {
+            "Reading the attachment…".to_owned()
+        } else {
+            format!("Reading {attaching} attachments…")
+        };
         field = field.child(text(reading).font(k.ty.small).color(k.c.text_faint));
     }
 
@@ -189,7 +192,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
                         .children(queued(s, session, k))
                         .child(field),
                 )
-                .child(action),
+                .child(row().gap(2.0).items_end().child(attach_button(session, k)).child(action)),
         )
         .child(
             row()
@@ -271,24 +274,38 @@ fn yolo_switch(session: SessionId, on: bool, k: &Kit) -> El {
 
 /// The attached image's preview, with a button that removes it.
 /// A long paste folded into a chip: pressing it puts the text in the field, its × drops it.
-fn chip(text: &str, index: usize, session: SessionId, k: &Kit) -> El {
-    let unfold = Button::new(crate::pastes::label(text))
+fn chip(paste: &crate::pastes::Paste, index: usize, session: SessionId, k: &Kit) -> El {
+    let unfold = Button::new(crate::pastes::label(paste))
         .icon(&icons::FILE)
         .variant(ButtonVariant::Outline)
         .control_size(ControlSize::Small)
-        .help("Show the pasted text in the field")
+        .help(if paste.file.is_some() { "Show the file in the field" } else { "Show the pasted text in the field" })
         .on_press(move |s: &mut KrampstaApp| s.unfold_paste(session, index))
         .build(k)
         .key(keys::composer_paste(index));
     let remove = IconButton::new(&icons::XMARK)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
-        .label("Remove the pasted text")
+        .label(if paste.file.is_some() { "Remove the attached file" } else { "Remove the pasted text" })
         .help("Remove")
         .on_press(move |s: &mut KrampstaApp| s.remove_paste(session, index))
         .build(k)
         .key(keys::composer_paste_remove(index));
     row().gap(2.0).items_center().child(unfold).child(remove)
+}
+
+/// The +: picks files to attach, as dropping them does (`attach.rs`).
+fn attach_button(session: SessionId, k: &Kit) -> El {
+    IconButton::new(&icons::PLUS)
+        .variant(IconButtonVariant::GhostMuted)
+        .label("Attach files")
+        .help("Attach files: images, or any text file by its path")
+        .on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| {
+            s.focus_session(session);
+            s.pick_attachments(session, tx);
+        })
+        .build(k)
+        .key(keys::COMPOSER_ATTACH)
 }
 
 /// One of the draft's images: its preview, its number when there are several (the text can

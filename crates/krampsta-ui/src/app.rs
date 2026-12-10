@@ -187,6 +187,7 @@ const SCENES: &[Scene] = &[
     ("interleaved", crate::scenes::interleaved),
     ("user-command", crate::scenes::user_command),
     ("pasted", crate::scenes::pasted),
+    ("attached-file", crate::scenes::attached_file),
     ("leader", |s| {
         // Ctrl+Space pressed: the keys that can follow, over the composer.
         s.leader_pending = true;

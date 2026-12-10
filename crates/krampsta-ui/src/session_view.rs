@@ -20,7 +20,7 @@ pub struct SessionView {
     pub draft: TextEdit,
     /// The images attached to the draft, once read, in order (#1, #2…).
     pub(crate) attachments: Vec<DraftImage>,
-    /// How many pasted or dropped images are still being read.
+    /// How many pasted or dropped images, and attached text files, are still being read.
     pub(crate) attaching: usize,
     /// The last draft sent with images, until its run ends.
     pub(crate) sent: Option<SentImage>,
@@ -41,7 +41,7 @@ pub struct SessionView {
     /// goes back down shows.
     pub(crate) far_up: bool,
     /// Long pastes folded into chips over the composer (`pastes.rs`), sent after its text.
-    pub(crate) pasted: Vec<String>,
+    pub(crate) pasted: Vec<crate::pastes::Paste>,
     /// Where each diagram in its replies was moved and zoomed to (`diagram_open.rs`).
     pub(crate) diagrams: HashMap<DiagramId, ZoomPan>,
     /// The `@word` being typed in its composer and the files it matches (`mentions.rs`).

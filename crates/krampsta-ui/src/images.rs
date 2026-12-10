@@ -69,6 +69,11 @@ enum Job {
         session: SessionId,
         path: std::path::PathBuf,
     },
+    /// A text file attached by its path (`attach.rs`).
+    TextFile {
+        session: SessionId,
+        path: std::path::PathBuf,
+    },
     Message {
         session: SessionId,
         message: MessageId,
@@ -80,6 +85,7 @@ enum Job {
 enum Done {
     Draft { session: SessionId, image: Result<DraftImage, &'static str> },
     Message { session: SessionId, message: MessageId, index: usize, thumb: Option<Pixels> },
+    Text { session: SessionId, paste: Result<crate::pastes::Paste, String> },
 }
 
 /// The decoding thread, started by the first image.
@@ -126,6 +132,7 @@ fn spawn(notify: Arc<OnceLock<Notifier>>) -> std::io::Result<Worker> {
             let result = match job {
                 Job::Draft { session, image } => Done::Draft { session, image: draft(&image) },
                 Job::DraftFile { session, path } => Done::Draft { session, image: draft_file(&path) },
+                Job::TextFile { session, path } => Done::Text { session, paste: crate::attach::read_text(&path) },
                 Job::Message { session, message, index, png } => {
                     Done::Message { session, message, index, thumb: thumbnail(&png) }
                 }
@@ -246,6 +253,17 @@ impl KrampstaApp {
         }
     }
 
+    /// Reads a text file for `session`'s draft (`attach.rs`); until it lands, the draft waits.
+    pub(crate) fn queue_text_file(&mut self, session: SessionId, path: std::path::PathBuf) {
+        match self.images.queue(Job::TextFile { session, path }) {
+            Ok(()) => {
+                self.view_mut(session).attaching += 1;
+                self.notice = None;
+            }
+            Err(e) => self.notice = Some(e.into()),
+        }
+    }
+
     /// Takes image `index` (from 0) off `session`'s draft; the ones after it move up a number.
     pub(crate) fn remove_attachment(&mut self, session: SessionId, index: usize) {
         let view = self.view_mut(session);
@@ -259,7 +277,7 @@ impl KrampstaApp {
     pub(crate) fn check_attachments(&self, session: SessionId) -> Result<Vec<Arc<str>>, String> {
         let Some(view) = self.views.get(&session) else { return Ok(Vec::new()) };
         if view.attaching > 0 {
-            return Err("An image is still being read.".into());
+            return Err("An attachment is still being read.".into());
         }
         if !view.attachments.is_empty() && !self.engine.takes_images() {
             let provider = self.engine.provider_label();
@@ -335,6 +353,15 @@ impl KrampstaApp {
                     match image {
                         Ok(image) => view.attachments.push(image),
                         Err(e) => self.notice = Some(e.into()),
+                    }
+                }
+                Done::Text { session, paste } => {
+                    let view = self.view_mut(session);
+                    let Some(left) = view.attaching.checked_sub(1) else { continue };
+                    view.attaching = left;
+                    match paste {
+                        Ok(paste) => view.pasted.push(paste),
+                        Err(e) => self.notice = Some(e),
                     }
                 }
                 Done::Message { session, message, index, thumb } => {

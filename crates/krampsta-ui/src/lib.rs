@@ -14,6 +14,7 @@
 pub mod accounts;
 pub mod app;
 pub mod approvals;
+pub mod attach;
 pub mod attention;
 pub mod branches;
 pub mod changes;

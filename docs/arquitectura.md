@@ -173,9 +173,11 @@ lee aquí la sección de lo que vayas a tocar.
     real del texto (`KrampstaApp::text_width`, en `md_media.rs`, de `window_width` y los paneles
     abiertos) como `diagram_max_width`, para que uno ancho se reduzca o pase a vertical en vez de
     cortarse.
-  - `drop.rs` (archivos soltados en el composer con `El::on_drop_files`: una imagen va al hilo de
-    imágenes, `Job::DraftFile`, que convierte un JPEG en PNG; un archivo del proyecto se menciona con
-    `mention_in_draft`, que comparte con la vista «Files»).
+  - `drop.rs` (archivos soltados en el composer con `El::on_drop_files`, o elegidos con su +,
+    `attach.rs` y `Tx::open_files`: cada imagen va al hilo de imágenes, `Job::DraftFile`, que
+    convierte un JPEG en PNG; un archivo del proyecto se menciona con `mention_in_draft`, que
+    comparte con la vista «Files»; cualquier otro va al mismo hilo, `Job::TextFile`, y
+    `attach::read_text` lo vuelve una `pastes::Paste` con su ruta y su texto en un bloque cercado).
   - `plan_pill.rs` (la pastilla del plan arriba de la conversación: el último `update_plan` desde
     el último mensaje del usuario, si el agente trabaja o quedan pasos; se calcula en `pump` y al
     mostrar la sesión, con sello, y vive en `SessionView::plan` con si está desplegada).

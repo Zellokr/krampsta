@@ -121,10 +121,13 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Recuperar prompts**: ↑ con el composer vacío trae el último mensaje que enviaste en la sesión;
   más ↑, los anteriores, y ↓ vuelve hacia el más nuevo y, pasado éste, al composer vacío. En cuanto
   editas el texto recuperado es un borrador normal y las flechas mueven el cursor.
-- **Soltar archivos en el composer**: arrastra desde el explorador. Una imagen PNG o JPEG se
-  adjunta como al pegarla (un JPEG se envía como PNG). Un archivo del proyecto se
-  menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un
-  aviso, porque el agente no podría leerlo.
+- **Adjuntar archivos**: arrástralos desde el explorador al composer, o pulsa su **+** para
+  elegirlos (varios a la vez). Cada imagen PNG o JPEG se adjunta como al pegarla (un JPEG se envía
+  como PNG). Un archivo del proyecto se menciona por su ruta relativa, como al elegirlo en la vista
+  «Files», y el agente lo lee con sus herramientas. Cualquier otro archivo de texto, de cualquier
+  carpeta, va dentro del mensaje: una pastilla con su nombre («deploy-plan.md · 44 lines») que
+  envía su ruta y su contenido (hasta 256 KiB); pulsarla lo muestra en el campo y su × lo quita.
+  Un binario o una carpeta no se adjuntan, y el composer dice por qué.
 - **Comandos y skills con `/`**: escribe `/` al principio del composer y una lista ofrece los
   comandos de Krampsta (los de la paleta, como `/new-session` o `/show-git`, y `/compact` para
   resumir la conversación ya) y las skills del proyecto (`.agents/skills`, `.claude/skills`), filtrados

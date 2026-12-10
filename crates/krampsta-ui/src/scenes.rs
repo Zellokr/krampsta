@@ -160,6 +160,17 @@ pub fn pasted(s: &mut KrampstaApp) {
     s.focus_composer(id);
 }
 
+/// A file from outside the project attached by its path: a chip named after it, under the
+/// question.
+pub fn attached_file(s: &mut KrampstaApp) {
+    let id = s.new_session();
+    s.set_draft("Is this deploy plan safe to run on Friday?");
+    let steps: String = (1..=40).map(|i| format!("{i}. Step {i} of the rollout\n")).collect();
+    let text = format!("File `/home/me/notes/deploy-plan.md`:\n\n```md\n{steps}```");
+    s.view_mut(id).pasted.push(crate::pastes::Paste { text, file: Some("deploy-plan.md".into()) });
+    s.focus_composer(id);
+}
+
 /// A long conversation summed up before the last run), its summary open.
 pub fn summary(s: &mut KrampstaApp) {
     s.new_session();

@@ -19,6 +19,8 @@ pub const REWIND_CANCEL: &str = "krampsta-rewind-cancel";
 /// The composer's yolo-mode switch.
 pub const COMPOSER_YOLO: &str = "krampsta-composer-yolo";
 pub const COMPOSER_HINT: &str = "krampsta-composer-hint";
+/// The composer's +, which picks files to attach.
+pub const COMPOSER_ATTACH: &str = "krampsta-composer-attach";
 pub const SEND: &str = "krampsta-send";
 pub const STOP: &str = "krampsta-stop";
 pub const STATUS: &str = "krampsta-agent-status";
