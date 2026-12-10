@@ -207,7 +207,9 @@ lee aquí la sección de lo que vayas a tocar.
     primera vez que se muestra la vista; sólo se lee la pantalla de la pestaña visible y sólo
     cuando cambia la versión; la rejilla sigue al tamaño de la vista, `on_layout`, medido con el
     ancho de una `M` monoespaciada; la vista, `views/terminal.rs`, pinta cada fila con `rich` y
-    tramos de color, y el cursor como un bloque).
+    tramos de color, y el cursor como un bloque; arrastrar selecciona, `on_drag`, con la
+    selección de alacritty: simple, por palabras con doble clic y por líneas con triple; `Ctrl+C`
+    copia con `Tx::copy` si hay selección y, si no, es la interrupción).
   - `servers.rs` (los servidores MCP en Ajustes, desde `ToolServers`: la lista se copia en `pump`
     sólo cuando cambia su versión; un servidor que falla lo avisa en el composer; el formulario
     para añadir y la confirmación de quitar; la vista en `views/mcp.rs`).

@@ -13,10 +13,12 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::event_loop::{EventLoop, EventLoopSender, Msg};
 use alacritty_terminal::grid::{Dimensions, Scroll};
+use alacritty_terminal::index::{Column, Line, Point, Side};
+use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::tty;
-use krampsta_agent::{Notifier, TermKey, TermScreen, TerminalId, Terminals};
+use krampsta_agent::{Notifier, TermKey, TermPoint, TermScreen, TermSelect, TerminalId, Terminals};
 
 pub mod keys;
 pub mod screen;
@@ -167,6 +169,15 @@ impl Shells {
     }
 }
 
+/// A cell on screen (`at`, rows from the top of what shows) as a point of the grid, which counts
+/// lines from the bottom of the history: what shows is `display_offset` lines up from the end.
+fn grid_point<T>(term: &Term<T>, at: TermPoint) -> Point {
+    let offset = term.grid().display_offset() as i32;
+    let row = i32::from(at.row).min(term.screen_lines() as i32 - 1);
+    let col = usize::from(at.col).min(term.columns().saturating_sub(1));
+    Point::new(Line(row - offset), Column(col))
+}
+
 /// The program a terminal runs, and its arguments.
 pub fn shell_program() -> (String, Vec<String>) {
     if cfg!(windows) {
@@ -261,6 +272,10 @@ impl Terminals for Shells {
                 term.scroll_display(Scroll::Bottom);
                 shell.touched();
             }
+            // And drops the selection.
+            if term.selection.take().is_some() {
+                shell.touched();
+            }
             let mode = *term.mode();
             keys::Modes {
                 app_cursor: mode.contains(TermMode::APP_CURSOR),
@@ -295,6 +310,45 @@ impl Terminals for Shells {
         shell.term.lock().scroll_display(Scroll::Delta(lines));
         shell.touched();
         self.shared.changed();
+    }
+
+    fn select(&self, id: TerminalId, at: TermPoint, how: TermSelect) {
+        let Some(shell) = self.get(id) else { return };
+        {
+            let mut term = shell.term.lock();
+            let point = grid_point(&term, at);
+            let side = if at.right { Side::Right } else { Side::Left };
+            match how {
+                TermSelect::Start { clicks } => {
+                    let kind = match clicks {
+                        0 | 1 => SelectionType::Simple,
+                        2 => SelectionType::Semantic,
+                        _ => SelectionType::Lines,
+                    };
+                    term.selection = Some(Selection::new(kind, point, side));
+                }
+                TermSelect::Extend => {
+                    if let Some(selection) = term.selection.as_mut() {
+                        selection.update(point, side);
+                    }
+                }
+            }
+        }
+        shell.touched();
+        self.shared.changed();
+    }
+
+    fn clear_selection(&self, id: TerminalId) {
+        let Some(shell) = self.get(id) else { return };
+        if shell.term.lock().selection.take().is_some() {
+            shell.touched();
+            self.shared.changed();
+        }
+    }
+
+    fn selection(&self, id: TerminalId) -> Option<String> {
+        let text = self.get(id)?.term.lock().selection_to_string()?;
+        (!text.is_empty()).then_some(text)
     }
 
     fn close(&self, id: TerminalId) {

@@ -33,6 +33,8 @@ pub struct TermRun {
     pub dim: bool,
     /// Foreground and background swapped (the theme's, when they are the defaults).
     pub inverse: bool,
+    /// Inside the user's selection.
+    pub selected: bool,
 }
 
 /// What a shell shows now: its visible lines, the cursor, and what the keys need to know.
@@ -77,6 +79,24 @@ pub enum TermKey {
     Ctrl(char),
 }
 
+/// A cell the pointer is over, and on which half of it (a selection starts or ends between cells).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TermPoint {
+    pub row: u16,
+    pub col: u16,
+    /// On the cell's right half.
+    pub right: bool,
+}
+
+/// What a press or a drag does to the selection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TermSelect {
+    /// Starts one at the point: by characters, by words (a double click) or by lines (a triple).
+    Start { clicks: u32 },
+    /// Moves its end to the point.
+    Extend,
+}
+
 /// The user's shells as the window sees them. Cheap to ask: no I/O, no waiting.
 pub trait Terminals: Send + Sync + 'static {
     /// Starts a shell in `folder`, `cols` by `rows`.
@@ -95,6 +115,15 @@ pub trait Terminals: Send + Sync + 'static {
     /// Scrolls back (positive) or forward (negative) by lines.
     fn scroll(&self, id: TerminalId, lines: i32);
 
+    /// Selects from where a press started to where the pointer is now (rows on screen).
+    fn select(&self, id: TerminalId, at: TermPoint, how: TermSelect);
+
+    /// Drops the selection.
+    fn clear_selection(&self, id: TerminalId);
+
+    /// The text selected, if anything is.
+    fn selection(&self, id: TerminalId) -> Option<String>;
+
     /// Ends the shell (and what it runs).
     fn close(&self, id: TerminalId);
 
@@ -110,6 +139,8 @@ pub struct FixedTerminals {
     next: AtomicU64,
     keys: Mutex<Vec<(TerminalId, TermKey)>>,
     sizes: Mutex<Vec<(TerminalId, u16, u16)>>,
+    selects: Mutex<Vec<(TermPoint, TermSelect)>>,
+    selected: Mutex<Option<String>>,
 }
 
 impl FixedTerminals {
@@ -129,6 +160,15 @@ impl FixedTerminals {
 
     pub fn sizes(&self) -> Vec<(TerminalId, u16, u16)> {
         self.sizes.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn selects(&self) -> Vec<(TermPoint, TermSelect)> {
+        self.selects.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// What [`Terminals::selection`] answers, until cleared.
+    pub fn set_selection(&self, text: Option<&str>) {
+        *self.selected.lock().unwrap_or_else(PoisonError::into_inner) = text.map(str::to_owned);
     }
 }
 
@@ -154,6 +194,18 @@ impl Terminals for FixedTerminals {
     }
 
     fn scroll(&self, _: TerminalId, _: i32) {}
+
+    fn select(&self, _: TerminalId, at: TermPoint, how: TermSelect) {
+        self.selects.lock().unwrap_or_else(PoisonError::into_inner).push((at, how));
+    }
+
+    fn clear_selection(&self, _: TerminalId) {
+        self.set_selection(None);
+    }
+
+    fn selection(&self, _: TerminalId) -> Option<String> {
+        self.selected.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
 
     fn close(&self, _: TerminalId) {}
 

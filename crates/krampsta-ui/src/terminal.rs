@@ -7,8 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use krampsta_agent::{Notifier, TermKey, TermScreen, TerminalId, Terminals};
-use rune::{Key, KeyEvent, Tx};
+use krampsta_agent::{Notifier, TermKey, TermPoint, TermScreen, TermSelect, TerminalId, Terminals};
+use rune::{Key, KeyEvent, Phase, Tx};
 
 use crate::files::Inspector;
 use crate::state::KrampstaApp;
@@ -54,6 +54,10 @@ pub struct TerminalPanel {
     /// A shell was asked for (by the view showing, or the user): the view never opens one by
     /// itself again, so closing the last tab leaves none.
     asked: bool,
+    /// Where the main button went down, until the pointer moves (a click alone selects nothing).
+    pressed: Option<TermPoint>,
+    /// The button is down over the screen.
+    dragging: bool,
 }
 
 impl TerminalPanel {
@@ -182,9 +186,58 @@ impl KrampstaApp {
         }
     }
 
-    /// A key while the screen has focus; true if the shell took it. Ctrl+V (and Ctrl+Shift+V)
-    /// paste the system clipboard; Ctrl+C is the shell's interrupt, as in every terminal.
+    /// The main button over the screen, at `x`, `y` from its corner, past `pad` points of room,
+    /// with cells `cell` big: a drag selects (from the cell pressed), a double click a word, a
+    /// triple click a line; a click alone drops the selection.
+    pub(crate) fn terminal_pointer(&mut self, phase: Phase, [x, y]: [f32; 2], clicks: u32, pad: f32, cell: [f32; 2]) {
+        let Some(id) = self.terminal.shown().map(|t| t.id) else { return };
+        let Some(source) = self.terminal.source.clone() else { return };
+        let col = ((x - pad) / cell[0].max(1.0)).max(0.0);
+        let row = ((y - pad) / cell[1].max(1.0)).max(0.0);
+        let at = TermPoint { row: row as u16, col: col as u16, right: col.fract() > 0.5 };
+        let panel = &mut self.terminal;
+        match phase {
+            Phase::Down => {
+                panel.dragging = true;
+                if clicks >= 2 {
+                    panel.pressed = None;
+                    source.select(id, at, TermSelect::Start { clicks });
+                } else {
+                    panel.pressed = Some(at);
+                    source.clear_selection(id);
+                }
+            }
+            Phase::Move if panel.dragging => {
+                if let Some(from) = panel.pressed.take() {
+                    source.select(id, from, TermSelect::Start { clicks: 1 });
+                }
+                source.select(id, at, TermSelect::Extend);
+            }
+            Phase::Move => {}
+            Phase::Up => {
+                panel.dragging = false;
+                panel.pressed = None;
+            }
+        }
+    }
+
+    /// A key while the screen has focus; true if the shell took it. Ctrl+C copies the selection
+    /// when there is one (and drops it), as Windows Terminal does, else it is the shell's
+    /// interrupt; Ctrl+Shift+C only copies. Ctrl+V (and Ctrl+Shift+V) paste the system clipboard.
     pub fn terminal_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        if ev.is_command('c')
+            && let (Some(source), Some(tab)) = (&self.terminal.source, self.terminal.shown())
+        {
+            match source.selection(tab.id) {
+                Some(text) => {
+                    tx.copy(text);
+                    source.clear_selection(tab.id);
+                    return true;
+                }
+                None if ev.mods.shift => return true,
+                None => {}
+            }
+        }
         if ev.is_command('v') {
             tx.read_clipboard(|s: &mut KrampstaApp, content, _| {
                 let text = content.text();
@@ -251,7 +304,12 @@ pub(crate) fn sample_screen() -> krampsta_agent::TermScreen {
         vec![plain("running 3 tests")],
         vec![plain("test totals::adds_taxes ... "), colored("ok", 2, false)],
         vec![plain("test totals::rounds_cents ... "), colored("ok", 2, false)],
-        vec![plain("test export::writes_csv ... "), colored("FAILED", 1, true)],
+        vec![
+            plain("test "),
+            TermRun { text: "export::writes_csv".into(), selected: true, ..TermRun::default() },
+            plain(" ... "),
+            colored("FAILED", 1, true),
+        ],
         vec![],
         vec![plain("test result: "), colored("FAILED", 1, true), plain(". 2 passed; 1 failed")],
         vec![],

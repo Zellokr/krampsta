@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use krampsta_agent::{TermKey, TermScreen, Terminals};
+use krampsta_agent::{TermKey, TermPoint, TermScreen, TermSelect, Terminals};
 use krampsta_terminal::Shells;
 
 fn text(screen: &TermScreen) -> String {
@@ -34,7 +34,17 @@ fn a_shell_runs_what_is_typed_in_its_folder_and_resizes() {
     let sum = if cfg!(windows) { "echo hola-$(40+2)" } else { "echo hola-$((40+2))" };
     shells.key(id, TermKey::Text(sum.into()));
     shells.key(id, TermKey::Enter);
-    wait_for(&shells, id, "hola-42");
+    let screen = wait_for(&shells, id, "hola-42");
+    // The answer's own line (not the command's, which holds `$(`).
+    let row = text(&screen).lines().position(|l| l.trim() == "hola-42").expect("the answer has a line") as u16;
+    shells.select(id, TermPoint { row, col: 2, right: false }, TermSelect::Start { clicks: 3 });
+    assert_eq!(shells.selection(id).map(|t| t.trim().to_owned()).as_deref(), Some("hola-42"));
+    assert!(shells.screen(id).unwrap().lines[usize::from(row)].iter().all(|r| r.selected));
+    shells.select(id, TermPoint { row, col: 0, right: false }, TermSelect::Start { clicks: 1 });
+    shells.select(id, TermPoint { row, col: 3, right: true }, TermSelect::Extend);
+    assert_eq!(shells.selection(id).as_deref(), Some("hola"));
+    shells.clear_selection(id);
+    assert_eq!(shells.selection(id), None);
     assert!(shells.version() > before);
     shells.key(id, TermKey::Text(if cfg!(windows) { "Get-ChildItem -Name" } else { "ls" }.into()));
     shells.key(id, TermKey::Enter);

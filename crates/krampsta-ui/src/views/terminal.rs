@@ -5,7 +5,7 @@
 
 use krampsta_agent::{TermColor, TermRun};
 use rune::text::Span;
-use rune::{Color, El, Family, TextStyle, Tx, WheelEvent, col, rich, row, text};
+use rune::{Color, Drag, El, Family, TextStyle, Tx, WheelEvent, col, rich, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
 
 use crate::components::empty::Empty;
@@ -115,6 +115,9 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> El {
         .on_layout(move |s: &mut KrampstaApp, rect: [f32; 4]| {
             s.fit_terminal(rect[2] - 2.0 * PAD, rect[3] - 2.0 * PAD, cell);
         })
+        .on_drag(move |s: &mut KrampstaApp, d: &mut Drag, _: &mut Tx| {
+            s.terminal_pointer(d.phase, [d.x, d.y], d.clicks, PAD, cell);
+        })
         .on_wheel(move |s: &mut KrampstaApp, ev: WheelEvent, _: &mut Tx| s.terminal_wheel(ev.dy, cell[1]))
         .on_key(|s: &mut KrampstaApp, ev, tx: &mut Tx| s.terminal_key(ev, tx))
         .children(lines);
@@ -179,6 +182,7 @@ fn split_for_cursor(spans: Vec<Span>, at: usize, end: usize) -> Vec<Span> {
 struct Palette {
     fg: Color,
     bg: Color,
+    selection: Color,
     cursor: Color,
     cursor_text: Color,
     ansi: [Color; 16],
@@ -200,7 +204,14 @@ impl Palette {
                 0x40a02b, 0xb06c00, 0x1e66f5, 0x8839ef, 0x13879a, 0x4c4f69,
             ]
         };
-        Palette { fg: k.c.text_base, bg: base, cursor: k.c.text_base, cursor_text: base, ansi: hex.map(srgb) }
+        Palette {
+            fg: k.c.text_base,
+            bg: base,
+            selection: k.selection(),
+            cursor: k.c.text_base,
+            cursor_text: base,
+            ansi: hex.map(srgb),
+        }
     }
 
     fn color(&self, color: TermColor, default: Color) -> Color {
@@ -214,7 +225,7 @@ impl Palette {
     /// The span for `run`'s bytes `start..end`, or none if it looks like the default.
     fn span(&self, run: &TermRun, start: usize, end: usize) -> Option<Span> {
         let plain = (run.fg, run.bg) == (TermColor::Default, TermColor::Default)
-            && !(run.bold || run.italic || run.underline || run.dim || run.inverse);
+            && !(run.bold || run.italic || run.underline || run.dim || run.inverse || run.selected);
         if start == end || plain {
             return None;
         }
@@ -224,6 +235,9 @@ impl Palette {
             let under = self.color(run.bg, self.bg);
             back = Some(fg);
             fg = under;
+        }
+        if run.selected {
+            back = Some(self.selection);
         }
         if run.dim {
             fg = fg.alpha(0.6);

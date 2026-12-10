@@ -200,7 +200,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Terminal**: la vista «Terminal» del panel derecho (icono de consola, `Ctrl+`` o `líder x`)
   abre tu shell (PowerShell en Windows, `$SHELL` en el resto) en la carpeta del proyecto, en un
   pseudoterminal real: colores, programas a pantalla completa, historial hacia atrás con la rueda.
-  Haz clic en ella para escribir; `Ctrl+C` interrumpe y `Ctrl+V` pega. Con + abres otra, en
+  Haz clic en ella para escribir. Arrastra para seleccionar (doble clic: una palabra; triple: la
+  línea); `Ctrl+C` copia la selección y, sin selección, interrumpe; `Ctrl+Shift+C` sólo copia y
+  `Ctrl+V` pega. Con + abres otra, en
   pestañas. Es tuya: lo que ejecutas no pide permiso y el agente no lo ve.
 - **Plan visible**: en una tarea de varios pasos, el agente lleva un plan con `update_plan` y el
   chat lo muestra como una lista: lo hecho, lo que está haciendo y lo que queda, actualizada en

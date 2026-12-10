@@ -14,6 +14,7 @@ pub fn snapshot<T: EventListener>(term: &Term<T>, title: &str, ended: Option<&st
     let content = term.renderable_content();
     let (rows, cols) = (term.screen_lines(), term.columns());
     let offset = content.display_offset;
+    let selection = content.selection;
     let mut lines: Vec<Vec<TermRun>> = vec![Vec::new(); rows];
     for indexed in content.display_iter {
         let row = indexed.point.line.0 + offset as i32;
@@ -31,6 +32,7 @@ pub fn snapshot<T: EventListener>(term: &Term<T>, title: &str, ended: Option<&st
             underline: cell.flags.intersects(Flags::ALL_UNDERLINES),
             dim: cell.flags.contains(Flags::DIM) || is_dim(cell.fg),
             inverse: cell.flags.contains(Flags::INVERSE),
+            selected: selection.is_some_and(|range| range.contains(indexed.point)),
         };
         let c = if cell.flags.contains(Flags::HIDDEN) { ' ' } else { cell.c };
         match line.last_mut() {
@@ -62,14 +64,14 @@ pub fn snapshot<T: EventListener>(term: &Term<T>, title: &str, ended: Option<&st
 }
 
 fn same_look(a: &TermRun, b: &TermRun) -> bool {
-    (a.fg, a.bg, a.bold, a.italic, a.underline, a.dim, a.inverse)
-        == (b.fg, b.bg, b.bold, b.italic, b.underline, b.dim, b.inverse)
+    (a.fg, a.bg, a.bold, a.italic, a.underline, a.dim, a.inverse, a.selected)
+        == (b.fg, b.bg, b.bold, b.italic, b.underline, b.dim, b.inverse, b.selected)
 }
 
 /// Drops the blanks at the end of a line that show nothing (default background, no underline).
 fn trim_end(line: &mut Vec<TermRun>) {
     while let Some(run) = line.last_mut() {
-        if run.bg != TermColor::Default || run.inverse || run.underline {
+        if run.bg != TermColor::Default || run.inverse || run.underline || run.selected {
             return;
         }
         let kept = run.text.trim_end_matches(' ').len();
