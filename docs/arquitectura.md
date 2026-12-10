@@ -244,6 +244,10 @@ lee aquí la sección de lo que vayas a tocar.
     `keymap.json` con guiones, `/compact`, y las skills que da `Toolbox::skills`, leídas al abrir el
     proyecto con `guidance::read_all`; la lista se calcula al editar el borrador y vive en
     `SessionView::slash`; sus teclas van antes que las del composer, en `composer_key`).
+  - `agents.rs` (la vista «Agents»: las sesiones que han ejecutado algo en este arranque,
+    `Agents::ran` desde `start_run`, las que esperan primero; responder la llamada de una tarjeta,
+    `answer_in`, y pararla) y `views/agents.rs` (sus tarjetas, en una fila con `flex_wrap`; con la
+    vista abierta el diálogo de permisos no sale: responde cada tarjeta).
   - `context.rs` (el anillo de contexto junto al composer: `replay::estimated_bytes` frente a
     `HISTORY_BUDGET`, calculado en `pump` y al seleccionar una sesión cuando cambian sus mensajes o
     su estado, en `SessionView::context`; pulsarlo abre su menú, `components/context_menu.rs`

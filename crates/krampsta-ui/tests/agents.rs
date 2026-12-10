@@ -1,0 +1,63 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+//! The "Agents" view used as a person would: shown from the toolbar, a waiting call answered on
+//! its card, and a card opened into its conversation.
+
+use krampsta_ui::{KrampstaApp, app, keys, spec};
+use rune::{Env, Runtime};
+
+fn scene(name: &str) -> Runtime<KrampstaApp> {
+    let spec = spec();
+    let (_, stage) = spec.scenes.iter().find(|(n, _)| *n == name).unwrap();
+    let mut state = (spec.init)();
+    stage(&mut state);
+    let mut rt = Runtime::new(state, app::view, (1200.0, 800.0), Env::new(true, 1.0));
+    settle(&mut rt);
+    rt
+}
+
+fn settle(rt: &mut Runtime<KrampstaApp>) {
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+fn click(rt: &mut Runtime<KrampstaApp>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no element keyed {key}"));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(rt);
+}
+
+#[test]
+fn the_toolbar_button_shows_the_agents_and_goes_back() {
+    let mut rt = scene("completed");
+    assert!(rt.find(keys::AGENTS).is_none());
+    click(&mut rt, keys::AGENTS_TOGGLE);
+    assert!(rt.state.agents.open);
+    assert!(rt.find(keys::AGENTS_EMPTY).is_some(), "no agent ran in this launch");
+    click(&mut rt, keys::AGENTS_TOGGLE);
+    assert!(!rt.state.agents.open);
+    assert!(rt.find(keys::AGENTS).is_none());
+}
+
+#[test]
+fn a_waiting_call_is_answered_on_its_card() {
+    let mut rt = scene("agents");
+    let waiting = rt.state.agent_sessions()[0].id;
+    assert!(rt.state.asking_in(rt.state.session(waiting).unwrap()).is_some());
+    assert!(rt.find(keys::APPROVAL_COMMAND).is_none(), "the card asks, not the dialog");
+    click(&mut rt, &keys::agent_deny(waiting));
+    assert!(rt.state.approvals.is_empty(), "answered");
+    assert!(rt.find(&keys::agent_deny(waiting)).is_none(), "the card stops asking");
+}
+
+#[test]
+fn open_on_a_card_shows_its_conversation() {
+    let mut rt = scene("agents");
+    let other = rt.state.agent_sessions()[2].id;
+    click(&mut rt, &keys::agent_open(other));
+    assert!(!rt.state.agents.open);
+    assert_eq!(rt.state.selected, other);
+    assert!(rt.find(&keys::conversation(other)).is_some());
+}

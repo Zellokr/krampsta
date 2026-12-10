@@ -1,0 +1,245 @@
+//! The "Agents" view: every session that ran an agent since the app opened, at once, as live
+//! cards (`views/agents.rs`), so many agents can be watched and steered without switching
+//! between them. Here, which sessions it shows and what its buttons do.
+
+use krampsta_agent::Decision;
+use krampsta_core::{Session, SessionId, ToolCall};
+
+use crate::approvals::Asking;
+use crate::state::KrampstaApp;
+
+/// The view's state: whether it is up, and the sessions that ran this launch.
+#[derive(Debug, Default)]
+pub struct Agents {
+    /// The view stands in for the conversation.
+    pub open: bool,
+    /// The sessions that started a run since the app opened, the latest first.
+    ran: Vec<SessionId>,
+}
+
+impl Agents {
+    /// `start_run`: `session` started a run; its card goes first.
+    pub(crate) fn ran(&mut self, session: SessionId) {
+        self.ran.retain(|id| *id != session);
+        self.ran.insert(0, session);
+    }
+}
+
+impl KrampstaApp {
+    pub fn toggle_agents(&mut self) {
+        self.agents.open = !self.agents.open;
+    }
+
+    /// Leaves the view for `session`'s conversation.
+    pub fn open_agent(&mut self, session: SessionId) {
+        self.select(session);
+        self.agents.open = false;
+    }
+
+    /// The sessions the view shows: those that ran this launch and still exist, the ones that
+    /// wait for the person first, then those at work, then the rest; the latest first within each.
+    pub fn agent_sessions(&self) -> Vec<&Session> {
+        let mut shown: Vec<&Session> = self.agents.ran.iter().filter_map(|id| self.session(*id)).collect();
+        // Stable: the latest first stays within each kind.
+        shown.sort_by_key(|x| match (self.asking_in(x).is_some(), x.status.is_running()) {
+            (true, _) => 0,
+            (false, true) => 1,
+            (false, false) => 2,
+        });
+        shown
+    }
+
+    /// The call `x`'s run waits on the person for, if any.
+    pub fn asking_in(&self, x: &Session) -> Option<&Asking> {
+        let run = x.active_run()?;
+        self.approvals.iter().find(|a| a.run == run)
+    }
+
+    /// Answers the first call `session`'s run waits on, from its card rather than the dialog.
+    pub fn answer_in(&mut self, session: SessionId, decision: Decision) {
+        if self.validating_changes() && !matches!(decision, Decision::Deny) {
+            return;
+        }
+        let Some(run) = self.session(session).and_then(Session::active_run) else { return };
+        if let Some(at) = self.approvals.iter().position(|a| a.run == run)
+            && let Some(a) = self.approvals.remove(at)
+        {
+            // False when the run already ended: nothing waits, nothing to do.
+            self.agent.answer(a.run, &a.call, decision);
+        }
+    }
+
+    /// Stops `session`'s run. Returns whether one was running.
+    pub fn stop_agent(&mut self, session: SessionId) -> bool {
+        match self.session(session).and_then(Session::active_run) {
+            Some(run) => self.agent.cancel(run),
+            None => false,
+        }
+    }
+}
+
+/// The call `x`'s run is making now: the last one of its latest message with no result yet.
+pub fn current_call(x: &Session) -> Option<&ToolCall> {
+    let run = x.active_run()?;
+    let m = x.messages.iter().rev().find(|m| m.run == Some(run))?;
+    m.tool_calls.iter().rev().find(|c| !m.tool_results.iter().any(|r| r.call_id == c.id))
+}
+
+/// The last line `x`'s agent wrote, for its card: of its latest reply, trimmed.
+pub fn last_line(x: &Session) -> Option<&str> {
+    let m = x.messages.iter().rev().find(|m| m.role == krampsta_core::MessageRole::Assistant)?;
+    m.content.lines().rev().map(str::trim).find(|l| !l.is_empty())
+}
+
+/// The `agents` scene: four agents that ran this launch, in two workspaces: one waits for a
+/// command, two are at work, one is done.
+pub(crate) fn scene(s: &mut KrampstaApp) {
+    use krampsta_core::{AgentEvent, RunId, ToolCallId};
+
+    let rune = std::path::PathBuf::from("/Users/you/code/rune");
+    let stage =
+        |s: &mut KrampstaApp, run: u64, prompt: &str, said: &str, call: Option<(&str, &str)>, elsewhere: bool| {
+            let id = s.new_session();
+            let run = RunId(run);
+            if let Some(x) = s.session_mut(id) {
+                x.title = prompt.to_owned();
+                if elsewhere {
+                    x.project = Some(rune.clone());
+                }
+                if x.submit(prompt, run).is_ok() {
+                    x.apply(&AgentEvent::Started { run });
+                    x.apply(&AgentEvent::TextDelta { run, text: said.to_owned() });
+                    if let Some((name, arguments)) = call {
+                        let call = ToolCall {
+                            id: ToolCallId(format!("scene-agents-{}", run.0)),
+                            name: name.to_owned(),
+                            arguments: arguments.to_owned(),
+                        };
+                        x.apply(&AgentEvent::ToolCallStarted { run, call });
+                    }
+                }
+            }
+            s.agents.ran(id);
+            (id, run)
+        };
+    let (done, run) = stage(
+        s,
+        41,
+        "Add jitter to the retry backoff",
+        "Done: the backoff now adds up to 20% jitter, and the tests pass.",
+        None,
+        false,
+    );
+    if let Some(x) = s.session_mut(done) {
+        x.apply(&AgentEvent::Completed { run });
+    }
+    stage(
+        s,
+        42,
+        "Fade the scroll bar at rest",
+        "The bar now fades after 800 ms. Checking the other scroll views next.",
+        Some(("read_file", r#"{"path": "crates/rune-kit/src/scroll_bar.rs"}"#)),
+        true,
+    );
+    stage(
+        s,
+        43,
+        "Find where the configuration is loaded",
+        "It starts in `main.rs`, which calls `Config::load`.",
+        Some(("search", r#"{"query": "fn load"}"#)),
+        false,
+    );
+    let (_, run) = stage(
+        s,
+        44,
+        "Clean the build and run the tests",
+        "I will clean the build first, so nothing stale is tested.",
+        Some(("run_command", r#"{"command": "cargo clean && cargo test --workspace"}"#)),
+        false,
+    );
+    s.ask(Asking {
+        run,
+        call: ToolCallId(format!("scene-agents-{}", run.0)),
+        tool: "run_command".into(),
+        what: "cargo clean && cargo test --workspace".into(),
+    });
+    s.refresh_context();
+    // The changes panel folded, as one would to watch several: two cards fit side by side.
+    if s.changes.is_open() {
+        s.toggle_changes();
+    }
+    s.agents.open = true;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use krampsta_agent::{MockCatalog, MockConfig};
+    use krampsta_core::{AgentStatus, RunId, ToolCallId};
+
+    use super::*;
+
+    fn app() -> KrampstaApp {
+        KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())))
+    }
+
+    /// A session with a run under way, as if it had started this launch.
+    fn running(app: &mut KrampstaApp, run: u64) -> SessionId {
+        let id = app.new_session();
+        if let Some(x) = app.session_mut(id) {
+            x.submit("Fix the parser", RunId(run)).unwrap();
+            x.status = AgentStatus::Running;
+        }
+        app.agents.ran(id);
+        id
+    }
+
+    #[test]
+    fn only_sessions_that_ran_show_those_waiting_first() {
+        let mut app = app();
+        let idle = app.selected;
+        let first = running(&mut app, 1);
+        let second = running(&mut app, 2);
+        assert_eq!(app.agent_sessions().iter().map(|x| x.id).collect::<Vec<_>>(), [second, first]);
+        app.approvals.push_back(Asking {
+            run: RunId(1),
+            call: ToolCallId("c1".into()),
+            tool: "run_command".into(),
+            what: "cargo test".into(),
+        });
+        let shown: Vec<SessionId> = app.agent_sessions().iter().map(|x| x.id).collect();
+        assert_eq!(shown, [first, second], "the one waiting comes first");
+        assert!(!shown.contains(&idle), "a session that never ran isn't shown");
+    }
+
+    #[test]
+    fn a_card_answers_its_own_sessions_call_not_the_first_in_line() {
+        let mut app = app();
+        let first = running(&mut app, 1);
+        let second = running(&mut app, 2);
+        for (run, what) in [(1, "ls"), (2, "cargo test")] {
+            app.approvals.push_back(Asking {
+                run: RunId(run),
+                call: ToolCallId(format!("c{run}")),
+                tool: "run_command".into(),
+                what: what.into(),
+            });
+        }
+        app.answer_in(second, Decision::Deny);
+        assert_eq!(app.approvals.len(), 1);
+        assert_eq!(app.approvals[0].run, RunId(1), "the first session's call still waits");
+        assert!(app.asking_in(app.session(first).unwrap()).is_some());
+    }
+
+    #[test]
+    fn opening_a_card_leaves_the_view_for_its_conversation() {
+        let mut app = app();
+        let id = running(&mut app, 1);
+        app.select(app.sessions.last().unwrap().id);
+        app.toggle_agents();
+        app.open_agent(id);
+        assert!(!app.agents.open);
+        assert_eq!(app.selected, id);
+    }
+}

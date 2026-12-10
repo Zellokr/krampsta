@@ -233,7 +233,7 @@ fn clipped(output: &str) -> String {
 
 /// What the call is about, for its header: the first telling string argument (`path`,
 /// `command`…), or the only string one. `None` when the arguments say nothing short.
-fn summary(arguments: &str) -> Option<String> {
+pub(crate) fn summary(arguments: &str) -> Option<String> {
     if arguments.len() > SUMMARY_SOURCE_MAX {
         return None;
     }

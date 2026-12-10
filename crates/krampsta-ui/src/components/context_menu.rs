@@ -18,7 +18,7 @@ fn tokens(bytes: usize) -> String {
 }
 
 /// `share` (0 to 1) as a whole percentage; a share under one shows as `<1%`, not `0%`.
-fn percent(share: f32) -> String {
+pub(crate) fn percent(share: f32) -> String {
     match (share * 100.0).round() {
         0.0 if share > 0.0 => "<1%".to_owned(),
         whole => format!("{whole}%"),

@@ -141,12 +141,30 @@ fn workspace(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec
         .on_press(|s: &mut KrampstaApp| s.toggle_split())
         .build(k)
         .key(keys::SPLIT_TOGGLE);
+    let agents_open = s.agents.open;
+    let agents_toggle = IconButton::new(&icons::AGENTS)
+        .variant(IconButtonVariant::GhostMuted)
+        .expanded(agents_open)
+        .label(if agents_open { "Back to the conversation" } else { "Show every agent at work" })
+        .help(if agents_open { "Back to the conversation" } else { "Agents" })
+        .on_press(|s: &mut KrampstaApp| s.toggle_agents())
+        .build(k)
+        .key(keys::AGENTS_TOGGLE);
     // The open sessions' tabs fill the leading side (the active one names the session) and
     // scroll when they don't fit, so they never run under the pill.
-    let toolbar = Toolbar::new()
-        .leading(row().shrink().min_w(0.0).child(crate::tabs::strip(s, cx, k, layer)))
-        .trailing(row().gap(8.0).items_center().child(status::pill(&status, k)).child(split_toggle).child(toggle));
-    SplitView::new(crate::panes::view(s, k, layer))
+    let toolbar =
+        Toolbar::new().leading(row().shrink().min_w(0.0).child(crate::tabs::strip(s, cx, k, layer))).trailing(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(status::pill(&status, k))
+                .child(agents_toggle)
+                .child(split_toggle)
+                .child(toggle),
+        );
+    // The "Agents" view stands in for the conversation; the side panes stay.
+    let center = if s.agents.open { crate::views::agents::view(s, k) } else { crate::panes::view(s, k, layer) };
+    SplitView::new(center)
         .sidebar(&s.sidebar, |s: &mut KrampstaApp| &mut s.sidebar, sidebar::view(s, k, layer))
         .inspector(&s.changes, |s: &mut KrampstaApp| &mut s.changes, inspector::view(s, k, layer))
         .toolbar(toolbar)
@@ -368,6 +386,8 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     // A message that carries a screenshot, and another attached to the draft.
     ("image", crate::images::scene),
     // Two sessions side by side: a finished conversation (active) and the welcome beside it.
+    ("agents", crate::agents::scene),
+    ("agents-empty", |s| s.agents.open = true),
     ("split", |s| {
         scene_completed(s);
         s.toggle_split();

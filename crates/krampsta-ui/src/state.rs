@@ -118,6 +118,8 @@ pub struct KrampstaApp {
     pub(crate) store: Option<Arc<dyn SessionStore>>,
     /// The session to open on once the history lands (`resume.rs`).
     pub(crate) resume: crate::resume::Resume,
+    /// The "Agents" view (`agents.rs`).
+    pub agents: crate::agents::Agents,
     /// The folder of the workspace on screen (`workspaces.rs`). None: no folder is open.
     pub project: Option<ProjectInfo>,
     /// The tools of the workspace on screen. None: its runs have no tools.
@@ -338,6 +340,7 @@ impl KrampstaApp {
             agent,
             store: None,
             resume: crate::resume::Resume::default(),
+            agents: crate::agents::Agents::default(),
             project: None,
             tools: None,
             loose_tools: None,
@@ -468,6 +471,8 @@ impl KrampstaApp {
             self.swap_if_other(id);
             self.selected = id;
             self.screen = Screen::Chat;
+            // Chosen from the sidebar or a tab: its conversation, not the "Agents" view.
+            self.agents.open = false;
             // Its workspace comes on screen, so the panels show its folder.
             if let Some(root) = self.root_of(id) {
                 self.show_workspace(&root);
@@ -544,6 +549,9 @@ impl KrampstaApp {
             self.finish_image_send(id, run, true);
         } else if first {
             self.ask_title(id, text);
+        }
+        if started.is_ok() {
+            self.agents.ran(id);
         }
         self.persist(id);
         started.map_err(SendError::from)
