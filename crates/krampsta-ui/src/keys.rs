@@ -415,3 +415,7 @@ pub fn comment(index: usize) -> String {
 pub fn comment_delete(index: usize) -> String {
     format!("krampsta-comment-delete-{index}")
 }
+
+/// The ring beside the composer with how much of the context the conversation takes
+/// (`context.rs`); pressing it sums the conversation up.
+pub const CONTEXT: &str = "krampsta-context";

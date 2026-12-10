@@ -20,6 +20,7 @@ pub mod changes;
 pub mod comments;
 pub mod commit;
 pub mod components;
+pub mod context;
 pub mod costs;
 pub mod diagram;
 pub mod drop;

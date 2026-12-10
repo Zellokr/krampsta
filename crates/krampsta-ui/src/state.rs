@@ -447,6 +447,8 @@ impl KrampstaApp {
             // Say up front when it can't go on here, rather than on the next send.
             self.notice = self.foreign_project(id).map(|name| SendError::OtherProject(name).to_string());
             self.focus_composer(id);
+            // Its context ring, worked out now rather than in the view.
+            self.refresh_context();
         }
     }
 
@@ -628,6 +630,8 @@ impl KrampstaApp {
         }
         // What each session changed, over its composer.
         changed |= self.refresh_touched();
+        // And how much of the context its conversation takes.
+        changed |= self.refresh_context();
         changed
     }
 }

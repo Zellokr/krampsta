@@ -157,7 +157,16 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         .w_full()
         .max_w(820.0)
         .gap(8.0)
-        .child(row().w_full().items_center().child(yolo_switch(session, yolo, k)).child(el().grow(1.0)).child(pickers))
+        .child(
+            row()
+                .w_full()
+                .gap(12.0)
+                .items_center()
+                .child(yolo_switch(session, yolo, k))
+                .children(context_ring(s, session, k))
+                .child(el().grow(1.0))
+                .child(pickers),
+        )
         .child(
             row()
                 .w_full()
@@ -405,4 +414,42 @@ fn touched(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
         part = part.children(rows);
     }
     Some(part)
+}
+
+/// How much of the context the conversation takes (`context.rs`): a ring and its percentage,
+/// from 1 % on. Pressing it sums the conversation up now.
+fn context_ring(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
+    let context = s.context_use(session);
+    let percent = (context.used * 100.0).round();
+    // A short conversation says nothing worth a chip.
+    if percent < 1.0 {
+        return None;
+    }
+    let auto = (crate::context::auto_at() * 100.0).round();
+    let running = s.session(session).is_some_and(|x| x.status.is_running());
+    let usable = context.can_compact && !running;
+    let help = if usable {
+        format!("{percent}% of the context used; summed up by itself at {auto}%. Press to sum it up now.")
+    } else {
+        format!("{percent}% of the context used; summed up by itself at {auto}%.")
+    };
+    // Past the point it is summed up at, the ring warns.
+    let color = if context.used >= crate::context::auto_at() { k.c.warning.icon } else { k.c.text_faint };
+    let ring = rune_kit::ProgressCircle::new(context.used.min(1.0)).size(14.0).label("Context used").build(k);
+    let mut chip = row()
+        .key(keys::CONTEXT)
+        .role("button")
+        .label(help.clone())
+        .help(help)
+        .gap(6.0)
+        .px(6.0)
+        .py(3.0)
+        .items_center()
+        .radius(k.radius.sm)
+        .child(ring)
+        .child(text(format!("{percent}%")).font(k.ty.small).color(color));
+    if usable {
+        chip = chip.hover(k.c.hover).on_press(move |s: &mut KrampstaApp| s.compact_now(session));
+    }
+    Some(chip)
 }

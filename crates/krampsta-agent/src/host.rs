@@ -411,22 +411,30 @@ impl AgentHost {
     /// through [`drain`](Self::drain).
     pub fn start(&mut self, request: RunRequest, tools: Option<Arc<dyn Toolbox>>) -> Result<RunId, AgentError> {
         let engine = self.engine.clone();
-        self.launch(request, tools, engine, true)
+        self.launch(request, tools, engine, Prepare::IfDue)
+    }
+
+    /// Starts a run that only sums up the conversation, as the user asked (`compact.rs`): it
+    /// ends with the summary (`Compacted`), or fails when there is nothing to sum up.
+    pub fn compact(&mut self, request: RunRequest) -> Result<RunId, AgentError> {
+        let engine = self.engine.clone();
+        self.launch(request, None, engine, Prepare::Only)
     }
 
     /// Starts a run of the command the user typed in the request's last message (`!cargo test`,
     /// `command.rs`), with no model: framed and drained like [`Self::start`]'s.
     pub fn start_command(&mut self, request: RunRequest, tools: Option<Arc<dyn Toolbox>>) -> Result<RunId, AgentError> {
-        self.launch(request, tools, Arc::new(crate::command::UserCommand), false)
+        self.launch(request, tools, Arc::new(crate::command::UserCommand), Prepare::Nothing)
     }
 
-    /// `compact`: a long conversation is summed up first, which only a model's run needs.
+    /// `prepare`: whether a long conversation is summed up first (a model's run), or the run
+    /// only sums it up.
     fn launch(
         &mut self,
         request: RunRequest,
         tools: Option<Arc<dyn Toolbox>>,
         engine: Arc<dyn AgentEngine>,
-        compact: bool,
+        prepare: Prepare,
     ) -> Result<RunId, AgentError> {
         let run = request.run;
         let cancel = CancellationToken::new();
@@ -444,14 +452,16 @@ impl AgentHost {
         runtime.spawn(async move {
             ctx.emit(AgentEvent::Started { run });
             // A long conversation is summed up first (`compact.rs`).
-            let prepared = if compact {
-                crate::compact::before_run(engine.clone(), request, &ctx, &handle).await
-            } else {
-                Ok(request)
+            let prepared = match prepare {
+                Prepare::IfDue => crate::compact::before_run(engine.clone(), request, &ctx, &handle).await.map(Some),
+                Prepare::Nothing => Ok(Some(request)),
+                // The summary is the whole run.
+                Prepare::Only => crate::compact::now_run(engine.clone(), &request, &ctx, &handle).await.map(|()| None),
             };
             let result = match prepared {
+                Ok(None) => Ok(()),
                 // The engine runs as its own task so a panic inside it still ends the run.
-                Ok(request) => match handle.spawn(engine.run(request, ctx.clone())).await {
+                Ok(Some(request)) => match handle.spawn(engine.run(request, ctx.clone())).await {
                     Ok(result) => result,
                     Err(join) => Err(AgentError::Provider(format!("engine task ended abnormally: {join}"))),
                 },
@@ -500,6 +510,17 @@ impl AgentHost {
         }
         events
     }
+}
+
+/// What a run does before its engine (`AgentHost::launch`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Prepare {
+    /// Nothing: a command the user typed.
+    Nothing,
+    /// Sums up a long conversation first (`compact::before_run`).
+    IfDue,
+    /// Only sums the conversation up, with no engine run after (`compact::now_run`).
+    Only,
 }
 
 impl Drop for AgentHost {

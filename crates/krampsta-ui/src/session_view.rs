@@ -47,6 +47,8 @@ pub struct SessionView {
     pub(crate) mention_closed: Option<usize>,
     /// The files it changed, over its composer (`touched.rs`).
     pub(crate) touched: crate::touched::Touched,
+    /// How much of the context its conversation takes (`context.rs`).
+    pub(crate) context: crate::context::ContextUse,
 }
 
 impl Default for SessionView {
@@ -67,6 +69,7 @@ impl Default for SessionView {
             mention: None,
             mention_closed: None,
             touched: crate::touched::Touched::default(),
+            context: crate::context::ContextUse::default(),
         }
     }
 }

@@ -186,6 +186,17 @@ impl Session {
         Ok(id)
     }
 
+    /// Reserves the session for `run` without a message of the user's: a run they started
+    /// another way (summing up the conversation now). Fails if a run is in progress.
+    pub fn reserve(&mut self, run: RunId) -> Result<(), SessionError> {
+        if self.status.is_running() {
+            return Err(SessionError::AlreadyRunning);
+        }
+        self.active_run = Some(run);
+        self.status = AgentStatus::Running;
+        Ok(())
+    }
+
     /// Folds one event into the session. Returns whether anything changed.
     pub fn apply(&mut self, event: &AgentEvent) -> bool {
         let run = event.run();

@@ -109,6 +109,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   adjunta como al pegarla (una por mensaje; un JPEG se envía como PNG). Un archivo del proyecto se
   menciona por su ruta relativa, como al elegirlo en la vista «Files». Lo demás se rechaza con un
   aviso, porque el agente no podría leerlo.
+- **Contexto usado**: junto al interruptor «Yolo», un anillo con el porcentaje del contexto que ocupa
+  la conversación (desde el último resumen). A partir del 75 % se pone en amarillo: es donde se
+  resume sola antes de la siguiente ejecución. Pulsarlo la resume ya, dejando entera la última
+  vuelta; los mensajes siguen a la vista y el chat marca dónde empieza el resumen.
 - **Comentar los cambios**: en el panel de cambios, el «+» junto a una línea (o a las líneas
   seleccionadas) abre un comentario debajo. Los guardados se quedan ahí hasta que «Send to agent»
   los manda todos en un mensaje, con las líneas que citan, a la sesión que propuso el cambio (a su

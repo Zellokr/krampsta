@@ -38,8 +38,21 @@ pub fn due(history: &[Message]) -> Option<MessageId> {
     if replay::estimated_bytes(history) < COMPACT_AT {
         return None;
     }
-    let from = replay::start(history);
     // The current prompt and the kept turns before it.
+    kept_from(history, KEEP_TURNS)
+}
+
+/// Where a summary the user asks for now goes in (`AgentHost::compact`): before the last
+/// [`KEEP_TURNS`] turns, however short the conversation, if anything precedes them.
+pub fn now(history: &[Message]) -> Option<MessageId> {
+    // No prompt waits: the last turns are all kept ones.
+    kept_from(history, KEEP_TURNS.saturating_sub(1))
+}
+
+/// The message before which a summary goes, keeping the user's last `skip` + 1 messages (and
+/// what follows them) whole, when something to sum up precedes them.
+fn kept_from(history: &[Message], skip: usize) -> Option<MessageId> {
+    let from = replay::start(history);
     let before = history
         .iter()
         .enumerate()
@@ -47,7 +60,7 @@ pub fn due(history: &[Message]) -> Option<MessageId> {
         .filter(|(_, m)| m.role == MessageRole::User)
         .map(|(index, _)| index)
         .rev()
-        .nth(KEEP_TURNS)?;
+        .nth(skip)?;
     let something = history[from..before].iter().any(|m| matches!(m.role, MessageRole::User | MessageRole::Assistant));
     something.then(|| history[before].id)
 }
@@ -164,6 +177,22 @@ pub async fn before_run(
     }
 }
 
+/// Sums up the conversation now, as the user asked (`AgentHost::compact`): everything before
+/// the last [`KEEP_TURNS`] turns. Unlike [`before_run`], a failure ends the run with it.
+pub async fn now_run(
+    engine: Arc<dyn AgentEngine>,
+    request: &RunRequest,
+    ctx: &RunContext,
+    handle: &tokio::runtime::Handle,
+) -> Result<(), AgentError> {
+    let Some(before) = now(&request.history) else {
+        return Err(AgentError::Provider("there is nothing to sum up yet".into()));
+    };
+    let summary = summarize(engine, ctx, handle, transcript(&request.history, before)).await?;
+    ctx.emit(AgentEvent::Compacted { run: ctx.run(), summary, before });
+    Ok(())
+}
+
 /// Sums up, in the middle of a run, what an engine was about to send and no longer fits the
 /// model's context: `transcript` is that conversation, its current turn's steps included. The
 /// summary goes in the history just before `before` (the run's prompt) and is returned, for the
@@ -219,6 +248,18 @@ mod tests {
         let history = long(20, 8 * 1024);
         // The previous question (turn 19) stays whole.
         assert_eq!(due(&history), Some(MessageId(39)));
+    }
+
+    #[test]
+    fn asked_for_now_it_keeps_the_last_turn_however_short() {
+        let mut history = long(3, 10);
+        // The answer to "now": that turn is the one kept.
+        let mut answer = Message::assistant(MessageId(50), RunId(9));
+        answer.content = "done".into();
+        history.push(answer);
+        assert_eq!(due(&history), None, "short: not by itself");
+        assert_eq!(now(&history), Some(MessageId(7)), "before the last question");
+        assert_eq!(now(&long(0, 10)), None, "one turn: nothing before it");
     }
 
     #[test]
