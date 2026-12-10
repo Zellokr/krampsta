@@ -27,6 +27,9 @@ pub struct SavedSession {
     pub yolo: bool,
     #[serde(default)]
     pub usage: SavedUsage,
+    /// The last request's tokens; absent when none, and in sessions saved before it was kept.
+    #[serde(default, skip_serializing_if = "SavedUsage::is_empty")]
+    pub last_usage: SavedUsage,
     /// The same tokens by model; absent in sessions saved before it was kept.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub by_model: Vec<SavedModelUsage>,
@@ -105,6 +108,20 @@ pub struct SavedUsage {
     pub cached: u64,
 }
 
+impl SavedUsage {
+    fn from_usage(usage: Usage) -> Self {
+        SavedUsage { input: usage.input, output: usage.output, cached: usage.cached }
+    }
+
+    fn usage(&self) -> Usage {
+        Usage::new(self.input, self.output).with_cached(self.cached)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.input == 0 && self.output == 0
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SavedRole {
@@ -178,7 +195,8 @@ impl SavedSession {
                 AgentStatus::Failed { error } => SavedStatus::Failed { error: error.clone() },
                 AgentStatus::Cancelled => SavedStatus::Cancelled,
             },
-            usage: SavedUsage { input: s.usage.input, output: s.usage.output, cached: s.usage.cached },
+            usage: SavedUsage::from_usage(s.usage),
+            last_usage: SavedUsage::from_usage(s.last_usage),
             by_model: s
                 .by_model
                 .iter()
@@ -224,11 +242,12 @@ impl SavedSession {
             SavedStatus::Failed { error } => AgentStatus::Failed { error },
             SavedStatus::Cancelled => AgentStatus::Cancelled,
         };
-        let usage = Usage::new(self.usage.input, self.usage.output).with_cached(self.usage.cached);
+        let usage = self.usage.usage();
         let messages = self.messages.into_iter().map(SavedMessage::into_message).collect();
         let mut session = Session::restore(SessionId(self.id), self.title, messages, status, usage);
         session.project = self.project;
         session.yolo = self.yolo;
+        session.last_usage = self.last_usage.usage();
         for w in self.writes {
             session.record_write(FileWrite {
                 turn: MessageId(w.turn),

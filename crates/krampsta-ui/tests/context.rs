@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 //! The context ring beside the composer: it shows how much of the context the conversation
-//! takes, and pressing it sums the conversation up now with the (simulated) engine.
+//! takes, and opens a menu with the context, the prompt cache and the tokens, from which the
+//! conversation is summed up now with the (simulated) engine.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -29,7 +30,7 @@ fn shown(rt: &Runtime<KrampstaApp>, key: &str) -> bool {
 }
 
 #[test]
-fn pressing_the_ring_sums_the_conversation_up_and_keeps_the_last_turn() {
+fn the_ring_opens_a_menu_that_sums_the_conversation_up_and_keeps_the_last_turn() {
     let mut state = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())));
     let id = state.new_session();
     let x = state.sessions.iter_mut().find(|s| s.id == id).unwrap();
@@ -43,7 +44,15 @@ fn pressing_the_ring_sums_the_conversation_up_and_keeps_the_last_turn() {
     settle(&mut rt);
     assert!(shown(&rt, keys::CONTEXT), "a conversation shows its ring");
 
+    assert!(!shown(&rt, keys::CONTEXT_COMPACT), "the menu starts closed");
     click(&mut rt, keys::CONTEXT);
+    assert!(shown(&rt, keys::CONTEXT_COMPACT), "pressing the ring opens its menu");
+    assert!(
+        rt.state.session(id).unwrap().messages.iter().all(|m| m.role != MessageRole::Summary),
+        "opening sums nothing up"
+    );
+    click(&mut rt, keys::CONTEXT_COMPACT);
+    assert!(!shown(&rt, keys::CONTEXT_COMPACT), "summing up closes it");
     let deadline = Instant::now() + Duration::from_secs(10);
     while rt.state.session(id).unwrap().status.is_running() {
         assert!(Instant::now() < deadline, "the summary never came");

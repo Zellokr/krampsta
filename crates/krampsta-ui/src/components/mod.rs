@@ -3,6 +3,7 @@
 pub mod alert;
 pub mod code_copy;
 pub mod composer;
+pub mod context_menu;
 pub mod diagram_open;
 pub mod empty;
 pub mod engine_picker;

@@ -7,7 +7,7 @@
 //! and when a session is shown, never in the view.
 
 use krampsta_agent::{RunRequest, compact, replay};
-use krampsta_core::SessionId;
+use krampsta_core::{MessageRole, SessionId};
 
 use crate::state::KrampstaApp;
 
@@ -19,6 +19,12 @@ pub struct ContextUse {
     pub used: f32,
     /// Something precedes the last turn: a summary can be made now.
     pub can_compact: bool,
+    /// About how many bytes the engines send of it (`replay::estimated_bytes`).
+    pub bytes: usize,
+    /// The prompts sent since the last summary, the current one included.
+    pub turns: usize,
+    /// How many times it was summed up.
+    pub summaries: usize,
 }
 
 /// The share the conversation is summed up at by itself.
@@ -44,11 +50,20 @@ impl KrampstaApp {
             if self.views.get(&id).is_some_and(|v| v.context.stamp == Some(stamp)) {
                 continue;
             }
-            let used = ratio(replay::estimated_bytes(&x.messages));
-            let can_compact = compact::now(&x.messages).is_some();
+            let bytes = replay::estimated_bytes(&x.messages);
+            let from = replay::start(&x.messages);
+            let role = |m: &&krampsta_core::Message, role| m.role == role;
+            let worked = ContextUse {
+                stamp: Some(stamp),
+                used: ratio(bytes),
+                can_compact: compact::now(&x.messages).is_some(),
+                bytes,
+                turns: x.messages[from..].iter().filter(|m| role(m, MessageRole::User)).count(),
+                summaries: x.messages.iter().filter(|m| role(m, MessageRole::Summary)).count(),
+            };
             let context = &mut self.view_mut(id).context;
-            changed |= context.used != used || context.can_compact != can_compact;
-            *context = ContextUse { stamp: Some(stamp), used, can_compact };
+            changed |= ContextUse { stamp: context.stamp, ..worked } != *context;
+            *context = worked;
         }
         changed
     }
@@ -60,6 +75,7 @@ impl KrampstaApp {
 
     /// Sums up `session`'s conversation now, keeping its last turn whole (the ring's press).
     pub fn compact_now(&mut self, session: SessionId) {
+        self.view_mut(session).context_open = false;
         if !self.context_use(session).can_compact {
             return;
         }
@@ -84,8 +100,6 @@ impl KrampstaApp {
 
 /// The `context` scene: a long conversation at 60 % of its context, the ring beside the composer.
 pub(crate) fn scene(s: &mut KrampstaApp) {
-    use krampsta_core::MessageRole;
-
     let id = s.new_session();
     let Some(x) = s.session_mut(id) else { return };
     x.title = "Trace the slow startup".into();
@@ -99,6 +113,18 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
     x.push_message(MessageRole::User, "Where does the time go?");
     x.push_message(MessageRole::Assistant, "Most of it is spent loading the history before the first frame.");
     s.refresh_context();
+}
+
+/// The `context-menu` scene: the same conversation, its menu open, with what the provider said
+/// of its last request and of the whole session (most of it read from the cache).
+pub(crate) fn menu_scene(s: &mut KrampstaApp) {
+    scene(s);
+    let id = s.selected;
+    if let Some(x) = s.session_mut(id) {
+        x.usage = krampsta_core::Usage::new(184_200, 6_310).with_cached(151_040);
+        x.last_usage = krampsta_core::Usage::new(21_480, 412).with_cached(20_992);
+    }
+    s.view_mut(id).context_open = true;
 }
 
 #[cfg(test)]

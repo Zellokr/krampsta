@@ -246,8 +246,11 @@ lee aquí la sección de lo que vayas a tocar.
     `SessionView::slash`; sus teclas van antes que las del composer, en `composer_key`).
   - `context.rs` (el anillo de contexto junto al composer: `replay::estimated_bytes` frente a
     `HISTORY_BUDGET`, calculado en `pump` y al seleccionar una sesión cuando cambian sus mensajes o
-    su estado, en `SessionView::context`; pulsarlo llama a `AgentHost::compact`, una ejecución que
-    sólo resume, `compact::now_run`, sobre `Session::reserve`, sin mensaje del usuario).
+    su estado, en `SessionView::context`; pulsarlo abre su menú, `components/context_menu.rs`
+    (`Popover`, abierto en `SessionView::context_open`): el contexto, la caché de prompts de la
+    última petición y de la sesión, y los tokens; su «Sum up now» llama a `AgentHost::compact`,
+    una ejecución que sólo resume, `compact::now_run`, sobre `Session::reserve`, sin mensaje del
+    usuario).
   - `comments.rs` (comentarios sobre los cambios en revisión: viven en `Changes::comments`, por
     workspace, anclados a ruta y línea con la cita tomada al escribirlos; `refresh_diff` los pone
     como anotaciones del `DiffView` y quita los que perdieron su línea; `send_comments` los manda
@@ -444,9 +447,19 @@ configuración del usuario):
   `Message::parts`): el texto escrito antes de cada llamada va con ella, luego su resultado, y
   al final lo último que escribió (un mensaje guardado sin `tool_text_at` manda primero las
   llamadas y luego todo el texto);
-  `krampsta_agent::replay` las recorta por antigüedad: los últimos `RECENT_TURNS` turnos, hasta
+  `krampsta_agent::replay` las recorta por antigüedad: los turnos recientes, hasta
   `RECENT_OUTPUT_MAX` por resultado y `RECENT_TURN_MAX` por turno; los anteriores, una línea y
-  sin argumentos largos; pasados `FORGET_AFTER`, sólo el texto. Una llamada sin resultado (se
+  sin argumentos largos; los más viejos, sólo el texto. La antigüedad (`replay::ages`) avanza en
+  bloques de `TURN_BLOCK` (4) turnos contados desde el último resumen, no de uno en uno: entre
+  bloque y bloque los turnos anteriores se mandan idénticos y la caché de prompts del proveedor
+  los sigue sirviendo (sólo se acorta una vez el turno recién terminado, que iba entero).
+- Caché de prompts: cada petición lleva `steps::cache_key(sesión)` (`krampsta-ses<id>`) como
+  `prompt_cache_key` (ChatGPT y la API propia de OpenAI; otros servidores podrían rechazar el
+  campo) y como cabecera `session_id` (ChatGPT), para que caiga en la máquina que tiene su
+  prefijo; Anthropic usa `cache_control` automático en la raíz. Cada motor lee lo que vino de la
+  caché en `Usage::cached` (`input_tokens_details.cached_tokens`, `prompt_tokens_details`,
+  `timings.cache_n` de llama.cpp, `cache_read_input_tokens`), que suma por sesión, modelo y día;
+  `Session::last_usage` guarda el de la última petición. Una llamada sin resultado (se
   paró la ejecución) no se manda. `trim_history` sigue quitando turnos enteros por presupuesto.
 - La última petición de una ejecución (`steps::is_last`, la número `MAX_STEPS`) va con
   `tool_choice: "none"` y la nota `steps::WRAP_UP` al final del último resultado: el modelo

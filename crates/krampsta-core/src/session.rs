@@ -38,6 +38,9 @@ pub struct Session {
     /// The same tokens by the day they were used, and the model if billed to one. Runs with no
     /// day ([`Session::date_run`]) count only in `usage` and `by_model`.
     pub by_day: Vec<DayUsage>,
+    /// The tokens of the last request any run made, as its provider counted them (how much of it
+    /// came from the prompt cache, say). Not saved.
+    pub last_usage: Usage,
     /// The files Krampsta wrote for this session, oldest first ([`crate::FileWrite`]).
     pub(crate) writes: Vec<crate::FileWrite>,
     /// The run whose events this session accepts. Events from any other run are stale
@@ -73,6 +76,7 @@ impl Session {
             by_model: Vec::new(),
             by_day: Vec::new(),
             writes: Vec::new(),
+            last_usage: Usage::default(),
             project: None,
             yolo: false,
             active_run: None,
@@ -97,6 +101,7 @@ impl Session {
             by_model: Vec::new(),
             by_day: Vec::new(),
             writes: Vec::new(),
+            last_usage: Usage::default(),
             project: None,
             yolo: false,
             active_run: None,
@@ -128,6 +133,7 @@ impl Session {
 
     fn add_usage(&mut self, usage: Usage) {
         self.usage += usage;
+        self.last_usage = usage;
         if let Some(day) = self.run_day {
             match self.by_day.iter_mut().find(|d| d.day == day && d.model == self.billed) {
                 Some(entry) => entry.usage += usage,

@@ -412,6 +412,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("mention", crate::mentions::scene),
     ("touched", crate::touched::scene),
     ("context", crate::context::scene),
+    ("context-menu", crate::context::menu_scene),
     ("slash", crate::slash::scene),
     ("sessions", crate::palette::sessions_scene),
     ("plan-pill", crate::plan_pill::scene),

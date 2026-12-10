@@ -149,7 +149,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   que no coincide con nada (`/fail` al agente simulado) se envía tal cual.
 - **Contexto usado**: junto al interruptor «Yolo», un anillo con el porcentaje del contexto que ocupa
   la conversación (desde el último resumen). A partir del 75 % se pone en amarillo: es donde se
-  resume sola antes de la siguiente ejecución. Pulsarlo la resume ya, dejando entera la última
+  resume sola antes de la siguiente ejecución. Pulsarlo abre un menú con el contexto (cuánto
+  ocupa y cuántos mensajes van desde el último resumen), la **caché de prompts** (qué parte de la
+  entrada de la última petición y de toda la sesión leyó el proveedor de su caché, que cobra a
+  una fracción) y los tokens de la sesión. Su «Sum up now» la resume ya, dejando entera la última
   vuelta; los mensajes siguen a la vista y el chat marca dónde empieza el resumen.
 - **Comentar los cambios**: en el panel de cambios, el «+» junto a una línea (o a las líneas
   seleccionadas) abre un comentario debajo. Los guardados se quedan ahí hasta que «Send to agent»

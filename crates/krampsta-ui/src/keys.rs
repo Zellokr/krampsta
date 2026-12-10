@@ -467,6 +467,9 @@ pub fn comment_delete(index: usize) -> String {
 /// The ring beside the composer with how much of the context the conversation takes
 /// (`context.rs`); pressing it sums the conversation up.
 pub const CONTEXT: &str = "krampsta-context";
+/// The menu the context chip opens, and its button that sums the conversation up now.
+pub const CONTEXT_MENU: &str = "krampsta-context-menu";
+pub const CONTEXT_COMPACT: &str = "krampsta-context-compact";
 
 /// The `/` list over the composer (`slash.rs`), and each of its rows.
 pub const SLASH: &str = "krampsta-slash";
