@@ -14,6 +14,8 @@ use crate::servers::PREFIX;
 pub struct ToolSet {
     local: Option<Arc<dyn Toolbox>>,
     mcp: Arc<McpServers>,
+    /// More tools of their own (the browser), each asking as it says, under the user's rules.
+    extra: Option<Arc<dyn Toolbox>>,
     /// The specs last built, and the servers' version they were built at.
     specs: Mutex<(u64, Arc<[ToolSpec]>)>,
 }
@@ -21,7 +23,30 @@ pub struct ToolSet {
 impl ToolSet {
     pub fn new(local: Option<Arc<dyn Toolbox>>, mcp: Arc<McpServers>) -> Self {
         let specs = Mutex::new((u64::MAX, Arc::from([])));
-        ToolSet { local, mcp, specs }
+        ToolSet { local, mcp, extra: None, specs }
+    }
+
+    /// Adds `tools` (the browser): calls to them go to it, and what it asks the user
+    /// still yields to their rules.
+    pub fn with_extra(mut self, tools: Arc<dyn Toolbox>) -> Self {
+        self.extra = Some(tools);
+        self
+    }
+
+    /// The extra toolbox, if `name` is one of its tools.
+    fn extra_for(&self, name: &str) -> Option<&Arc<dyn Toolbox>> {
+        self.extra.as_ref().filter(|extra| extra.specs().iter().any(|s| s.name == name))
+    }
+
+    /// What an extra tool asks of its own accord, under the user's tool rules: `deny` wins, and
+    /// an `allow` rule stops it asking.
+    fn check_extra(&self, extra: &Arc<dyn Toolbox>, name: &str, arguments: &str) -> Access {
+        let own = extra.check(name, arguments);
+        match (own, self.local.as_ref().map(|l| l.check(name, arguments))) {
+            (_, Some(Access::Deny(why))) => Access::Deny(why),
+            (Access::Ask { .. }, Some(Access::Allow(Approval::Rule(rule)))) => Access::Allow(Approval::Rule(rule)),
+            (own, _) => own,
+        }
     }
 }
 
@@ -32,6 +57,10 @@ impl Toolbox for ToolSet {
         if cached.0 != version {
             let local = self.local.as_ref().map(|t| t.specs());
             let all: Vec<ToolSpec> = local.iter().flat_map(|s| s.iter().cloned()).chain(self.mcp.specs()).collect();
+            let all = match &self.extra {
+                Some(extra) => all.into_iter().chain(extra.specs().iter().cloned()).collect(),
+                None => all,
+            };
             *cached = (version, all.into());
         }
         cached.1.clone()
@@ -49,6 +78,9 @@ impl Toolbox for ToolSet {
         if name.starts_with(PREFIX) {
             return self.mcp.call(name, arguments, call.cancel);
         }
+        if let Some(extra) = self.extra_for(name) {
+            return extra.run(name, arguments, call);
+        }
         match &self.local {
             Some(local) => local.run(name, arguments, call),
             None => Err(format!("`{name}` needs a project folder: open one first")),
@@ -58,6 +90,9 @@ impl Toolbox for ToolSet {
     /// The user's rules decide (the local toolbox holds them); a call that asks shows its
     /// server, tool and arguments. Without rules, every MCP call asks.
     fn check(&self, name: &str, arguments: &str) -> Access {
+        if let Some(extra) = self.extra_for(name) {
+            return self.check_extra(extra, name, arguments);
+        }
         let access = match &self.local {
             Some(local) => local.check(name, arguments),
             None if name.starts_with(PREFIX) => Access::Ask { what: name.to_owned() },

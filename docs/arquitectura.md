@@ -75,6 +75,21 @@ lee aquí la sección de lo que vayas a tocar.
   proyecto más los servidores; una herramienta MCP sigue las reglas `tools` y, sin regla,
   pregunta). La app envuelve con `ToolSet` cada proyecto que abre. No depende de Rune; sólo de
   `krampsta-agent`.
+  `ToolSet::with_extra` le suma otro `Toolbox` (el navegador): sus herramientas se enrutan a él y
+  su propio `check` decide, bajo las reglas `tools` del usuario (`deny` gana; una regla `allow`
+  deja de preguntar).
+- `crates/krampsta-browser` — el navegador del agente: `launch` (busca Edge o Chrome, o
+  `KRAMPSTA_BROWSER`, y lo arranca sin ventana, `--headless=new`, con un perfil temporal y el
+  DevTools en un puerto libre del loopback, que lee de `DevToolsActivePort`; árbol de procesos en
+  un job object o grupo, que muere con Krampsta; al soltarlo espera a que salga y borra el
+  perfil), `cdp` (la conexión websocket con `tokio-tungstenite`: comandos con id y respuesta,
+  eventos por `broadcast`), `page` (`Tab`: navegar y esperar a `readyState`, leer con un script que
+  numera los elementos con los que actuar en `data-krampsta`, clic con eventos de ratón reales en
+  el centro del elemento, escribir con `Input.insertText`, captura PNG; topes `MAX_TEXT` y
+  `MAX_ELEMENTS`) y `Browser` (un `Toolbox` con `browser_open`, `browser_read`, `browser_click`,
+  `browser_type` y `browser_screenshot`; runtime tokio propio; el navegador arranca en el primer
+  uso, se rearranca si se cerró, y cada `Op` corre con el `Tab` bloqueado, de una en una).
+  `tests/real.rs` lo prueba con el navegador de la máquina (`--ignored`). No depende de Rune.
 - `crates/krampsta-store` — historial en disco: `FileStore` (implementa `SessionStore` de
   `krampsta-agent`; un JSON por sesión, escrito por un hilo propio, de forma atómica; las imágenes
   de los mensajes, en `images/<sesión>-<mensaje>.png`, escritas una vez), `load` (lectura
@@ -323,6 +338,9 @@ configuración del usuario):
 - Páginas web: `fetch_url` pregunta por sitio; «siempre» guarda `fetch_url:<host>` (sólo ese
   sitio) y `deny` gana. Una redirección a otro sitio se para y el modelo tiene que pedir esa URL,
   que pregunta por su cuenta.
+- Navegador: `browser_open`, `browser_click` y `browser_type` preguntan (enseñan la URL, el
+  elemento y el texto); `browser_read` y `browser_screenshot`, no. «siempre» guarda la regla con
+  el nombre de la herramienta, para cualquier página.
 - Secretos: `read_file` de un archivo de secretos (`secrets.rs`, por su nombre) pregunta;
   «siempre» guarda la regla `read_file:<ruta>`, sólo para ese archivo; `search` se los salta.
   `.gitignore` oculta un archivo en listados, no de una lectura.

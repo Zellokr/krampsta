@@ -162,3 +162,46 @@ fn a_cancelled_call_stops() {
     assert_eq!(stopped, Err("stopped".into()));
     assert!(started.elapsed() < Duration::from_secs(5));
 }
+
+/// More tools of their own (as the browser): `act` asks, `look` doesn't.
+struct Extra;
+
+impl Toolbox for Extra {
+    fn specs(&self) -> Arc<[ToolSpec]> {
+        let spec =
+            |name: &str| ToolSpec { name: name.into(), description: "Acts.".into(), parameters: serde_json::json!({}) };
+        Arc::from([spec("browser_act"), spec("browser_look")])
+    }
+
+    fn run(&self, name: &str, _: &str, _: &Call<'_>) -> Result<ToolOutput, String> {
+        Ok(format!("extra {name}").into())
+    }
+
+    fn check(&self, name: &str, _: &str) -> Access {
+        if name == "browser_act" {
+            Access::Ask { what: "act on the page".into() }
+        } else {
+            Access::Allow(Approval::NotNeeded)
+        }
+    }
+}
+
+#[test]
+fn extra_tools_run_ask_as_they_say_and_yield_to_the_users_rules() {
+    let servers = McpServers::start(Vec::new(), None).unwrap();
+    let config = tempfile::tempdir().unwrap();
+    std::fs::write(config.path().join("permissions.json"), r#"{"tools": {"deny": ["browser_look"]}}"#).unwrap();
+    let rules = || Arc::new(Permissions::open_with(Some(config.path().to_owned())));
+    let tools = ToolSet::new(Some(rules()), servers.clone()).with_extra(Arc::new(Extra));
+    assert!(tools.specs().iter().any(|s| s.name == "browser_act"));
+    assert_eq!(call(&tools, "browser_act", "{}").unwrap().text, "extra browser_act");
+    assert_eq!(tools.check("browser_act", "{}"), Access::Ask { what: "act on the page".into() });
+    assert!(matches!(tools.check("browser_look", "{}"), Access::Deny(_)), "deny wins over not asking");
+
+    tools.remember("browser_act", "{}").unwrap();
+    let reopened = ToolSet::new(Some(rules()), servers.clone()).with_extra(Arc::new(Extra));
+    assert_eq!(reopened.check("browser_act", "{}"), Access::Allow(Approval::Rule("browser_act".into())));
+
+    let bare = ToolSet::new(None, servers).with_extra(Arc::new(Extra));
+    assert_eq!(bare.check("browser_look", "{}"), Access::Allow(Approval::NotNeeded), "no folder: its own answer");
+}

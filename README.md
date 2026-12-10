@@ -181,6 +181,16 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   pide permiso; «Always allow» guarda la regla `fetch_url:<sitio>` en `permissions.json`, sólo para
   ese sitio, y una regla `deny` lo prohíbe. Una redirección a otro sitio se para ahí, así que ese
   sitio también pregunta.
+- **Navegador del agente**: con `browser_open` el agente abre una página en un Edge o Chrome real,
+  sin ventana, que ejecuta JavaScript: el servidor de desarrollo del proyecto en `localhost`, una
+  app, una página que se monta con scripts. Lee su texto y los elementos con los que puede actuar,
+  numerados (`browser_read`), hace clic (`browser_click`), escribe en un campo (`browser_type`) y
+  saca una captura de 1280×800 (`browser_screenshot`), que le llega como imagen. Abrir una página,
+  hacer clic y escribir piden permiso; leer y capturar, no. «Always allow» guarda la regla con el
+  nombre de la herramienta (`browser_open`, para cualquier página) y `deny` la prohíbe. El navegador
+  usa un perfil nuevo y temporal (no tiene tus sesiones iniciadas), arranca la primera vez que se
+  usa y se cierra con Krampsta. Busca Edge o Chrome donde se instalan; `KRAMPSTA_BROWSER` elige
+  otro ejecutable basado en Chromium.
 - **Plan visible**: en una tarea de varios pasos, el agente lleva un plan con `update_plan` y el
   chat lo muestra como una lista: lo hecho, lo que está haciendo y lo que queda, actualizada en
   cada paso. No necesita permiso ni toca archivos.
@@ -280,6 +290,7 @@ krampsta/
 ├── crates/
 │   ├── krampsta-core/         dominio puro: Session, Message, AgentStatus, AgentEvent, ToolCall…
 │   ├── krampsta-agent/        contrato AgentEngine, AgentHost (runtime async) y MockAgent
+│   ├── krampsta-browser/      navegador del agente: Edge o Chrome sin ventana, por CDP
 │   ├── krampsta-providers/    motores reales: HTTP + SSE (reqwest) y OpenAI/compatibles
 │   │   └── tests/          servidor HTTP falso que reproduce streams grabados
 │   ├── krampsta-mcp/          cliente MCP (SDK `rmcp`): servidores por stdio y por HTTP
@@ -298,6 +309,7 @@ krampsta-app ──▶ krampsta-ui ─────────▶ krampsta-agent
 krampsta-app ──▶ krampsta-providers ──▶ krampsta-agent
 krampsta-app ──▶ krampsta-tools ──────▶ krampsta-agent
 krampsta-app ──▶ krampsta-store ──────▶ krampsta-agent
+krampsta-app ──▶ krampsta-browser ────▶ krampsta-agent
        (krampsta-ui, krampsta-providers y krampsta-store también usan krampsta-core)
           (Rune y rune-kit sólo en krampsta-ui y krampsta-app)
 ```

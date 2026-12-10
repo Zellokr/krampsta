@@ -14,7 +14,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use krampsta_agent::{EngineCatalog, MockCatalog, MockConfig, OpenedProject, ProjectOpener, SessionStore};
+use krampsta_agent::{EngineCatalog, MockCatalog, MockConfig, OpenedProject, ProjectOpener, SessionStore, Toolbox};
 use krampsta_mcp::{McpServers, ToolSet};
 use krampsta_tools::WorkspaceOpener;
 use krampsta_ui::KrampstaApp;
@@ -28,12 +28,22 @@ mod notify;
 /// Opens a folder as the project, its tools joined by the MCP servers'.
 struct Opener {
     mcp: Arc<McpServers>,
+    /// The agent's browser, if its runtime could start (the browser itself starts on first use).
+    browser: Option<Arc<krampsta_browser::Browser>>,
 }
 
 impl Opener {
+    /// `local` (the project's tools, or the rules alone) with the MCP servers' and the browser's.
+    fn tools(&self, local: Arc<dyn Toolbox>) -> Arc<dyn Toolbox> {
+        let tools = ToolSet::new(Some(local), self.mcp.clone());
+        Arc::new(match &self.browser {
+            Some(browser) => tools.with_extra(browser.clone()),
+            None => tools,
+        })
+    }
+
     fn wrap(&self, project: OpenedProject) -> OpenedProject {
-        let tools = Arc::new(ToolSet::new(Some(project.tools), self.mcp.clone()));
-        OpenedProject { root: project.root, tools }
+        OpenedProject { root: project.root, tools: self.tools(project.tools) }
     }
 }
 
@@ -164,7 +174,10 @@ fn main() {
             if let Some(servers) = &mcp {
                 app = app.with_servers(servers.clone());
             }
-            let opener = mcp.map(|mcp| Arc::new(Opener { mcp }));
+            let browser = krampsta_browser::Browser::new()
+                .inspect_err(|why| eprintln!("krampsta: {why}; the agent runs without its browser"))
+                .ok();
+            let opener = mcp.map(|mcp| Arc::new(Opener { mcp, browser }));
             app = match &opener {
                 Some(opener) => app.with_opener(opener.clone()),
                 None => app.with_opener(Arc::new(WorkspaceOpener)),
@@ -177,7 +190,7 @@ fn main() {
             if let Some(opener) = &opener {
                 // Sessions with no folder still have the MCP servers' tools, under the same rules.
                 let rules = Arc::new(krampsta_tools::Permissions::open());
-                app = app.with_tools(Arc::new(ToolSet::new(Some(rules), opener.mcp.clone())));
+                app = app.with_tools(opener.tools(rules));
             }
             match (project(prefs.project.as_deref()), &opener) {
                 (Ok(project), Some(opener)) => app = app.with_project(opener.wrap(project)),

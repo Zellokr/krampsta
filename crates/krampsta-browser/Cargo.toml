@@ -1,0 +1,29 @@
+[package]
+name = "krampsta-browser"
+description = "Krampsta's browser: a real Edge or Chrome, without a window, driven over the Chrome DevTools Protocol."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+krampsta-agent.workspace = true
+krampsta-core.workspace = true
+# The DevTools socket is plain ws:// on the loopback: no TLS.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake"] }
+tokio = { workspace = true, features = ["process", "rt-multi-thread", "sync", "time", "fs"] }
+tokio-util.workspace = true
+futures-util = { workspace = true, features = ["sink"] }
+# The browser's process tree is killed whole (job object / process group), as run_command's is.
+process-wrap = { version = "10", default-features = false, features = ["tokio1", "job-object", "creation-flags", "process-group", "kill-on-drop"] }
+# The browser's profile: a fresh folder, removed when Krampsta closes it.
+tempfile = "3"
+serde.workspace = true
+serde_json.workspace = true
+
+# CREATE_NO_WINDOW, as krampsta-mcp; the same version process-wrap uses.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", default-features = false, features = ["Win32_System_Threading"] }
+
+[lints]
+workspace = true
