@@ -216,6 +216,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   sistema con el título de la sesión y qué pasa («Finished.», «Waiting for your permission.»,
   «Failed: …»); pulsarla trae la ventana. En Windows, Krampsta se registra para notificaciones en
   tu usuario al arrancar (`HKEY_CURRENT_USER\Software\Classes\AppUserModelId\dev.krampsta.Krampsta`).
+- **Sonido**: un aviso corto (dos notas suaves) acompaña a lo anterior. En Settings › Sounds:
+  «Off», «Behind» (por defecto, sólo con la ventana detrás) o «Always» (también delante, salvo
+  una ejecución que paraste tú). Se guarda con los ajustes.
 - **Corrector ortográfico** en el composer: el del sistema marca una palabra mal escrita cuando el
   cursor la deja, y su menú ofrece sugerencias.
 - **Tamaño de la interfaz**: `Ctrl+=` / `Ctrl++` agrandan y `Ctrl+-` achica toda la ventana (texto,
