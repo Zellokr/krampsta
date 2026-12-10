@@ -1,10 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 //! The "Agents" view used as a person would: shown from the toolbar, a waiting call answered on
-//! its card, and a card opened into its conversation.
+//! its card, a card opened into its conversation; and shown with Ctrl+Shift+A or from the
+//! sidebar, which a session row leaves.
 
 use krampsta_ui::{KrampstaApp, app, keys, spec};
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
 fn scene(name: &str) -> Runtime<KrampstaApp> {
     let spec = spec();
@@ -60,4 +61,32 @@ fn open_on_a_card_shows_its_conversation() {
     assert!(!rt.state.agents.open);
     assert_eq!(rt.state.selected, other);
     assert!(rt.find(&keys::conversation(other)).is_some());
+}
+
+#[test]
+fn ctrl_shift_a_shows_the_agents_and_hides_them_again() {
+    let mut rt = scene("completed");
+    let press = |rt: &mut Runtime<KrampstaApp>| {
+        let ev = KeyEvent { key: Key::Command('a'), mods: Mods { cmd: true, shift: true, ..Mods::default() } };
+        rt.update(|s, tx| {
+            app::on_key(s, &ev, tx);
+        });
+        settle(rt);
+    };
+    press(&mut rt);
+    assert!(rt.state.agents.open);
+    assert!(rt.find(keys::AGENTS).is_some());
+    press(&mut rt);
+    assert!(!rt.state.agents.open);
+}
+
+#[test]
+fn the_sidebar_row_shows_the_agents_and_a_session_row_goes_back() {
+    let mut rt = scene("completed");
+    click(&mut rt, keys::AGENTS_ROW);
+    assert!(rt.state.agents.open, "the sidebar row shows the view");
+    let other = rt.state.sessions.iter().map(|x| x.id).find(|id| *id != rt.state.selected).unwrap();
+    click(&mut rt, &keys::session(other));
+    assert!(!rt.state.agents.open);
+    assert_eq!(rt.state.selected, other);
 }

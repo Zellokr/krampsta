@@ -23,6 +23,7 @@ use crate::theme;
 
 const NEW_SHORTCUT: &str = if cfg!(target_os = "macos") { "⌘N" } else { "Ctrl+N" };
 const OPEN_SHORTCUT: &str = if cfg!(target_os = "macos") { "⌘O" } else { "Ctrl+O" };
+const AGENTS_SHORTCUT: &str = if cfg!(target_os = "macos") { "⇧⌘A" } else { "Ctrl+Shift+A" };
 
 /// The fold chevron's width.
 const FOLD: f32 = 20.0;
@@ -41,6 +42,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         })
         .build(k)
         .key(keys::NEW_SESSION);
+    let agents = agents_row(s, k);
     let settings = SidebarRow::new("Settings")
         .icon(&icons::GEAR)
         .height(32.0)
@@ -73,6 +75,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         .row_gap(2.0)
         .header(brand(k))
         .header(new)
+        .header(agents)
         .header(search)
         .footer(settings);
     // Sessions tied to no folder sit above the workspaces, loose, with no heading of their own.
@@ -89,6 +92,28 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         sidebar = sidebar.child(opening(path, k));
     }
     groups.into_iter().fold(sidebar, |sb, g| sb.child(workspace(s, g, k, layer))).build(k)
+}
+
+/// "Agents": the view of every agent at work (`views/agents.rs`), with how many work now and
+/// whether one waits for the person.
+fn agents_row(s: &KrampstaApp, k: &Kit) -> El {
+    let shown = s.agent_sessions();
+    let working = shown.iter().filter(|x| x.status.is_running()).count();
+    let mut agents = SidebarRow::new("Agents")
+        .icon(&icons::AGENTS)
+        .detail(AGENTS_SHORTCUT)
+        .height(32.0)
+        .selected(s.screen == Screen::Chat && s.agents.open)
+        .on_select(|s: &mut KrampstaApp, _: &mut Tx| s.show_agents());
+    if working > 0 {
+        agents = agents.badge(working.to_string());
+    }
+    if shown.iter().any(|x| s.asking_in(x).is_some()) {
+        agents = agents.status(RowStatus::Attention);
+    } else if working > 0 {
+        agents = agents.status(RowStatus::Busy);
+    }
+    agents.build(k).key(keys::AGENTS_ROW)
 }
 
 /// The sessions tied to no folder, one row each.
@@ -248,7 +273,7 @@ fn asking(s: &KrampstaApp, x: &Session) -> bool {
 
 fn session_row(s: &KrampstaApp, x: &Session, k: &Kit, layer: &mut Vec<El>) -> El {
     let id = x.id;
-    let selected = s.screen == Screen::Chat && s.selected == id;
+    let selected = s.screen == Screen::Chat && !s.agents.open && s.selected == id;
     let mut row_ = SidebarRow::new(x.title.clone())
         .selected(selected)
         .on_select(move |s: &mut KrampstaApp, _: &mut Tx| s.select(id))

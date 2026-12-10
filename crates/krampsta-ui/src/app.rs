@@ -146,7 +146,11 @@ fn workspace(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec
         .variant(IconButtonVariant::GhostMuted)
         .expanded(agents_open)
         .label(if agents_open { "Back to the conversation" } else { "Show every agent at work" })
-        .help(if agents_open { "Back to the conversation" } else { "Agents" })
+        .help(match (agents_open, cfg!(target_os = "macos")) {
+            (true, _) => "Back to the conversation",
+            (false, true) => "Agents (⇧⌘A)",
+            (false, false) => "Agents (Ctrl+Shift+A)",
+        })
         .on_press(|s: &mut KrampstaApp| s.toggle_agents())
         .build(k)
         .key(keys::AGENTS_TOGGLE);

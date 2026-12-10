@@ -30,6 +30,12 @@ impl KrampstaApp {
         self.agents.open = !self.agents.open;
     }
 
+    /// Shows the view, from Settings too.
+    pub fn show_agents(&mut self) {
+        self.screen = crate::state::Screen::Chat;
+        self.agents.open = true;
+    }
+
     /// Leaves the view for `session`'s conversation.
     pub fn open_agent(&mut self, session: SessionId) {
         self.select(session);

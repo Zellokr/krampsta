@@ -29,7 +29,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   *Settings*. Doble clic en una sesión
   (o «Rename» en su menú) la renombra en el sitio: Enter guarda, Escape cancela. El campo de
   búsqueda (`Ctrl+Shift+F`) filtra la lista por título y por el texto de los mensajes.
-- **Vista «Agents»** (botón de la barra superior): una tarjeta en vivo por cada sesión que ha
+- **Vista «Agents»** (`Ctrl+Shift+A`/`⇧⌘A`, líder y `a`, la fila «Agents» de la barra lateral o el
+  botón de la barra superior; elegir una sesión vuelve a su conversación): una tarjeta en vivo por cada sesión que ha
   trabajado desde que abriste Krampsta, con lo que hace ahora, lo que espera de ti (permitir o
   denegar ahí mismo), lo que ha cambiado y su contexto; «Open» lleva a su conversación y «Stop» la
   para. Las que esperan algo salen primero.
@@ -284,7 +285,7 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   proyectos, la última usada primero, con su carpeta, el día que se usó por última vez y cuántos
   mensajes tiene. Si su carpeta está cerrada, la abre como workspace y luego muestra la sesión.
 - **Tecla líder y atajos propios**: `Ctrl+Space` (`⌥Space` en macOS, donde `⌘Space` es Spotlight) y después una tecla ejecuta un
-  comando sin soltar el teclado: `n` nueva sesión, `t` reabrir lo cerrado, `g` Git, `e` Files, `p`
+  comando sin soltar el teclado: `n` nueva sesión, `a` la vista «Agents», `t` reabrir lo cerrado, `g` Git, `e` Files, `p`
   la paleta… Al pulsarla aparece una tarjeta con las teclas posibles; Escape la cancela, y la tecla
   que sigue nunca se escribe en el composer. Los atajos se cambian en `keymap.json`, junto a
   `settings.json` (`%APPDATA%\krampsta` en Windows, `~/.config/krampsta` en Linux,

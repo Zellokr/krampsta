@@ -39,6 +39,7 @@ pub enum Command {
     ShowTerminal,
     ShowBrowser,
     Split,
+    Agents,
     CloseTab,
     Reopen,
     Settings,
@@ -52,7 +53,7 @@ pub enum Command {
 
 impl Command {
     /// Every command, in the order the palette lists them.
-    pub const ALL: [Command; 22] = [
+    pub const ALL: [Command; 23] = [
         Command::NewSession,
         Command::OpenFolder,
         Command::Palette,
@@ -66,6 +67,7 @@ impl Command {
         Command::ShowTerminal,
         Command::ShowBrowser,
         Command::Split,
+        Command::Agents,
         Command::CloseTab,
         Command::Reopen,
         Command::Settings,
@@ -93,6 +95,7 @@ impl Command {
             Command::ShowBrowser => "show_browser",
             Command::ShowTerminal => "show_terminal",
             Command::Split => "split",
+            Command::Agents => "agents",
             Command::CloseTab => "close_tab",
             Command::Reopen => "reopen",
             Command::Settings => "settings",
@@ -121,6 +124,7 @@ impl Command {
             Command::ShowBrowser => "Show the agent's browser",
             Command::ShowTerminal => "Show the terminal",
             Command::Split => "Split the conversation",
+            Command::Agents => "Show every agent at work",
             Command::CloseTab => "Close the tab",
             Command::Reopen => "Reopen the last closed tab or folder",
             Command::Settings => "Open settings",
@@ -344,6 +348,7 @@ impl Default for Keymap {
             (Chord::ctrl_shift('b'), C::ToggleSidebar),
             (Chord::ctrl('j'), C::TogglePanel),
             (Chord::ctrl('\\'), C::Split),
+            (Chord::ctrl_shift('a'), C::Agents),
             (Chord::ctrl('w'), C::CloseTab),
             (Chord::ctrl_shift('t'), C::Reopen),
             (Chord::ctrl('`'), C::ShowTerminal),
@@ -371,6 +376,7 @@ impl Default for Keymap {
             ('u', C::ShowBrowser),
             ('x', C::ShowTerminal),
             ('s', C::Split),
+            ('a', C::Agents),
             ('w', C::CloseTab),
             ('t', C::Reopen),
             (',', C::Settings),
@@ -497,6 +503,10 @@ impl KrampstaApp {
             Command::Split => {
                 self.screen = Screen::Chat;
                 self.toggle_split();
+            }
+            Command::Agents => {
+                self.screen = Screen::Chat;
+                self.toggle_agents();
             }
             Command::CloseTab => self.close_tab(self.selected),
             Command::Reopen => {

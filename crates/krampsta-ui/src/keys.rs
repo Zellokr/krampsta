@@ -508,6 +508,7 @@ pub fn terminal_close(index: usize) -> String {
 /// The "Agents" view (`views/agents.rs`): the toolbar button that shows it, its scroll, the grid
 /// of cards and what shows when no agent ran; each card and its parts.
 pub const AGENTS_TOGGLE: &str = "krampsta-agents-toggle";
+pub const AGENTS_ROW: &str = "krampsta-agents-row";
 pub const AGENTS: &str = "krampsta-agents";
 pub const AGENTS_GRID: &str = "krampsta-agents-grid";
 pub const AGENTS_EMPTY: &str = "krampsta-agents-empty";
