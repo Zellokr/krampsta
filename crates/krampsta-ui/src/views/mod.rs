@@ -12,6 +12,7 @@ pub mod inspector;
 pub mod leader;
 pub mod map_replay;
 pub mod mcp;
+pub mod module_graph;
 pub mod palette;
 pub mod repo_map;
 pub mod settings;

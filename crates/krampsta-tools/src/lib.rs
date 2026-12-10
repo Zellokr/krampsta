@@ -15,6 +15,7 @@ mod git;
 pub mod guidance;
 mod history;
 mod list;
+mod modules;
 mod overlay;
 mod permissions;
 mod policy;
@@ -363,6 +364,10 @@ impl Toolbox for Workspace {
 
     fn file_versions(&self, path: &str) -> Result<krampsta_agent::FileVersions, String> {
         git::file_versions(&self.project, path)
+    }
+
+    fn module_graph(&self) -> Result<krampsta_agent::ModuleGraph, String> {
+        Ok(modules::module_graph(&self.project, &list::all_files(&self.project, &self.pending)))
     }
 
     fn git_action(&self, action: &krampsta_agent::GitAction) -> Result<String, String> {

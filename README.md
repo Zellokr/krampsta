@@ -54,6 +54,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   the map» en la línea de tiempo de una sesión): sus pasos uno tras otro, acelerados (1×, 2× o
   4×), con los archivos encendiéndose según los leyó y cambió, el del paso con borde, el contexto
   llenándose y el diff de cada cambio. Se pausa, se reanuda y se recorre con el deslizador.
+  **Modules**, en su cabecera, dibuja en su lugar el grafo de dependencias: una flecha de cada
+  archivo de código a los que usa (Rust: `mod`, `crate::`, `super::` y los demás crates del
+  workspace; JavaScript y TypeScript: `import` y `require` relativos; Python: `import`), con los
+  colores de actividad del mapa y el recorrido de la sesión numerado y con sus enlaces en violeta;
+  también durante una repetición. Un grafo grande muestra lo que tocaron los agentes y sus vecinos.
 - **Varios proyectos a la vez**: abrir otra carpeta la añade como workspace sin cerrar las
   demás, y sus agentes siguen trabajando. Cada sesión usa las herramientas de su carpeta, y lo
   que propone espera en el panel de cambios de su workspace. Elegir una sesión pone su workspace

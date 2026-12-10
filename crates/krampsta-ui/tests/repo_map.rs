@@ -175,3 +175,44 @@ fn a_replay_plays_on_from_where_it_was_paused_and_closes() {
     click(&mut rt, keys::REPLAY_START);
     assert_eq!(at(&rt), Some(0), "from the start");
 }
+
+fn text_of(rt: &Runtime<KrampstaApp>, key: &str) -> String {
+    rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text.clone()).unwrap_or_default()
+}
+
+fn press_text(rt: &mut Runtime<KrampstaApp>, said: &str) {
+    let [x, y, w, h] = rt.elements().iter().find(|e| e.text.as_deref() == Some(said)).map(|e| e.visible).unwrap();
+    rt.pointer_down(x + w / 2.0, y + h / 2.0);
+    rt.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(rt);
+}
+
+#[test]
+fn modules_draws_the_graph_with_the_sessions_path_and_files_the_map_again() {
+    let mut rt = scene("module-graph");
+    assert!(rt.find(keys::MODULE_GRAPH).is_some(), "the graph's canvas");
+    assert!(rt.find(keys::REPO_MAP_AREA).is_none(), "in place of the rectangles");
+    let info = text_of(&rt, keys::REPO_MAP_INFO);
+    assert_eq!(info, "8 linked files · 3 on the session's path");
+    // The replay moves on: the session opens one more file, the path grows.
+    rt.update(|s, _| s.seek_replay(5));
+    settle(&mut rt);
+    assert_eq!(text_of(&rt, keys::REPO_MAP_INFO), "8 linked files · 3 on the session's path", "a .toml isn't a module");
+
+    press_text(&mut rt, "Files");
+    assert!(rt.find(keys::REPO_MAP_AREA).is_some() && rt.find(keys::MODULE_GRAPH).is_none());
+}
+
+#[test]
+fn modules_reads_the_graph_the_first_time_it_shows() {
+    let mut rt = scene("repo-map");
+    assert_eq!(rt.state.repo_map.modules.listing, krampsta_ui::files::Listing::Stale);
+    press_text(&mut rt, "Modules");
+    // No folder in a test: the answer says so, under the title.
+    rt.update(|s, _| {
+        s.pump();
+    });
+    settle(&mut rt);
+    assert!(matches!(rt.state.repo_map.modules.listing, krampsta_ui::files::Listing::Failed(_)));
+    assert!(text_of(&rt, keys::MODULE_GRAPH_NOTE).contains("no project folder"));
+}

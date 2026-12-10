@@ -165,6 +165,10 @@ impl Toolbox for ToolSet {
         self.local.as_ref().ok_or_else(no_folder)?.file_versions(path)
     }
 
+    fn module_graph(&self) -> Result<krampsta_agent::ModuleGraph, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.module_graph()
+    }
+
     fn git_action(&self, action: &krampsta_agent::GitAction) -> Result<String, String> {
         self.local.as_ref().ok_or_else(no_folder)?.git_action(action)
     }

@@ -263,6 +263,12 @@ lee aquí la sección de lo que vayas a tocar.
     diálogo: el deslizador recorta la vieja sobre la nueva; «Differences» pone las dos en un solo
     elemento con un `ElementShader` WGSL que compara cada píxel con el de la otra mitad. Sin GPU
     (`CpuPainter`), Rune las dibuja sin sombrear).
+  - `module_graph.rs` (el grafo de módulos, la otra forma del mapa: `Toolbox::module_graph`
+    (`krampsta-tools/src/modules.rs`, que lee el texto de las fuentes, sin compilador) por
+    `AgentHost::read_modules`; `pick` elige hasta `MAX_NODES` archivos alrededor de lo marcado y
+    `source` escribe el flowchart de Mermaid con `classDef` por actividad, el orden de
+    `graph_order` y `linkStyle` en el recorrido. `views/module_graph.rs` lo dibuja con
+    `rune_kit::mermaid` en un `Canvas`, guardando la disposición por fuente: es cara).
   - `map_replay.rs` (repetir una sesión en el mapa: `beats` saca sus pasos de los mensajes, con
     el archivo de cada llamada y el contexto hasta ella, `replay::estimated_bytes`; `poll` avanza
     con el reloj, `step_replay`, y pide el siguiente despertar; mientras dura, `map_marks` da sus

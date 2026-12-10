@@ -16,6 +16,7 @@ use crate::components::empty::Empty;
 use crate::components::icons;
 use crate::files::Listing;
 use crate::keys;
+use crate::module_graph::MapShape;
 use crate::repo_map::{Activity, ColorBy, Mark, Node, size_text, squarify};
 use crate::state::KrampstaApp;
 use crate::theme;
@@ -38,21 +39,39 @@ const CLICK_TRAVEL: f32 = 4.0;
 
 pub fn view(s: &KrampstaApp, k: &Kit) -> El {
     let root = &s.repo_map.root;
-    // A replay lights files by what the session did.
-    let color = if s.repo_map.replay.is_some() { ColorBy::Activity } else { s.repo_map.color };
-    let mut line = format!("{} files · {}", root.files, size_text(root.size));
-    if s.files.truncated {
-        line.push_str(" · only the first ones");
-    }
-    let header = row()
-        .w_full()
+    let modules = s.repo_map.shape == MapShape::Modules;
+    // A replay lights files by what the session did; the graph has no kinds.
+    let color = if s.repo_map.replay.is_some() || modules { ColorBy::Activity } else { s.repo_map.color };
+    let (graph, graph_line) = if modules { crate::views::module_graph::body(s, k) } else { (rune::el(), None) };
+    let line = match graph_line {
+        Some(line) => line,
+        None if modules => String::new(),
+        None => {
+            let mut line = format!("{} files · {}", root.files, size_text(root.size));
+            if s.files.truncated {
+                line.push_str(" · only the first ones");
+            }
+            line
+        }
+    };
+    // Under the title: the header has the controls' room.
+    let info = text(line).font(k.ty.small).color(k.c.text_muted).truncate().w_full().key(keys::REPO_MAP_INFO);
+    let controls = row()
         .gap(10.0)
         .items_center()
-        .child(text("Repository map").font(k.ty.body_medium).color(k.c.text_strong))
-        .child(text(line).font(k.ty.small).color(k.c.text_muted).grow(1.0).truncate().shrink().min_w(0.0))
         .children(crate::views::map_replay::start_button(s, k))
-        // A replay colours by what its session did: no choice then.
-        .children(s.repo_map.replay.is_none().then(|| {
+        .child(
+            SegmentedControl::new(&["Files", "Modules"], Some(usize::from(modules)))
+                .label("Draw")
+                .fit()
+                .on_pick(|s: &mut KrampstaApp, i: usize, _: &mut Tx| {
+                    s.set_map_shape(if i == 1 { MapShape::Modules } else { MapShape::Files });
+                })
+                .build(k)
+                .key(keys::MAP_SHAPE),
+        )
+        // A replay colours by what its session did, the graph by activity: no choice then.
+        .children((s.repo_map.replay.is_none() && !modules).then(|| {
             SegmentedControl::new(&["Activity", "Kind"], Some(usize::from(s.repo_map.color == ColorBy::Kind)))
                 .label("Colour by")
                 .fit()
@@ -62,7 +81,17 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
                 .build(k)
                 .key(keys::REPO_MAP_COLOR)
         }));
+    // The controls go under the title when the pane is too narrow for both.
+    let header = row()
+        .w_full()
+        .gap(10.0)
+        .items_center()
+        .flex_wrap()
+        .child(text("Repository map").font(k.ty.body_medium).color(k.c.text_strong))
+        .child(rune::el().grow(1.0))
+        .child(controls);
     let body = match &s.files.listing {
+        _ if modules => graph,
         Listing::Failed(why) => message(k, "Couldn't list the files", why),
         Listing::Ready if root.files == 0 => message(k, "No files", "This folder has no files to map."),
         Listing::Ready => area(s, root, k),
@@ -70,12 +99,16 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
             col().w_full().grow(1.0).items_center().justify_center().child(Spinner::new().build(k))
         }
     };
-    let hint = text("Drag moves · Ctrl+wheel or pinch zooms · a folder zooms in · double-click fits")
-        .font(k.ty.small)
-        .color(k.c.text_faint)
-        .truncate()
-        .shrink()
-        .min_w(0.0);
+    let hint = text(if modules {
+        "An arrow goes from a file to one it uses · Drag moves · Ctrl+wheel or pinch zooms · double-click fits"
+    } else {
+        "Drag moves · Ctrl+wheel or pinch zooms · a folder zooms in · double-click fits"
+    })
+    .font(k.ty.small)
+    .color(k.c.text_faint)
+    .truncate()
+    .shrink()
+    .min_w(0.0);
     col()
         .key(keys::REPO_MAP)
         .w_full()
@@ -85,10 +118,15 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         .pt(20.0)
         .pb(20.0)
         .gap(12.0)
-        .child(col().w_full().gap(8.0).child(header).child(legend(color, s.repo_map.replay.is_some(), k)))
+        .child(col().w_full().gap(8.0).child(header).child(info).child(legend(
+            color,
+            s.repo_map.replay.is_some(),
+            modules,
+            k,
+        )))
         .child(body)
         .children(crate::views::map_replay::bar(s, k))
-        .children(picked(s, k))
+        .children(picked(s, k).filter(|_| !modules))
         .child(hint)
 }
 
@@ -343,7 +381,7 @@ impl Paint<'_> {
 }
 
 /// The colour of what happened to a file.
-fn activity_color(activity: Activity, k: &Kit) -> Color {
+pub(crate) fn activity_color(activity: Activity, k: &Kit) -> Color {
     match activity {
         Activity::Review => k.c.warning.icon,
         Activity::Changed => k.c.success.icon,
@@ -413,7 +451,8 @@ fn kind(path: &str) -> Kind {
 }
 
 /// What each colour means.
-fn legend(color: ColorBy, replay: bool, k: &Kit) -> El {
+/// `graph`: the module graph's, which adds the session's path.
+fn legend(color: ColorBy, replay: bool, graph: bool, k: &Kit) -> El {
     let swatch = |fill: Color, label: &'static str| {
         row()
             .gap(4.0)
@@ -432,7 +471,14 @@ fn legend(color: ColorBy, replay: bool, k: &Kit) -> El {
             // A replay marks only what its session read and changed.
             let shown = |a: &&Activity| !replay || matches!(a, Activity::Changed | Activity::Read);
             let marks = Activity::ALL.iter().filter(shown).map(|a| swatch(activity_color(*a, k), a.label()));
-            marks.chain([now]).collect()
+            let path = graph.then(|| {
+                row()
+                    .gap(4.0)
+                    .items_center()
+                    .child(rune::el().w(14.0).h(3.0).radius(1.5).fill(oklch(0.68, 0.17, 300.0)))
+                    .child(text("1 · 2 · 3  The session's path").font(k.ty.text_xsmall).color(k.c.text_muted))
+            });
+            marks.chain([now]).chain(path).collect()
         }
     };
     row().key(keys::REPO_MAP_LEGEND).gap(10.0).items_center().flex_wrap().children(items)

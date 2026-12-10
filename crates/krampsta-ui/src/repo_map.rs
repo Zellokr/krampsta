@@ -44,6 +44,9 @@ pub struct RepoMap {
     pub picked: Option<String>,
     /// A session replayed on the map (`map_replay.rs`): its marks stand in for the live ones.
     pub replay: Option<crate::map_replay::Replay>,
+    /// Files as rectangles, or the module graph.
+    pub shape: crate::module_graph::MapShape,
+    pub modules: crate::module_graph::Modules,
 }
 
 /// What the rectangles' colours say.
@@ -194,6 +197,9 @@ impl KrampstaApp {
         self.toggle_center(Center::Map);
         if self.center == Center::Map && self.files.listing == Listing::Stale {
             self.refresh_files();
+        }
+        if self.center == Center::Map && self.repo_map.shape == crate::module_graph::MapShape::Modules {
+            self.set_map_shape(crate::module_graph::MapShape::Modules);
         }
         self.read_map_git();
     }

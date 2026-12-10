@@ -44,6 +44,17 @@ pub struct ProjectFiles {
     pub truncated: bool,
 }
 
+/// Which project file uses which, as [`Toolbox::module_graph`] reads it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModuleGraph {
+    /// The files in an edge, sorted.
+    pub files: Vec<String>,
+    /// `(user, used)`, as indices into `files`.
+    pub edges: Vec<(u32, u32)>,
+    /// Not every source was read (too many).
+    pub truncated: bool,
+}
+
 /// A file's two versions, as [`Toolbox::file_versions`] reads them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileVersions {
@@ -329,6 +340,11 @@ pub trait Toolbox: Send + Sync + 'static {
     /// `repo_diff`.
     fn file_versions(&self, path: &str) -> Result<FileVersions, String> {
         let _ = path;
+        Err("no project folder is open".into())
+    }
+
+    /// Which of the project's source files uses which. Blocking, as `repo_diff`.
+    fn module_graph(&self) -> Result<ModuleGraph, String> {
         Err("no project folder is open".into())
     }
 

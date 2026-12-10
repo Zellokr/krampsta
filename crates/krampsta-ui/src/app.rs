@@ -418,6 +418,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("agents-empty", |s| s.center = crate::center::Center::Agents),
     ("agents-map", crate::agent_map::scene),
     ("repo-map", crate::repo_map::scene),
+    ("module-graph", crate::module_graph::scene),
     ("repo-map-activity", crate::repo_map::scene_activity),
     ("map-replay", crate::map_replay::scene),
     // The session's steps over the composer: its prompt, the calls, one failed.

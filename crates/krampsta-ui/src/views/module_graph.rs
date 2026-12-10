@@ -1,0 +1,119 @@
+//! The module graph's drawing (`module_graph.rs`): its Mermaid flowchart laid out once for each
+//! source and width, in a zoom-and-pan canvas.
+
+use std::cell::RefCell;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use rune::{Color, El, col, oklch, text};
+use rune_kit::markdown::MarkdownStyle;
+use rune_kit::{Canvas, Kit, Spinner};
+
+use crate::files::Listing;
+use crate::keys;
+use crate::module_graph::{Drawn, Palette, source};
+use crate::repo_map::Activity;
+use crate::state::KrampstaApp;
+use crate::views::repo_map::activity_color;
+
+/// The canvas's size before its first layout is measured.
+const FIRST_SIZE: [f32; 2] = [800.0, 520.0];
+
+/// A laid-out drawing: Mermaid's layout costs too much to run every frame.
+struct Laid {
+    key: u64,
+    el: El,
+    size: [f32; 2],
+    surface: Color,
+}
+
+thread_local! {
+    static LAID: RefCell<Option<Laid>> = const { RefCell::new(None) };
+}
+
+/// The graph, or why there is none yet; and a line on what it shows.
+pub fn body(s: &KrampstaApp, k: &Kit) -> (El, Option<String>) {
+    let modules = &s.repo_map.modules;
+    match &modules.listing {
+        Listing::Failed(why) => (note(&format!("The modules can't be read: {why}"), k), None),
+        Listing::Stale | Listing::Loading => {
+            (col().w_full().grow(1.0).items_center().justify_center().child(Spinner::new().build(k)), None)
+        }
+        Listing::Ready if modules.graph.files.is_empty() => {
+            (note("No source file here uses another (Rust, JavaScript, TypeScript and Python are read).", k), None)
+        }
+        Listing::Ready => {
+            let marks = s.map_marks();
+            let order = s.graph_order();
+            let order: Vec<&str> = order.iter().map(String::as_str).collect();
+            let palette = Palette {
+                surface: k.c.bg_base,
+                text: k.c.text_strong,
+                path: oklch(0.68, 0.17, 300.0),
+                activity: Activity::ALL.map(|a| activity_color(a, k)),
+            };
+            let pane = rune::memo::layout_size(keys::MODULE_GRAPH).unwrap_or(FIRST_SIZE);
+            let drawn = source(&modules.graph, &marks, &order, &palette, pane[0] >= pane[1]);
+            let line = summary(&drawn, modules.graph.truncated);
+            (canvas(s, &drawn, k), Some(line))
+        }
+    }
+}
+
+fn note(what: &str, k: &Kit) -> El {
+    col()
+        .w_full()
+        .grow(1.0)
+        .items_center()
+        .justify_center()
+        .child(text(what.to_owned()).font(k.ty.small).color(k.c.text_muted).wrap().key(keys::MODULE_GRAPH_NOTE))
+}
+
+fn summary(drawn: &Drawn, truncated: bool) -> String {
+    let mut line = if drawn.shown < drawn.total {
+        format!("{} of {} linked files, around what the agents touched", drawn.shown, drawn.total)
+    } else {
+        format!("{} linked files", drawn.total)
+    };
+    if drawn.visited > 0 {
+        line.push_str(&format!(" · {} on the session's path", drawn.visited));
+    }
+    if truncated {
+        line.push_str(" · not every source was read");
+    }
+    line
+}
+
+fn canvas(s: &KrampstaApp, drawn: &Drawn, k: &Kit) -> El {
+    let pane = rune::memo::layout_size(keys::MODULE_GRAPH).unwrap_or(FIRST_SIZE);
+    let mut hasher = DefaultHasher::new();
+    drawn.source.hash(&mut hasher);
+    k.dark.hash(&mut hasher);
+    let key = hasher.finish();
+    let laid = LAID.with_borrow_mut(|laid| {
+        if laid.as_ref().is_none_or(|l| l.key != key) {
+            let style = MarkdownStyle::from_kit(k);
+            *laid = rune_kit::mermaid::drawing(&drawn.source, &style, pane[0].max(320.0)).map(|d| Laid {
+                key,
+                el: d.el,
+                size: d.size,
+                surface: d.surface,
+            });
+        }
+        laid.as_ref().map(|l| (l.el.clone(), l.size, l.surface))
+    });
+    let Some((el, size, surface)) = laid else { return note("This graph can't be drawn.", k) };
+    Canvas::new(|s: &mut KrampstaApp| &mut s.repo_map.modules.zoom, size, el)
+        .key(keys::MODULE_GRAPH)
+        .label("Module graph")
+        .padding(16.0)
+        .min_scale(0.1)
+        .max_scale(8.0)
+        .build(&s.repo_map.modules.zoom, pane)
+        .on_wheel(|s: &mut KrampstaApp, e: rune::WheelEvent, tx: &mut rune::Tx| {
+            s.repo_map.modules.zoom.handle_wheel(crate::views::diagram::sideways(e), tx)
+        })
+        .fill(surface)
+        .grow(1.0)
+        .min_h(0.0)
+        .radius(k.radius.md)
+}

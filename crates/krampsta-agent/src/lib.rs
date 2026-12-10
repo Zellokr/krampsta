@@ -47,7 +47,8 @@ pub use engine::{Effort, EffortLevel};
 pub use host::AgentHost;
 pub use host::Notifier;
 pub use host::{
-    AccountEvent, FileList, GitAnswer, GitAsk, GitDone, ModelList, RepoDiffList, Restored, TitleAnswer, Written,
+    AccountEvent, FileList, GitAnswer, GitAsk, GitDone, ModelList, ModulesAnswer, RepoDiffList, Restored, TitleAnswer,
+    Written,
 };
 pub use mock::MockAgent;
 pub use mock::MockConfig;
@@ -59,6 +60,6 @@ pub use terminal::{
 };
 pub use tokio_util::sync::CancellationToken;
 pub use tools::{
-    Access, Approval, Branch, Call, Commit, CommitLog, CommitRef, Decision, FileVersions, GitAction, ProjectFiles,
-    RefKind, RepoChange, RepoDiff, SkillRef, ToolOutput, ToolSpec, Toolbox,
+    Access, Approval, Branch, Call, Commit, CommitLog, CommitRef, Decision, FileVersions, GitAction, ModuleGraph,
+    ProjectFiles, RefKind, RepoChange, RepoDiff, SkillRef, ToolOutput, ToolSpec, Toolbox,
 };

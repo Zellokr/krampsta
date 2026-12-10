@@ -585,6 +585,12 @@ pub const REPO_MAP: &str = "krampsta-repo-map";
 pub const REPO_MAP_AREA: &str = "krampsta-repo-map-area";
 pub const REPO_MAP_TOGGLE: &str = "krampsta-repo-map-toggle";
 pub const REPO_MAP_COLOR: &str = "krampsta-repo-map-color";
+/// "Files" or "Modules" over the map.
+pub const MAP_SHAPE: &str = "krampsta-map-shape";
+/// The line under the map's title: how many files, or what the graph shows.
+pub const REPO_MAP_INFO: &str = "krampsta-repo-map-info";
+pub const MODULE_GRAPH: &str = "krampsta-module-graph";
+pub const MODULE_GRAPH_NOTE: &str = "krampsta-module-graph-note";
 pub const REPO_MAP_LEGEND: &str = "krampsta-repo-map-legend";
 pub const REPO_MAP_PICKED: &str = "krampsta-repo-map-picked";
 pub const REPO_MAP_MENTION: &str = "krampsta-repo-map-mention";

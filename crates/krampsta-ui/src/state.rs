@@ -600,12 +600,14 @@ impl KrampstaApp {
         let repo_diffs = self.agent.drain_repo();
         let git = self.agent.drain_git();
         let titles = self.agent.drain_titles();
+        let modules = self.agent.drain_modules();
         let mut changed = self.land_accounts(accounts);
         changed |= self.land_titles(titles);
         changed |= self.land_projects(projects);
         changed |= self.land_files(file_lists);
         changed |= self.land_repo(repo_diffs);
         changed |= self.land_git(git);
+        changed |= self.land_modules(modules);
         changed |= self.land_models(lists);
         let (writes_changed, mut panel_dirty) = self.land_writes_everywhere(writes);
         changed |= writes_changed;

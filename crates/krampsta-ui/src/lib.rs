@@ -45,6 +45,7 @@ pub mod map_replay;
 pub mod md_media;
 pub mod mentions;
 pub mod menus;
+pub mod module_graph;
 pub mod pace;
 pub mod palette;
 pub mod panes;

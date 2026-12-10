@@ -47,6 +47,8 @@ pub struct AgentHost {
     git_rx: Receiver<git::GitAnswer>,
     titles_tx: Sender<titles::TitleAnswer>,
     titles_rx: Receiver<titles::TitleAnswer>,
+    modules_tx: Sender<modules::ModulesAnswer>,
+    modules_rx: Receiver<modules::ModulesAnswer>,
     /// Calls waiting for the user to allow them, shared with every run's context.
     approvals: Approvals,
     /// What the user wrote to running runs, for their engines' next steps.
@@ -67,9 +69,11 @@ pub struct Written {
 
 mod files;
 mod git;
+mod modules;
 mod titles;
 
 pub use git::{GitAnswer, GitAsk, GitDone};
+pub use modules::ModulesAnswer;
 pub use titles::TitleAnswer;
 
 /// The answer to [`AgentHost::restore_files`]: how many files of `session` went back, and why
@@ -141,9 +145,12 @@ impl AgentHost {
         let (repo_tx, repo_rx) = channel();
         let (git_tx, git_rx) = channel();
         let (titles_tx, titles_rx) = channel();
+        let (modules_tx, modules_rx) = channel();
         AgentHost {
             titles_tx,
             titles_rx,
+            modules_tx,
+            modules_rx,
             writes_tx,
             writes_rx,
             restores_tx,

@@ -101,6 +101,7 @@ impl KrampstaApp {
     /// are read again if they show, else when they next do.
     pub(crate) fn disk_changed(&mut self) {
         self.repo_changed();
+        self.modules_changed();
         let shown = self.inspector == Inspector::Files && self.changes.is_open();
         if shown || self.center == crate::center::Center::Map {
             self.refresh_files();
