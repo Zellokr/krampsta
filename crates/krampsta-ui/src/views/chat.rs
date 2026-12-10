@@ -2,7 +2,7 @@
 
 use krampsta_core::{AgentStatus, MessageRole, Session, SessionId};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, row, text};
-use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, ScrollBar, ScrollBarStyle};
 
 use crate::components::alert::{Alert, Tone};
 use crate::components::empty::Empty;
@@ -37,7 +37,10 @@ pub fn view(s: &KrampstaApp, id: SessionId, k: &Kit, layer: &mut Vec<El>) -> El 
         // Room above the first message for the plan pill, when there is one.
         .child(
             col().w_full().items_center().px(28.0).pt(if plan.is_some() { 52.0 } else { 24.0 }).pb(16.0).child(content),
-        );
+        )
+        // The bar over its right edge, as the system shows them: always with a mouse on Windows.
+        // A step stronger than the kit's, which hardly shows on the dark background.
+        .scroll_bar_styled(ScrollBarStyle::from_kit(k).thumb(k.c.border_strong).thumb_hover(k.c.text_faint));
     // The scroll, with the plan floating over its top edge and the button over its bottom one
     // while it is far up.
     let mut area = col().w_full().grow(1.0).min_h(0.0).child(scroll);
@@ -54,8 +57,9 @@ pub fn view(s: &KrampstaApp, id: SessionId, k: &Kit, layer: &mut Vec<El>) -> El 
 
 /// A round button centred over the transcript's bottom edge: back to the latest messages.
 fn jump_to_latest(id: SessionId, k: &Kit) -> El {
-    // By path: split, each pane has a transcript keyed the same.
-    let scroll = format!("{}/{}", keys::conversation(id), keys::TRANSCRIPT_SCROLL);
+    // By path: split, each pane has a transcript keyed the same. The scroll bar wraps it in an
+    // area keyed after it.
+    let scroll = format!("{}/{s}-scroll-area/{s}", keys::conversation(id), s = keys::TRANSCRIPT_SCROLL);
     let button = IconButton::new(&icons::ARROW_DOWN)
         .variant(IconButtonVariant::Neutral)
         .control_size(ControlSize::ExtraLarge)
