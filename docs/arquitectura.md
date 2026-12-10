@@ -246,7 +246,8 @@ lee aquí la sección de lo que vayas a tocar.
     `SessionView::slash`; sus teclas van antes que las del composer, en `composer_key`).
   - `agents.rs` (la vista «Agents»: las sesiones que han ejecutado algo en este arranque,
     `Agents::ran` desde `start_run`, las que esperan primero; responder la llamada de una tarjeta,
-    `answer_in`, y pararla) y `views/agents.rs` (sus tarjetas, en una fila con `flex_wrap`; con la
+    `answer_in`, pararla, y `send_from_card`: lo escrito en ella va al agente con `steer_queued` si
+    trabaja o como su siguiente mensaje si no) y `views/agents.rs` (sus tarjetas, en una fila con `flex_wrap`; con la
     vista abierta el diálogo de permisos no sale: responde cada tarjeta).
   - `context.rs` (el anillo de contexto junto al composer: `replay::estimated_bytes` frente a
     `HISTORY_BUDGET`, calculado en `pump` y al seleccionar una sesión cuando cambian sus mensajes o

@@ -58,6 +58,8 @@ pub struct SessionView {
     pub(crate) context: crate::context::ContextUse,
     /// The context menu over the composer is open (`components/context_menu.rs`).
     pub(crate) context_open: bool,
+    /// What is typed on its card in the "Agents" view (`agents.rs`).
+    pub(crate) card_draft: TextEdit,
     /// The agent's plan over the conversation, and whether its steps show (`plan_pill.rs`).
     pub(crate) plan: crate::plan_pill::PlanPill,
     /// The title the model is writing for it (`titles.rs`).
@@ -70,6 +72,7 @@ impl Default for SessionView {
     fn default() -> Self {
         SessionView {
             draft: TextEdit::new(""),
+            card_draft: TextEdit::new(""),
             attachments: Vec::new(),
             attaching: 0,
             sent: None,

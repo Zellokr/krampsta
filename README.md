@@ -33,7 +33,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   botón de la barra superior; elegir una sesión vuelve a su conversación): una tarjeta en vivo por cada sesión que ha
   trabajado desde que abriste Krampsta, con lo que hace ahora, lo que espera de ti (permitir o
   denegar ahí mismo), lo que ha cambiado y su contexto; «Open» lleva a su conversación y «Stop» la
-  para. Las que esperan algo salen primero.
+  para. Las que esperan algo salen primero. En el campo de cada tarjeta le escribes sin salir de la
+  vista: si trabaja, le llega al momento y lo lee antes de su siguiente paso (como `Ctrl+Enter` en
+  el composer); si ha terminado, es su siguiente mensaje.
 - **Varios proyectos a la vez**: abrir otra carpeta la añade como workspace sin cerrar las
   demás, y sus agentes siguen trabajando. Cada sesión usa las herramientas de su carpeta, y lo
   que propone espera en el panel de cambios de su workspace. Elegir una sesión pone su workspace

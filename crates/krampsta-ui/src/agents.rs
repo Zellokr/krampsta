@@ -6,7 +6,9 @@ use krampsta_agent::Decision;
 use krampsta_core::{Session, SessionId, ToolCall};
 
 use crate::approvals::Asking;
-use crate::state::KrampstaApp;
+use rune::TextEdit;
+
+use crate::state::{KrampstaApp, Source};
 
 /// The view's state: whether it is up, and the sessions that ran this launch.
 #[derive(Debug, Default)]
@@ -15,6 +17,8 @@ pub struct Agents {
     pub open: bool,
     /// The sessions that started a run since the app opened, the latest first.
     ran: Vec<SessionId>,
+    /// Why the last message written on a card couldn't go, and whose card it was.
+    pub problem: Option<(SessionId, String)>,
 }
 
 impl Agents {
@@ -73,6 +77,28 @@ impl KrampstaApp {
             // False when the run already ended: nothing waits, nothing to do.
             self.agent.answer(a.run, &a.call, decision);
         }
+    }
+
+    /// Enter on `session`'s card: while its agent works, what was typed goes to it now and it
+    /// reads it before its next step (as Ctrl+Enter in the composer); else it is the next message.
+    pub fn send_from_card(&mut self, session: SessionId) {
+        let text = self.views.get(&session).map(|v| v.card_draft.text.trim().to_owned()).unwrap_or_default();
+        if text.is_empty() {
+            return;
+        }
+        self.agents.problem = None;
+        if self.session(session).is_some_and(|x| x.status.is_running()) {
+            // Through the queue: if the agent can't take it now, it goes when the run ends.
+            let view = self.view_mut(session);
+            view.queued.push(text);
+            let last = view.queued.len() - 1;
+            self.steer_queued(session, last);
+        } else if let Err(why) = self.start_run(session, &text, Source::Queue) {
+            // The text stays on the card, with why under it.
+            self.agents.problem = Some((session, why.to_string()));
+            return;
+        }
+        self.view_mut(session).card_draft = TextEdit::new("");
     }
 
     /// Stops `session`'s run. Returns whether one was running.
@@ -147,7 +173,7 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
         Some(("read_file", r#"{"path": "crates/rune-kit/src/scroll_bar.rs"}"#)),
         true,
     );
-    stage(
+    let (asked, _) = stage(
         s,
         43,
         "Find where the configuration is loaded",
@@ -155,6 +181,8 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
         Some(("search", r#"{"query": "fn load"}"#)),
         false,
     );
+    // Told something from its card, not read yet.
+    s.view_mut(asked).steering.push("Only the user's settings, not the defaults".into());
     let (_, run) = stage(
         s,
         44,
@@ -236,6 +264,61 @@ mod tests {
         assert_eq!(app.approvals.len(), 1);
         assert_eq!(app.approvals[0].run, RunId(1), "the first session's call still waits");
         assert!(app.asking_in(app.session(first).unwrap()).is_some());
+    }
+
+    #[test]
+    fn a_message_on_a_working_agents_card_goes_to_it_and_the_field_clears() {
+        let mut app = app();
+        let id = running(&mut app, 1);
+        app.view_mut(id).card_draft = TextEdit::new("  Use the new API instead  ");
+        app.send_from_card(id);
+        // No run is really going here, so the agent can't take it: it waits for the run's end.
+        assert_eq!(app.queued(id), ["Use the new API instead"]);
+        assert!(app.views[&id].card_draft.text.is_empty());
+    }
+
+    #[test]
+    fn a_message_on_a_finished_agents_card_is_its_next_prompt() {
+        let mut app = app();
+        let id = app.selected;
+        app.view_mut(id).card_draft = TextEdit::new("Now add a test for it");
+        app.send_from_card(id);
+        let x = app.session(id).unwrap();
+        assert_eq!(x.messages.first().map(|m| m.content.as_str()), Some("Now add a test for it"));
+        assert!(x.status.is_running(), "a run started");
+        assert!(app.views[&id].card_draft.text.is_empty());
+        assert_eq!(app.agent_sessions().first().map(|x| x.id), Some(id), "its card shows");
+    }
+
+    #[test]
+    fn a_working_agent_reads_what_its_card_sent_before_its_next_step() {
+        use std::time::{Duration, Instant};
+        let slow = MockConfig { think: Duration::ZERO, tool: Duration::from_millis(300), chunk: Duration::ZERO };
+        let mut app = KrampstaApp::new(Arc::new(MockCatalog::new(slow)));
+        let id = app.selected;
+        app.view_mut(id).card_draft = TextEdit::new("Fix the parser");
+        app.send_from_card(id);
+        app.view_mut(id).card_draft = TextEdit::new("Use the new API");
+        app.send_from_card(id);
+        assert!(app.queued(id).is_empty(), "it went to the agent, not to the queue");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.session(id).is_some_and(|x| x.status.is_running()) {
+            assert!(Instant::now() < deadline, "the run never ended");
+            app.pump();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let reply = &app.session(id).unwrap().messages.last().unwrap().content;
+        assert!(reply.starts_with("Noted: Use the new API"), "{reply}");
+        assert!(app.steering(id).is_empty(), "read");
+    }
+
+    #[test]
+    fn an_empty_card_message_sends_nothing() {
+        let mut app = app();
+        let id = app.selected;
+        app.view_mut(id).card_draft = TextEdit::new("   ");
+        app.send_from_card(id);
+        assert!(app.session(id).unwrap().messages.is_empty());
     }
 
     #[test]

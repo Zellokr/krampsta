@@ -5,7 +5,7 @@
 //! sidebar, which a session row leaves.
 
 use krampsta_ui::{KrampstaApp, app, keys, spec};
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Ime, Key, KeyEvent, Mods, Runtime};
 
 fn scene(name: &str) -> Runtime<KrampstaApp> {
     let spec = spec();
@@ -89,4 +89,19 @@ fn the_sidebar_row_shows_the_agents_and_a_session_row_goes_back() {
     click(&mut rt, &keys::session(other));
     assert!(!rt.state.agents.open);
     assert_eq!(rt.state.selected, other);
+}
+
+#[test]
+fn a_message_typed_on_a_card_goes_with_enter_and_the_card_says_it_waits() {
+    let mut rt = scene("agents");
+    let working = rt.state.agent_sessions()[1].id;
+    click(&mut rt, &keys::agent_field(working));
+    rt.ime(Ime::Commit("Use the new API".into()));
+    rt.frame(1.0 / 60.0);
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    settle(&mut rt);
+    // The scene's runs aren't really going: the message waits for the run's end.
+    assert_eq!(rt.state.queued(working), ["Use the new API"]);
+    assert!(rt.find(&keys::agent_sent(working)).is_some(), "the card says it waits");
+    assert!(rt.state.agents.open, "still in the view");
 }

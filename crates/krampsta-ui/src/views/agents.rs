@@ -5,8 +5,8 @@
 
 use krampsta_agent::Decision;
 use krampsta_core::Session;
-use rune::{El, ScrollSpec, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Progress, ScrollBar, ScrollBarStyle, Spinner};
+use rune::{El, ScrollSpec, Tx, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Progress, ScrollBar, ScrollBarStyle, Spinner, TextInput};
 
 use crate::agents::{current_call, last_line};
 use crate::components::empty::Empty;
@@ -179,6 +179,32 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
                 .color(if used >= crate::context::auto_at() { k.c.warning.icon } else { k.c.text_muted }),
         );
     body = body.child(row().w_full().justify_between().items_center().child(changes).child(context));
+
+    // Something to say to it, without leaving the view: now while it works, else as its next
+    // message.
+    let field = TextInput::new(s.views.get(&id).map_or(&s.blank_draft, |v| &v.card_draft))
+        .placeholder(if running { "Tell it something now…" } else { "Reply…" })
+        .label(format!("Message for {}", x.title))
+        .width(None)
+        .on_edit(move |s: &mut KrampstaApp| &mut s.view_mut(id).card_draft)
+        .on_submit(move |s: &mut KrampstaApp, _: &mut Tx| s.send_from_card(id))
+        .build(k)
+        .key(keys::agent_field(id));
+    body = body.child(field);
+    let (steering, queued) = (s.steering(id).len(), s.queued(id).len());
+    let waiting = if steering > 0 {
+        Some("Sent: it reads it before its next step".to_owned())
+    } else if queued > 0 {
+        Some(format!("{queued} waiting until it finishes"))
+    } else {
+        None
+    };
+    if let Some(line) = waiting {
+        body = body.child(text(line).font(k.ty.small).color(k.c.text_muted).key(keys::agent_sent(id)));
+    }
+    if let Some((_, why)) = s.agents.problem.as_ref().filter(|(who, _)| *who == id) {
+        body = body.child(text(why.clone()).font(k.ty.small).color(k.c.danger.icon).wrap());
+    }
 
     // Into the conversation, or stop it.
     let mut actions = row().w_full().gap(6.0).justify_end().child(

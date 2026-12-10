@@ -536,3 +536,12 @@ pub fn agent_open(id: krampsta_core::SessionId) -> String {
 pub fn agent_stop(id: krampsta_core::SessionId) -> String {
     format!("krampsta-agent-stop-{id}")
 }
+
+/// A card's message field in the "Agents" view, and the line that says what it sent waits.
+pub fn agent_field(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-agent-field-{id}")
+}
+
+pub fn agent_sent(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-agent-sent-{id}")
+}
