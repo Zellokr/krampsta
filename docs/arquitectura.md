@@ -170,6 +170,14 @@ lee aquí la sección de lo que vayas a tocar.
   para cada `AgentEvent`, `WireSession` para una sesión entera con su ejecución activa y su
   numeración), con conversión en los dos sentidos, para que `krampsta-core` cambie sin romper el
   protocolo ni dependa de serde. No depende de Rune.
+- `crates/krampsta-server` — el binario `krampsta-server` (`docs/remote.md`): `hub.rs` (`Hub`, el
+  dueño de las sesiones en un hilo, que recibe `Input` en orden: mensajes, conexiones y avisos del
+  `AgentHost`; lo pendiente de cada sesión como los eventos que lo pidieron; yolo; una cola
+  acotada por cliente), `endpoint.rs` (127.0.0.1 con token en `endpoint.json`, un hilo lector y
+  otro escritor por conexión), `bridge.rs` (`stdio`: conecta, o arranca el servidor sin pasarle
+  handles, y copia stdin/stdout) y `log.rs` (`server.log`). `tests/server.rs` lo prueba por TCP
+  con el agente simulado y un motor de guion que llama a `run_command` y `edit_file`. No depende
+  de Rune.
 - `crates/krampsta-store` — historial en disco: `FileStore` (implementa `SessionStore` de
   `krampsta-agent`; un JSON por sesión, escrito por un hilo propio, de forma atómica; las imágenes
   de los mensajes, en `images/<sesión>-<mensaje>.png`, escritas una vez), `load` (lectura

@@ -69,6 +69,9 @@ pub enum ClientMsg {
         expected: Option<String>,
         content: String,
     },
+    /// Drops the change proposed to `path` without writing it (the person rejected it): it no
+    /// longer comes in a snapshot's `pending`.
+    Discard { session: u64, path: String },
     /// Turns the session's yolo mode on or off.
     SetYolo { session: u64, on: bool },
     /// Ends `session`: its run stops and it leaves the list. Answered with [`ServerMsg::Done`].

@@ -67,6 +67,7 @@ sequenceDiagram
 | `approve` | `session`, `run`, `call`, `decision` (`deny`, `once`, `always`) | el evento siguiente |
 | `reply` | `session`, `run`, `call`, `answer?` (sin él: la cerró) | el evento siguiente |
 | `write` | `id`, `session`, `path`, `expected?`, `content` | `done`, o `error` sin escribir |
+| `discard` | `session`, `path` (rechaza el cambio propuesto a ese archivo) | — |
 | `set_yolo` | `session`, `on` | — |
 | `close` | `id`, `session` | `done` |
 | `providers` | `id` | `providers` |
@@ -107,12 +108,64 @@ sequenceDiagram
   opcional o un mensaje que el otro puede ignorar no la sube. Con otra versión, el servidor
   contesta `error` («update the older one») y cierra.
 
+## El servidor (`krampsta-server`)
+
+Un binario sin ventana (`crates/krampsta-server`), con dos órdenes:
+
+- `krampsta-server run [--data DIR]`: el dueño de las sesiones de la cuenta. Un solo hilo (`Hub`)
+  recibe en orden los mensajes de los clientes, las conexiones que llegan o se van y los avisos
+  del `AgentHost`; tiene las sesiones, las herramientas de cada carpeta (un `Workspace`, abierto
+  una vez y compartido por sus sesiones) y el catálogo de proveedores de esa máquina (sus claves,
+  de su entorno o su llavero). Guarda el historial en `DIR/history` con `FileStore` y lo lee al
+  arrancar. Escucha en un puerto de 127.0.0.1 y escribe en `DIR/endpoint.json` el puerto y un
+  token aleatorio, legible sólo por la cuenta; una conexión empieza por `{"token":"…"}` y luego
+  habla el protocolo. Un solo camino en los tres sistemas (un socket Unix no vale en Windows).
+  Si ya hay uno en marcha para `DIR`, sale sin hacer nada. Lo que cuenta va a su stderr y a
+  `DIR/server.log`.
+- `krampsta-server stdio [--data DIR]`: el puente que lanza `ssh`. Se conecta al servidor de
+  `DIR` (lo arranca si no contesta, y espera hasta 10 s a que escuche), da el token y copia su
+  stdin allí y las líneas del servidor a su stdout. Si no puede, lo dice como `error` del
+  protocolo en su stdout, donde lee Krampsta. El servidor que arranca no hereda nada del puente:
+  en Windows se lanza con `Start-Process` (por el shell, que no pasa handles; un hijo directo se
+  quedaría con las tuberías de `ssh` y la sesión no terminaría nunca); en Linux y macOS, en su
+  propio grupo de procesos.
+- `DIR` por defecto: la carpeta de datos local de la cuenta, `krampsta/server`.
+
+Lo que hace con cada mensaje:
+
+- **`prompt`**: monta el motor del proveedor y el modelo pedidos (el del proveedor por defecto si
+  no dice cuál; si a ese proveedor le falta la clave en esa máquina, lo dice), añade el mensaje a
+  la sesión y arranca la ejecución con las herramientas de su carpeta, como la ventana. Con
+  `command`, el texto es un comando del usuario (no pregunta, porque lo escribió él).
+- **Lo que pregunta** (`approval_requested`, `question_asked`) y **los cambios propuestos**
+  (`change_proposed`) se guardan como pendientes hasta que se responden, se escriben (`write`)
+  o se descartan (`discard`); al terminar una ejecución, sus preguntas dejan de esperar, pero sus
+  cambios no. Una propuesta nueva para el mismo archivo sustituye a la anterior.
+- **Yolo**: con él encendido, el servidor permite lo que preguntaría (como `Decision::Yolo`) y
+  escribe los cambios en cuanto llegan; al encenderlo, hace lo mismo con lo que ya esperaba.
+- **Clientes**: cada uno tiene una cola de 256 líneas; uno que se queda atrás se corta sin que
+  los demás esperen. Un cliente que manda algo ilegible, o algo antes del `hello`, recibe el
+  motivo y se cierra después de leerlo.
+- **Historial**: se guarda al abrir una sesión, al terminar cada paso y al acabar cada ejecución,
+  como en la ventana.
+
+Probarlo a mano, en una carpeta de prueba:
+
+```sh
+printf '%s\n' '{"type":"hello","version":1,"client":"a mano"}' '{"type":"list","id":"l"}' \
+  | krampsta-server stdio --data /tmp/krampsta-server
+```
+
+### Windows
+
+Un Windows sirve como máquina a la que llegar, pero el servidor está pensado para Linux y macOS:
+el OpenSSH de Windows mete los procesos de cada sesión en un *job* que puede matarlos al cerrarla,
+así que en Windows no hay garantía de que el servidor siga vivo cuando no hay nadie conectado.
+
 ## Por hacer
 
-- `krampsta-server`: `run` (el dueño de las sesiones, con `AgentHost`, el catálogo, las
-  herramientas y el historial de esa máquina) y `stdio` (el puente por SSH).
 - La sección «Machines» de la sidebar: máquinas añadidas por `ssh://usuario@host` (o un alias de
   `~/.ssh/config`), su estado de conexión (conectando, conectada, inalcanzable, rechazada; se
   reintenta cada 5 s) y sus sesiones.
-- Más adelante: iniciar sesión en los proveedores de la otra máquina desde Krampsta, sus archivos
-  y su terminal, y otras formas de llegar (Tailscale, WSL, contenedores).
+- Más adelante: iniciar sesión en los proveedores de la otra máquina desde Krampsta, sus archivos,
+  su terminal y sus servidores MCP, y otras formas de llegar (Tailscale, WSL, contenedores).

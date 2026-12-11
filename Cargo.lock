@@ -2334,6 +2334,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "krampsta-server"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dirs",
+ "krampsta-agent",
+ "krampsta-core",
+ "krampsta-providers",
+ "krampsta-remote",
+ "krampsta-store",
+ "krampsta-tools",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "krampsta-store"
 version = "0.1.0"
 dependencies = [

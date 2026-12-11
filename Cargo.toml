@@ -9,6 +9,7 @@ members = [
     "crates/krampsta-providers",
     "crates/krampsta-remote",
     "crates/krampsta-sandbox-windows",
+    "crates/krampsta-server",
     "crates/krampsta-store",
     "crates/krampsta-terminal",
     "crates/krampsta-tools",
