@@ -12,6 +12,9 @@ use crate::engine::{AgentEngine, AgentError, BoxFuture, RunContext, RunRequest};
 
 /// Prompts starting with this fail on purpose, to show the failed state.
 pub const FAIL_COMMAND: &str = "/fail";
+/// A conversation that holds this fails to be summed up, to show what happens then: the run goes on
+/// and the person is told its oldest turns may be left out.
+pub const FAIL_SUMMARY: &str = "/fail-summary";
 
 /// How long each phase of a mock run takes.
 #[derive(Clone, Copy, Debug)]
@@ -63,6 +66,10 @@ impl AgentEngine for MockAgent {
             let prompt = request.prompt().to_owned();
             ctx.sleep(cfg.think).await?;
 
+            let summing_up = request.history.first().is_some_and(|m| m.content == crate::compact::SUMMARY_PROMPT);
+            if summing_up && prompt.contains(FAIL_SUMMARY) {
+                return Err(AgentError::Provider("simulated failure (the conversation holds /fail-summary)".into()));
+            }
             if prompt.trim_start().starts_with(FAIL_COMMAND) {
                 return Err(AgentError::Provider("simulated failure (you asked for it with /fail)".into()));
             }

@@ -630,6 +630,10 @@ impl KrampstaApp {
                     panel_dirty |= staged.unwrap_or(false);
                     changed = true;
                 }
+                AgentEvent::NotSummarized { why, .. } => {
+                    self.view_mut(e.session).not_summarized = Some(why);
+                    changed = true;
+                }
                 AgentEvent::ApprovalRequested { run, call, tool, what } => {
                     let copy = tool == "run_command"
                         && self.session(e.session).is_some_and(|x| crate::approvals::runs_in_copy(x, &call));
@@ -645,6 +649,9 @@ impl KrampstaApp {
                     }
                     if event.is_terminal() {
                         self.forget_approvals(event.run());
+                    }
+                    if matches!(event, AgentEvent::Started { .. }) {
+                        self.view_mut(e.session).not_summarized = None;
                     }
                     if let AgentEvent::Steered { text, .. } = &event {
                         self.steered(e.session, text);

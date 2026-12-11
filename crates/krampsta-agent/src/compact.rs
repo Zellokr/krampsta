@@ -151,6 +151,11 @@ pub async fn summarize(
     Ok(summary.to_owned())
 }
 
+/// What the model is told, before the prompt, when the conversation couldn't be summed up.
+pub const NOT_SUMMARIZED_NOTE: &str = "[Krampsta: this conversation is long and couldn't be summed up, so its oldest \
+turns may be left out of what you're sent. If you need something from earlier that you can't see, say so or ask \
+the user, rather than guess.]";
+
 /// Sums up `request`'s conversation if it is [`due`]: emits [`AgentEvent::Compacted`] and puts
 /// the summary into the history the engine gets. A failed summary is reported and the run goes
 /// on without it; only a cancellation stops it.
@@ -173,7 +178,10 @@ pub async fn before_run(
         Err(AgentError::Cancelled) => Err(AgentError::Cancelled),
         Err(_) if ctx.cancellation().is_cancelled() => Err(AgentError::Cancelled),
         Err(why) => {
-            eprintln!("krampsta: the conversation could not be summed up ({why}); older turns are trimmed instead");
+            ctx.emit(AgentEvent::NotSummarized { run: ctx.run(), why: why.to_string() });
+            // The model is told too, just before the prompt: what it doesn't see may matter.
+            let at = request.history.iter().rposition(|m| m.role == MessageRole::User).unwrap_or(request.history.len());
+            request.history.insert(at, Message::new(MessageId(u64::MAX - 1), MessageRole::System, NOT_SUMMARIZED_NOTE));
             Ok(request)
         }
     }
@@ -215,7 +223,7 @@ pub async fn during_run(
         Err(AgentError::Cancelled) => Err(AgentError::Cancelled),
         Err(_) if ctx.cancellation().is_cancelled() => Err(AgentError::Cancelled),
         Err(why) => {
-            eprintln!("krampsta: the run could not be summed up to fit the model's context ({why})");
+            ctx.emit(AgentEvent::NotSummarized { run: ctx.run(), why: why.to_string() });
             Ok(None)
         }
     }

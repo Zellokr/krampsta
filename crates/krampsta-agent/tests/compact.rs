@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krampsta_agent::compact::{COMPACT_AT, SUMMARY_PROMPT};
+use krampsta_agent::compact::{COMPACT_AT, NOT_SUMMARIZED_NOTE, SUMMARY_PROMPT};
 use krampsta_agent::{AgentEngine, AgentError, AgentHost, BoxFuture, RunContext, RunRequest};
 use krampsta_core::{AgentEvent, Message, MessageId, MessageRole, RunId, SessionId, Usage};
 
@@ -96,12 +96,21 @@ fn the_run_gets_the_summary_instead_of_what_it_covers() {
 }
 
 #[test]
-fn a_failed_summary_leaves_the_run_as_it_was() {
+fn a_failed_summary_is_told_and_the_model_gets_a_note_before_the_prompt() {
     let engine = Arc::new(Recorder { summary: Err("quota"), seen: Mutex::default() });
     let events = run(engine.clone());
 
     assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
     assert!(!events.iter().any(|e| matches!(e, AgentEvent::Compacted { .. })));
+    let told: Vec<_> = events
+        .iter()
+        .filter_map(|e| if let AgentEvent::NotSummarized { why, .. } = e { Some(why.as_str()) } else { None })
+        .collect();
+    assert_eq!(told.len(), 1, "{events:?}");
+    assert!(told[0].contains("quota"), "{told:?}");
     let seen = engine.seen.lock().unwrap();
-    assert_eq!(seen[1], long_history());
+    let mut expected = long_history();
+    let prompt = expected.len() - 1;
+    expected.insert(prompt, Message::new(MessageId(u64::MAX - 1), MessageRole::System, NOT_SUMMARIZED_NOTE));
+    assert_eq!(seen[1], expected, "the conversation as it was, and the note just before the prompt");
 }

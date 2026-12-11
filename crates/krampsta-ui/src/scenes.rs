@@ -171,6 +171,29 @@ pub fn attached_file(s: &mut KrampstaApp) {
     s.focus_composer(id);
 }
 
+/// A long conversation that couldn't be summed up before the last run: the hint under the composer
+/// says the model may not see its oldest turns.
+pub fn not_summarized(s: &mut KrampstaApp) {
+    s.new_session();
+    let Some(x) = s.sessions.first_mut() else { return };
+    let id = x.id;
+    x.push_message(MessageRole::User, "Profile the parser on the big fixture");
+    x.push_message(
+        MessageRole::Assistant,
+        "Most of the time goes to `Lexer::next`, rebuilding the token table per file.",
+    );
+    if x.submit("Now add a benchmark for it", SCENE_RUN).is_ok() {
+        for e in [
+            AgentEvent::Started { run: SCENE_RUN },
+            AgentEvent::TextDelta { run: SCENE_RUN, text: "Added `benches/lexer.rs` with criterion.".into() },
+            AgentEvent::Completed { run: SCENE_RUN },
+        ] {
+            x.apply(&e);
+        }
+    }
+    s.view_mut(id).not_summarized = Some("the provider said: rate limit reached, try again in 20 s".into());
+}
+
 /// A long conversation summed up before the last run), its summary open.
 pub fn summary(s: &mut KrampstaApp) {
     s.new_session();

@@ -174,6 +174,12 @@ pub enum AgentEvent {
         summary: String,
         before: MessageId,
     },
+    /// The conversation was too long and couldn't be summed up (`why`): the engine sends it
+    /// as it fits, dropping its oldest turns. The app tells the person; the session keeps nothing.
+    NotSummarized {
+        run: RunId,
+        why: String,
+    },
     /// The user wrote to the agent while it worked, and the engine read it before its next
     /// step: it goes in the conversation as the user's, where the model saw it.
     Steered {
@@ -207,6 +213,7 @@ impl AgentEvent {
             | AgentEvent::ToolCallFinished { run, .. }
             | AgentEvent::Usage { run, .. }
             | AgentEvent::Compacted { run, .. }
+            | AgentEvent::NotSummarized { run, .. }
             | AgentEvent::Steered { run, .. }
             | AgentEvent::ChangeProposed { run, .. }
             | AgentEvent::ToolOutputDelta { run, .. }

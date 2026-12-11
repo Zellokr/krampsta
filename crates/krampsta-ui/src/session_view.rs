@@ -67,6 +67,9 @@ pub struct SessionView {
     /// The title the model is writing for it (`titles.rs`).
     pub(crate) titling: Option<crate::titles::Titling>,
     /// Its long messages the user unfolded (`fold.rs`).
+    /// Why its conversation couldn't be summed up, from then until its next run starts: the
+    /// model may not see its oldest turns (`AgentEvent::NotSummarized`).
+    pub(crate) not_summarized: Option<String>,
     pub(crate) unfolded: std::collections::HashSet<MessageId>,
 }
 
@@ -98,6 +101,7 @@ impl Default for SessionView {
             plan: crate::plan_pill::PlanPill::default(),
             titling: None,
             unfolded: std::collections::HashSet::new(),
+            not_summarized: None,
         }
     }
 }
@@ -128,6 +132,11 @@ impl KrampstaApp {
 
     pub(crate) fn view_mut(&mut self, session: SessionId) -> &mut SessionView {
         self.views.entry(session).or_default()
+    }
+
+    /// Why `session`'s conversation couldn't be summed up on its last run, if it couldn't.
+    pub fn not_summarized(&self, session: SessionId) -> Option<&str> {
+        self.views.get(&session).and_then(|v| v.not_summarized.as_deref())
     }
 
     /// How a diagram in `session`'s replies was moved and zoomed, once it was.

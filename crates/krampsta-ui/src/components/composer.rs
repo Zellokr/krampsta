@@ -131,10 +131,14 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
     // The notice is about the active session: only its pane shows it.
     let notice = s.notice.as_ref().filter(|_| session == s.selected);
     let yolo = s.is_yolo(session);
+    let wraps = notice.is_none() && !(running && s.stop_armed(session)) && s.not_summarized(session).is_some();
     let hint = match (notice, &s.engine.warning()) {
         (Some(n), _) => text(n.clone()).font(k.ty.small).color(k.c.danger.icon),
         (None, _) if running && s.stop_armed(session) => {
             text(queue::STOP_HINT).font(k.ty.small).color(k.c.warning.icon)
+        }
+        (None, _) if let Some(why) = s.not_summarized(session) => {
+            text(not_summarized_hint(why)).font(k.ty.small).color(k.c.warning.icon)
         }
         (None, _) if draft.focused && s.mention(session).is_some_and(|m| !m.matches.is_empty()) => {
             text("↑↓ to choose · Enter or Tab to mention the file · Esc to close")
@@ -200,7 +204,12 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
                 .w_full()
                 .gap(12.0)
                 .items_center()
-                .child(hint.key(keys::COMPOSER_HINT).truncate().shrink().min_w(0.0))
+                // A hint that must be read whole (the oldest turns left out) wraps; the rest truncate.
+                .child(if wraps {
+                    hint.key(keys::COMPOSER_HINT).wrap().shrink().min_w(0.0)
+                } else {
+                    hint.key(keys::COMPOSER_HINT).truncate().shrink().min_w(0.0)
+                })
                 .child(el().grow(1.0))
                 // What the session has used (and cost), out of the toolbar the tabs need.
                 .children(s.session(session).and_then(|x| status::usage(x.usage, s.cost(x), k))),
@@ -259,6 +268,13 @@ fn queued(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
             )
     });
     Some(col().key(keys::COMPOSER_QUEUE).w_full().gap(4.0).children(sent.chain(rows)))
+}
+
+/// Under the field once the conversation couldn't be summed up, until the next run starts.
+pub fn not_summarized_hint(why: &str) -> String {
+    format!(
+        "The model may not see this conversation's oldest turns: it couldn't be summed up. /compact tries again. ({why})"
+    )
 }
 
 /// Under the field while the session is in yolo mode.

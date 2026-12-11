@@ -244,6 +244,8 @@ impl Session {
                 let id = self.mint_message_id();
                 self.messages.push(Message { run: Some(run), ..Message::user(id, text.clone()) });
             }
+            // Nothing to keep: the app tells the person.
+            AgentEvent::NotSummarized { .. } => return false,
             // Changes belong to the project, not the conversation: the app keeps them.
             AgentEvent::ChangeProposed { .. } => return false,
             AgentEvent::Completed { .. } => self.finish(AgentStatus::Completed),

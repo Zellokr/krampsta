@@ -228,6 +228,7 @@ const SCENES: &[Scene] = &[
     }),
     ("reasoning", scene_reasoning),
     ("summary", crate::scenes::summary),
+    ("not-summarized", crate::scenes::not_summarized),
     ("plan", crate::scenes::plan),
     ("long", crate::scenes::long),
     ("diagram", crate::scenes::diagram),

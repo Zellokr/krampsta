@@ -381,8 +381,13 @@ herramientas ni audiencia: su texto no llega a la UI, sus tokens sí cuentan. La
 del primer mensaje que se queda entero; los motores mandan el resumen como instrucciones
 (`SUMMARY_HEADER`) y omiten lo que cubre (`replay::start`). El usuario sigue viendo todo; el chat
 marca dónde empieza el resumen (`components/summary.rs`, escena `summary`). Si el resumen falla,
-se avisa por stderr y la ejecución sigue sin él (los motores recortan); sólo la cancelación la
-para. Un test que quiera ver el recorte de un motor con un historial largo llama al motor
+la ejecución sigue sin él (los motores recortan los turnos más viejos) y se avisa a los dos:
+`AgentEvent::NotSummarized` (que `Session::apply` no guarda) deja el motivo en el `SessionView`
+hasta la siguiente ejecución, y la pista bajo el campo lo dice (escena `not-summarized`); antes
+de la ejecución, el modelo recibe además `NOT_SUMMARIZED_NOTE` como instrucción justo antes del
+prompt, sólo en esa petición. Si falla a mitad de ejecución (`during_run`) sólo se avisa al
+usuario. El agente simulado no puede resumir una conversación con `/fail-summary`. Sólo la
+cancelación para la ejecución. Un test que quiera ver el recorte de un motor con un historial largo llama al motor
 directamente (`RunContext::detached`), no al host.
 
 **Durante la ejecución** (`krampsta-providers/src/context.rs`, sólo el motor Chat Completions, el
