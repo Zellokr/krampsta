@@ -480,6 +480,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("review-comments", crate::comments::scene),
     // The "Git" view: the example changes, written and not committed yet, and a binary file.
     ("git", crate::git::scene),
+    ("git-branches-failed", crate::git::scene_branches_failed),
     ("shot-compare", crate::shot_compare::scene),
     ("shot-compare-differences", crate::shot_compare::scene_differences),
     ("worktree", crate::git::worktree_scene),

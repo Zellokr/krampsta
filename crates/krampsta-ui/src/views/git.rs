@@ -157,11 +157,35 @@ fn diff(s: &KrampstaApp, k: &Kit) -> El {
 
 /// Over the diff: the branch checked out, as a picker to check out another, and "Worktree",
 /// which opens a field for a new branch to work on in a folder of its own. Nothing while the
-/// repository can't be read (the body says why).
+/// repository can't be read (the body says why); why the branches can't, when only they fail.
+/// In place of the branch picker: why the branches can't be read, and a way to try again. The
+/// diff under it still shows.
+fn branches_failed(why: &str, k: &Kit) -> El {
+    let retry = Button::new("Retry")
+        .icon(&icons::REFRESH)
+        .variant(ButtonVariant::GhostMuted)
+        .control_size(ControlSize::Small)
+        .help("Read the branches again")
+        .on_press(|s: &mut KrampstaApp| s.refresh_branches())
+        .build(k)
+        .key(keys::GIT_BRANCHES_RETRY);
+    let said = text(format!("The branches can't be read: {why}"))
+        .font(k.ty.small)
+        .color(k.c.danger.icon)
+        .wrap()
+        .selectable(true)
+        .grow(1.0)
+        .key(keys::GIT_BRANCHES_FAILED);
+    row().w_full().px(12.0).py(8.0).gap(8.0).items_center().child(said).child(retry)
+}
+
 fn branch_bar(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     let branches = &s.repo.branches;
-    if matches!(branches.listing, Listing::Failed(_)) || matches!(s.repo.listing, Listing::Failed(_)) {
+    if matches!(s.repo.listing, Listing::Failed(_)) {
         return None;
+    }
+    if let Listing::Failed(why) = &branches.listing {
+        return Some(branches_failed(why, k));
     }
     // A branch checked out in another worktree can't be checked out here too.
     let options: Vec<&str> = branches.all.iter().filter(|b| !b.elsewhere).map(|b| b.name.as_str()).collect();

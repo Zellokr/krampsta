@@ -177,7 +177,8 @@ lee aquí la sección de lo que vayas a tocar.
     numerada, y llega por `pump`; caduca al cambiar de proyecto o escribir un cambio,
     `disk_changed`), `git.rs` (la vista «Git»: el diff de `Toolbox::repo_diff` por
     `AgentHost::diff_repo`; caduca con la lista de archivos), `branches.rs` (sobre ese diff: la rama, un
-    selector para cambiarla y «Worktree», que crea un worktree con una rama nueva junto al
+    selector para cambiarla y «Worktree», o, si sólo fallan las ramas, el motivo y «Retry», que llama a
+    `refresh_branches`, sin ocultar el diff; que crea un worktree con una rama nueva junto al
     repositorio y lo abre como workspace con una sesión nueva. «Remove worktree…», en el menú de un workspace
     dentro de una carpeta `*.worktrees` (`is_worktree_folder`), pide confirmación
     (`Confirm::RemoveWorktree`) y llama a `Toolbox::remove_worktree`, que comprueba que es un

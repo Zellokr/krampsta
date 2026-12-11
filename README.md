@@ -91,7 +91,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   **Revert** sobre la rama actual; si chocan, se deshacen solos y no cambia nada. Todo salvo Fetch
   pide confirmación, y una línea dice qué pasó. Encima, la rama en que estás: elegir otra la
   cambia (no con un agente trabajando ni con cambios propuestos sin revisar en ese workspace; si
-  Git se niega por cambios sin confirmar, lo dice). **Worktree** pide el nombre de una rama nueva
+  Git se niega por cambios sin confirmar, lo dice). Si las ramas no se pueden leer, en su lugar se
+  ve el motivo y **Retry**; el diff sigue a la vista. **Worktree** pide el nombre de una rama nueva
   y la saca, desde la actual, en una carpeta propia junto al repositorio
   (`<repositorio>.worktrees/<rama>`), que se abre como otro workspace con una sesión nueva: dos
   agentes trabajan a la vez sin pisarse los archivos. Una rama que ya está en otro worktree no

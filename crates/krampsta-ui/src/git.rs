@@ -122,6 +122,12 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
     s.repo.branches.listing = Listing::Ready;
 }
 
+/// The `git-branches-failed` scene: `git`, with the diff read but the branches not.
+pub(crate) fn scene_branches_failed(s: &mut KrampstaApp) {
+    scene(s);
+    s.repo.branches.listing = Listing::Failed("fatal: cannot lock ref 'refs/heads/main': Permission denied".into());
+}
+
 /// The `worktree` scene: `git`, with the field for a new worktree's branch open and filled in.
 pub(crate) fn worktree_scene(s: &mut KrampstaApp) {
     scene(s);

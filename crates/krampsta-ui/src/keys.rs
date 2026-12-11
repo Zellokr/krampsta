@@ -352,6 +352,9 @@ pub fn history_commit(index: usize) -> String {
 }
 /// The branch bar over the Git view (`views/git.rs`, `branches.rs`).
 pub const GIT_BRANCH: &str = "krampsta-git-branch";
+/// Why the branches can't be read, in place of the picker, and "Retry".
+pub const GIT_BRANCHES_FAILED: &str = "krampsta-git-branches-failed";
+pub const GIT_BRANCHES_RETRY: &str = "krampsta-git-branches-retry";
 pub const GIT_WORKTREE: &str = "krampsta-git-worktree";
 pub const GIT_WORKTREE_NAME: &str = "krampsta-git-worktree-name";
 pub const GIT_WORKTREE_CREATE: &str = "krampsta-git-worktree-create";
