@@ -305,12 +305,8 @@ fn session_row(s: &KrampstaApp, x: &Session, k: &Kit, layer: &mut Vec<El>) -> El
 }
 
 fn brand(k: &Kit) -> El {
-    let mark = row()
-        .size(24.0, 24.0)
-        .radius(7.0)
-        .center()
-        .fill(theme::accent(k.dark))
-        .child(icon(&icons::KRAMPSTA, 16.0).color(k.c.bg_base));
+    // The app icon as the taskbar and the title bar show it, in its own colours.
+    let mark = icon(&icons::KRAMPSTA_APP, 26.0);
     row().key(keys::BRAND).role("banner").label("Krampsta").h(44.0).px(6.0).gap(10.0).items_center().child(mark).child(
         col()
             .gap(1.0)

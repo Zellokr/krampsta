@@ -151,6 +151,10 @@ fn main() {
     if !rune::is_headless() {
         notify::register();
     }
+    // The title bar's icon too, not only Explorer's and the taskbar's: each window loads the
+    // exe's own icon resource (`krampsta.rc`, id 1) at the size it shows.
+    #[cfg(windows)]
+    rune::set_app_icon_resource(1);
     rune::prewarm_gpu();
     // The window, once Rune makes it: the app flashes its taskbar button through it when a
     // session needs the person while it is behind.
