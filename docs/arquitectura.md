@@ -50,7 +50,9 @@ lee aquí la sección de lo que vayas a tocar.
   (`Workspace`, un `Toolbox`): `project` (ninguna ruta sale de la carpeta), `read_file`,
   `list_files`, `update_plan` (de `krampsta_agent::plan`, sin permiso), `fetch` (`fetch_url`: una
   página http/https con el cliente bloqueante de `reqwest`, HTML a texto con `html2text`, topes de
-  descarga y de salida, redirecciones sólo dentro del mismo sitio), `search` (crates de ripgrep: `ignore`, `grep-searcher`), `edit` (`edit_file`, que
+  descarga y de salida, redirecciones sólo dentro del mismo sitio), `search` (crates de ripgrep: `ignore`, `grep-searcher`; reúne hasta `MAX_FOUND`
+  coincidencias, las ordena por ruta y da páginas de `MAX_MATCHES` con un `snapshot`, un hash de lo
+  encontrado, que en la página siguiente avisa si los archivos cambiaron), `edit` (`edit_file`, que
   propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`), `git_status` (resumen de Git de sólo lectura: `git status --porcelain=v2 --branch`
   en la carpeta del proyecto, rutas desde ella, y las propuestas de `Pending`; sin permiso),
   `outputs`

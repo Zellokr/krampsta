@@ -495,7 +495,8 @@ fn specs() -> Arc<[ToolSpec]> {
             "search",
             "Search the project's files for lines matching a regular expression (Rust regex syntax), \
              or plain text with `literal`. Files ignored by .gitignore and binary files are skipped. \
-             Results are grouped by file with line numbers.",
+             Results are grouped by file, in path order, with line numbers, 200 matches a page: when there are \
+             more, the end says how to read the next page.",
             json!({
                 "type": "object",
                 "properties": {
@@ -505,7 +506,9 @@ fn specs() -> Arc<[ToolSpec]> {
                     "glob": {"type": "string", "description": "Only files matching this glob, such as `*.rs` or `src/**/*.ts`."},
                     "case_sensitive": {"type": "boolean", "description": "Default: case-insensitive unless the pattern has a capital letter."},
                     "context": {"type": "integer", "minimum": 0, "maximum": 10, "description": "Lines before and after each match. Default: 0. Matches use ':', context uses '-'."},
-                    "paths_only": {"type": "boolean", "description": "List matching paths only, once per file. Ignores context. Default: false."}
+                    "paths_only": {"type": "boolean", "description": "List matching paths only, once per file. Ignores context. Default: false."},
+                    "page": {"type": "integer", "minimum": 1, "description": "Which page of 200 matches to read. Default: 1."},
+                    "snapshot": {"type": "string", "description": "The snapshot the previous page gave: if the files changed since, the page says so."}
                 },
                 "required": ["pattern"]
             }),

@@ -134,7 +134,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   su upstream y los archivos del proyecto preparados, sin preparar, sin seguimiento o en conflicto,
   más los cambios que propuso y aún no están en disco. Sólo lee. Leer un archivo de secretos (`.env`, claves `*.pem`, `id_rsa`,
   `credentials.json`…; no `.env.example`) también pide permiso, porque lo que dice llegaría al
-  modelo, y `search` nunca mira dentro de ellos. Con `pending: true`, el agente puede ejecutar, por ejemplo,
+  modelo, y `search` nunca mira dentro de ellos. Una búsqueda con más de 200 coincidencias se lee por
+  páginas, ordenadas por ruta y siempre iguales para los mismos archivos; si cambian entre una
+  página y la siguiente, la búsqueda lo dice. Con `pending: true`, el agente puede ejecutar, por ejemplo,
   `cargo check` en una copia temporal con los cambios pendientes, sin aplicarlos. La copia incluye
   los archivos locales no ignorados y excluye `.git` y el `target` de la raíz. La copia se descarta
   al acabar, pero Cargo compila en una carpeta propia de la caché del usuario
