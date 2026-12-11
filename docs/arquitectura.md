@@ -550,6 +550,10 @@ configuración del usuario):
   llavero sólo secretos pequeños y duraderos (Windows limita cada entrada a 2560 bytes); los
   tokens de corta duración se renuevan en memoria. Las llamadas al llavero desde async van por
   `spawn_blocking`. Los tests usan `MemoryStore` y un servidor falso, nunca el llavero real.
+  Los límites del plan (`EngineCatalog::limits`, hoy sólo ChatGPT) salen de `wham/usage`, junto
+  a la API de Codex, como los lee su `/status`; la UI los pide al elegir el proveedor, tras cada
+  ejecución y cuando tienen más de 10 minutos (`limits.rs`), y cuenta el reinicio desde que
+  llegaron, no desde el reloj de la vista.
 - Claves de API guardadas desde la app: `EngineCatalog::set_api_key` (llavero), y el proveedor lo
   anuncia con `Provider::api_key` (`KeySource`). La guardada manda sobre la variable de entorno.
   Los proveedores con clave están en `KEYED` (`catalog.rs`: entrada del llavero, variable y aviso),

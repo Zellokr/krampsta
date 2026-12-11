@@ -23,6 +23,7 @@ pub mod compact;
 mod engine;
 mod hidden;
 mod host;
+pub mod limits;
 mod mock;
 pub mod plan;
 mod projects;
@@ -49,8 +50,8 @@ pub use engine::{Effort, EffortLevel};
 pub use host::AgentHost;
 pub use host::Notifier;
 pub use host::{
-    AccountEvent, DocAnswer, FileList, GitAnswer, GitAsk, GitDone, ModelList, ModulesAnswer, RepoDiffList, Restored,
-    TitleAnswer, Written,
+    AccountEvent, DocAnswer, FileList, GitAnswer, GitAsk, GitDone, LimitsAnswer, ModelList, ModulesAnswer,
+    RepoDiffList, Restored, TitleAnswer, Written,
 };
 pub use mock::MockAgent;
 pub use mock::MockConfig;

@@ -152,6 +152,20 @@ pub fn user_command(s: &mut KrampstaApp) {
     s.open_tools.insert(id);
 }
 
+/// The selected provider's limits, as if they had just arrived (so `poll` finds them fresh):
+/// 23 % of the 5-hour window, 82 % of the weekly one.
+pub fn limits(s: &mut KrampstaApp) {
+    use krampsta_agent::limits::{LimitWindow, Limits};
+    let at = crate::limits::now();
+    let windows = vec![
+        LimitWindow { used_percent: 23, minutes: 300, resets_at: at + 7800 },
+        LimitWindow { used_percent: 82, minutes: 10_080, resets_at: at + 3 * 86_400 + 4 * 3600 },
+    ];
+    let state = crate::limits::PlanLimits::Ready { limits: Limits { windows }, at, refreshing: false };
+    let provider = s.engine.selection.provider.clone();
+    s.limits.set(&provider, state);
+}
+
 /// A question typed in the composer and a long log pasted under it, folded into a chip.
 pub fn pasted(s: &mut KrampstaApp) {
     let id = s.new_session();

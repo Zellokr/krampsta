@@ -556,7 +556,10 @@ se cachea. Si un clasificador de seguridad rechaza una petición a Opus 5.5, Opu
 Fable 5.1/5.2, la API la repite con el modelo que elige para ese caso (`fallbacks: "default"`). Las cuentas (ChatGPT, Copilot) se inician en la app
 con un código de dispositivo: Krampsta muestra el código, abre la página y guarda la sesión en el
 llavero del sistema (Administrador de credenciales en Windows). Elegir en el selector un proveedor
-de cuenta sin sesión abre el inicio de sesión. Para elegir lo que sale seleccionado al
+de cuenta sin sesión abre el inicio de sesión. Con ChatGPT, bajo los selectores sale cuánto llevas
+gastado de tu plan (`5h 23% · wk 82%`: la ventana de 5 horas y la semanal; ámbar desde el 75 %,
+rojo desde el 90 %) y, al pasar el ratón, cuándo se reinicia cada una. Se consulta al elegirlo,
+tras cada ejecución y cada 10 minutos. Para elegir lo que sale seleccionado al
 abrir: `KRAMPSTA_PROVIDER` (`openai`, `anthropic`, `chatgpt`, `copilot`, `custom`, `llamacpp`, `ollama`, `lmstudio` o `mock`) y
 `KRAMPSTA_MODEL`. Con llama.cpp el desplegable muestra el nombre del `.gguf` cargado.
 Sin nada definido, arranca con el simulado. Con Ollama, por ejemplo:

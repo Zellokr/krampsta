@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
+use krampsta_agent::limits::Limits;
 use krampsta_agent::{
     AgentEngine, AgentError, BoxFuture, EffortLevel, EngineCatalog, KeySource, LoginPrompt, MOCK_PROVIDER, MockCatalog,
     MockConfig, Provider, ProviderKind, Selection,
@@ -343,6 +344,10 @@ impl EngineCatalog for Catalog {
 
     fn logout(&self, provider: &str) -> BoxFuture<'static, Result<(), AgentError>> {
         self.accounts.logout(provider)
+    }
+
+    fn limits(&self, provider: &str) -> Option<BoxFuture<'static, Result<Limits, AgentError>>> {
+        self.accounts.limits(provider)
     }
 
     fn efforts(&self, provider: &str, model: &str) -> Vec<EffortLevel> {

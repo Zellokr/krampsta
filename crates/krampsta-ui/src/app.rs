@@ -56,6 +56,8 @@ fn setup(s: &mut KrampstaApp, waker: Waker) {
 /// Runs before every frame and whenever the agent host wakes the window.
 pub fn poll(s: &mut KrampstaApp, clock: f64, tx: &mut Tx) -> bool {
     let landed = s.pump() | s.expire_stop(clock);
+    // The selected plan's limits, asked for when unknown or old (cheap when they aren't).
+    s.ensure_limits();
     // Settings that changed are saved once they settle (nothing visible changes).
     s.sync_prefs(clock, tx);
     // Then one frame's worth of the streaming reply (asks for the next frame while any waits).
@@ -381,6 +383,15 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
         s.engine.efforts = scene_efforts();
         s.engine.effort = Some(Effort::new("xhigh"));
         s.engine.open = Some(Picker::ComposerEffort);
+    }),
+    // ChatGPT's plan limits beside the pickers: the 5-hour window easy, the weekly one warning.
+    ("limits", |s| {
+        s.new_session();
+        stage_accounts(s, true);
+        s.engine.selection = Selection { provider: "chatgpt".into(), model: Some("gpt-6.2-sol".into()) };
+        s.engine.models.insert("chatgpt".into(), Models::Ready(vec!["gpt-6.2-sol".into()]));
+        s.engine.efforts = scene_efforts();
+        crate::scenes::limits(s);
     }),
     ("model-picker", |s| {
         stage_providers(s);

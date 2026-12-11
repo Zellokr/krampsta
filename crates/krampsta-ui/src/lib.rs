@@ -44,6 +44,7 @@ pub mod history;
 pub mod images;
 pub mod keymap;
 pub mod keys;
+pub mod limits;
 pub mod looks;
 pub mod map_replay;
 pub mod md_media;

@@ -10,6 +10,7 @@ pub mod empty;
 pub mod engine_picker;
 pub mod icons;
 pub mod inline_diff;
+pub mod limits_chip;
 pub mod menus;
 pub mod message;
 pub mod question_card;

@@ -534,6 +534,8 @@ pub const CONTEXT: &str = "krampsta-context";
 /// The menu the context chip opens, and its button that sums the conversation up now.
 pub const CONTEXT_MENU: &str = "krampsta-context-menu";
 pub const CONTEXT_COMPACT: &str = "krampsta-context-compact";
+/// The plan's usage limits beside the model picker: one text per window (`limits.rs`).
+pub const LIMITS: &str = "krampsta-limits";
 
 /// The `/` list over the composer (`slash.rs`), and each of its rows.
 pub const SLASH: &str = "krampsta-slash";

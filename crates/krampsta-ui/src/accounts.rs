@@ -195,6 +195,7 @@ impl KrampstaApp {
     fn accounts_changed(&mut self, provider: &str) {
         self.engine.providers = self.catalog.providers();
         self.engine.models.remove(provider);
+        self.limits.forget(provider);
         if self.keep_selection_usable() || self.engine.selection.provider == provider {
             self.rebuild_engine();
             self.ensure_models();

@@ -51,6 +51,8 @@ pub struct AgentHost {
     modules_rx: Receiver<modules::ModulesAnswer>,
     docs_tx: Sender<docs::DocAnswer>,
     docs_rx: Receiver<docs::DocAnswer>,
+    limits_tx: Sender<limits::LimitsAnswer>,
+    limits_rx: Receiver<limits::LimitsAnswer>,
     /// Calls waiting for the user to allow them, shared with every run's context.
     approvals: Approvals,
     /// What the user wrote to running runs, for their engines' next steps.
@@ -72,11 +74,13 @@ pub struct Written {
 mod docs;
 mod files;
 mod git;
+mod limits;
 mod modules;
 mod titles;
 
 pub use docs::DocAnswer;
 pub use git::{GitAnswer, GitAsk, GitDone};
+pub use limits::LimitsAnswer;
 pub use modules::ModulesAnswer;
 pub use titles::TitleAnswer;
 
@@ -151,6 +155,7 @@ impl AgentHost {
         let (titles_tx, titles_rx) = channel();
         let (modules_tx, modules_rx) = channel();
         let (docs_tx, docs_rx) = channel();
+        let (limits_tx, limits_rx) = channel();
         AgentHost {
             titles_tx,
             titles_rx,
@@ -158,6 +163,8 @@ impl AgentHost {
             modules_rx,
             docs_tx,
             docs_rx,
+            limits_tx,
+            limits_rx,
             writes_tx,
             writes_rx,
             restores_tx,

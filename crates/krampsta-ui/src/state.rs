@@ -96,6 +96,8 @@ pub struct KrampstaApp {
     pub approvals: VecDeque<Asking>,
     /// Questions the agent asked the person (`ask_user`), the first one in the dialog.
     pub questions: crate::questions::Questions,
+    /// The subscriptions' limits beside the model picker (`limits.rs`).
+    pub limits: crate::limits::LimitsByProvider,
     /// The provider and model pickers.
     pub engine: EngineChoice,
     /// The account sign-in dialog.
@@ -340,6 +342,7 @@ impl KrampstaApp {
             review: Changes::default(),
             approvals: VecDeque::new(),
             questions: Default::default(),
+            limits: Default::default(),
             engine,
             sign_in: SignIn::Closed,
             api_key: KeyField::default(),
@@ -622,6 +625,8 @@ impl KrampstaApp {
         changed |= self.land_modules(modules);
         changed |= self.land_docs(docs);
         changed |= self.land_models(lists);
+        let limits = self.agent.drain_limits();
+        changed |= self.land_limits(limits);
         let (writes_changed, mut panel_dirty) = self.land_writes_everywhere(writes);
         changed |= writes_changed;
         changed |= self.land_images();
@@ -669,6 +674,8 @@ impl KrampstaApp {
                     if event.is_terminal() {
                         self.forget_approvals(event.run());
                         self.forget_questions(event.run());
+                        // A run spends from the plan: its limits are asked for again.
+                        self.refresh_limits();
                     }
                     if matches!(event, AgentEvent::Started { .. }) {
                         self.view_mut(e.session).not_summarized = None;

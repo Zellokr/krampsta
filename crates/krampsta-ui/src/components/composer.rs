@@ -212,7 +212,9 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
                 })
                 .child(el().grow(1.0))
                 // What the session has used (and cost), out of the toolbar the tabs need.
-                .children(s.session(session).and_then(|x| status::usage(x.usage, s.cost(x), k))),
+                .children(s.session(session).and_then(|x| status::usage(x.usage, s.cost(x), k)))
+                // And how much of the plan is left (ChatGPT's windows), under the pickers.
+                .children(crate::components::limits_chip::chip(s, k)),
         )
 }
 

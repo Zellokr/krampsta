@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, PoisonError, RwLock};
 
+use krampsta_agent::limits::Limits;
 use krampsta_agent::{Account, AgentEngine, AgentError, BoxFuture, EffortLevel, LoginPrompt, Provider, ProviderKind};
 use serde::{Deserialize, Serialize};
 
@@ -159,6 +160,13 @@ impl Accounts {
                 _ => Err(unknown(&id)),
             }
         })
+    }
+
+    /// The plan's usage limits: ChatGPT's, once signed in; `None` for any other account.
+    pub fn limits(&self, id: &str) -> Option<BoxFuture<'static, Result<Limits, AgentError>>> {
+        let chatgpt = read(&self.chatgpt).filter(|_| id == CHATGPT)?;
+        let client = self.client.clone();
+        Some(Box::pin(async move { chatgpt::usage(&client, &chatgpt.1).await }))
     }
 
     /// Signs in with the provider's device code, saves the session and resolves to the account.

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
+use krampsta_agent::limits::{LimitWindow, Limits};
 use krampsta_agent::{AgentError, BoxFuture, DeviceCode, Effort, EffortLevel, LoginPrompt};
 use reqwest::StatusCode;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
@@ -345,6 +346,34 @@ pub async fn list_models(client: &reqwest::Client, access: &ChatGptAccess) -> Re
     Ok(parse_models(&v))
 }
 
+/// The plan's usage limits, as Codex reads them for `/status`: `wham/usage`, beside the Codex
+/// API (`…/backend-api/codex` → `…/backend-api/wham/usage`).
+pub async fn usage(client: &reqwest::Client, access: &ChatGptAccess) -> Result<Limits, AgentError> {
+    let endpoint = access.endpoint().await?;
+    let base = endpoint.base_url.trim_end_matches('/');
+    let url = format!("{}/wham/usage", base.strip_suffix("/codex").unwrap_or(base));
+    let v = http::get_json(client.get(url).headers(endpoint.headers), LOOKUP_TIMEOUT).await?;
+    Ok(parse_usage(&v))
+}
+
+/// The windows in a `wham/usage` reply (`rate_limit.primary_window`, `secondary_window`),
+/// shortest first. A window missing or malformed is left out.
+fn parse_usage(v: &Value) -> Limits {
+    let limit = &v["rate_limit"];
+    let window = |w: &Value| {
+        let seconds = w["limit_window_seconds"].as_u64()?;
+        Some(LimitWindow {
+            used_percent: u8::try_from(w["used_percent"].as_f64()?.round().clamp(0.0, 100.0) as u64).ok()?,
+            minutes: u32::try_from(seconds / 60).ok()?,
+            resets_at: w["reset_at"].as_i64()?,
+        })
+    };
+    let mut windows: Vec<LimitWindow> =
+        [&limit["primary_window"], &limit["secondary_window"]].into_iter().filter_map(window).collect();
+    windows.sort_by_key(|w| w.minutes);
+    Limits { windows }
+}
+
 /// What the catalog says about each model (hidden ones too): how Codex words its requests,
 /// with its fields' defaults when missing, and the reasoning efforts it announces.
 fn parse_catalog(v: &Value) -> HashMap<String, Catalogued> {
@@ -460,6 +489,26 @@ mod tests {
         assert_eq!(claims["https://api.openai.com/auth"]["chatgpt_account_id"], "acc-1");
         assert_eq!(jwt_claims("not a jwt"), Value::Null);
         assert_eq!(expiry(&jwt(&json!({"exp": 1_900_000_000}))), 1_900_000_000);
+    }
+
+    #[test]
+    fn usage_gives_both_windows_shortest_first() {
+        // As `wham/usage` answers (the shape Codex's own tests use), the week first on purpose.
+        let reply = json!({"plan_type": "plus", "rate_limit": {"allowed": true, "limit_reached": false,
+            "primary_window": {"used_percent": 61.4, "limit_window_seconds": 604_800, "reset_after_seconds": 9, "reset_at": 1_900_000_000},
+            "secondary_window": {"used_percent": 23, "limit_window_seconds": 18_000, "reset_after_seconds": 9, "reset_at": 1_800_000_000}}});
+        let windows = parse_usage(&reply).windows;
+        assert_eq!(
+            windows,
+            [
+                LimitWindow { used_percent: 23, minutes: 300, resets_at: 1_800_000_000 },
+                LimitWindow { used_percent: 61, minutes: 10_080, resets_at: 1_900_000_000 },
+            ]
+        );
+        let one = json!({"rate_limit": {"primary_window": {"used_percent": 150, "limit_window_seconds": 18_000, "reset_at": 1},
+            "secondary_window": null}});
+        assert_eq!(parse_usage(&one).windows, [LimitWindow { used_percent: 100, minutes: 300, resets_at: 1 }]);
+        assert!(parse_usage(&json!({"plan_type": "free"})).windows.is_empty(), "a plan with no limits reported");
     }
 
     #[test]

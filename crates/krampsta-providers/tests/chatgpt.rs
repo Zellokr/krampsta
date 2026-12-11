@@ -105,6 +105,12 @@ fn route(line: &str, body: &str, polls: &AtomicUsize) -> (&'static str, &'static
             r#"{"models":[{"slug":"gpt-6-sol","visibility":"list","use_responses_lite":true,"default_reasoning_level":"high","supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"high","description":"Deep"},{"effort":"max","description":"Deepest"}]},{"slug":"codex-auto-review","visibility":"hide"}]}"#
                 .into(),
         ),
+        "GET /backend-api/wham/usage" => (
+            ok,
+            json,
+            r#"{"plan_type":"plus","rate_limit":{"allowed":true,"limit_reached":false,"primary_window":{"used_percent":23,"limit_window_seconds":18000,"reset_after_seconds":7800,"reset_at":1800007800},"secondary_window":{"used_percent":61,"limit_window_seconds":604800,"reset_after_seconds":300000,"reset_at":1800300000}}}"#
+                .into(),
+        ),
         "POST /backend-api/codex/responses" => (
             ok,
             "text/event-stream",
@@ -253,7 +259,20 @@ fn a_chatgpt_plan_signs_in_lists_models_replies_and_refreshes_after_a_restart() 
         assert_eq!(body["reasoning"]["effort"], "low", "the run's effort wins over the catalog's");
     }
 
+    // The plan's limits, from `wham/usage` beside the Codex API, with the session's headers.
+    let limits = block_on(c.limits("chatgpt").expect("a signed-in plan has limits")).unwrap();
+    let shown: Vec<(String, u8)> = limits.windows.iter().map(|w| (w.short(), w.used_percent)).collect();
+    assert_eq!(shown, [("5h".to_owned(), 23), ("wk".to_owned(), 61)]);
+    {
+        let seen = seen.lock().unwrap();
+        let (_, headers, _) = seen.iter().find(|(l, _, _)| l == "GET /backend-api/wham/usage").unwrap();
+        assert!(headers.contains("chatgpt-account-id: acc-1"), "{headers}");
+        assert!(headers.contains("authorization: bearer e30."), "{headers}");
+    }
+    assert!(c.limits("copilot").is_none(), "only ChatGPT has limits to show");
+
     block_on(c.logout("chatgpt")).unwrap();
     assert_eq!(account(&c), Some(Account::SignedOut));
     assert_eq!(store.get("chatgpt").unwrap(), None);
+    assert!(c.limits("chatgpt").is_none(), "nothing to ask once signed out");
 }

@@ -127,6 +127,13 @@ pub trait EngineCatalog: Send + Sync + 'static {
         Box::pin(async move { Err(error) })
     }
 
+    /// `provider`'s subscription limits right now (asks the server), or `None` when it has none
+    /// to report (no subscription, or not signed in). Runs on the host's runtime.
+    fn limits(&self, provider: &str) -> Option<BoxFuture<'static, Result<crate::limits::Limits, AgentError>>> {
+        let _ = provider;
+        None
+    }
+
     /// The reasoning efforts `model` takes, from what the provider already knows (no network:
     /// a model list fetched earlier). Empty when unknown, or for providers that take none.
     fn efforts(&self, provider: &str, model: &str) -> Vec<crate::EffortLevel> {
