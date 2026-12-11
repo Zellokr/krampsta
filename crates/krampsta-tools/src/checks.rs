@@ -44,8 +44,9 @@ pub fn spec() -> ToolSpec {
         name: TOOL.into(),
         description: "Check the project step by step (format, lint, tests…), each step a shell command run as \
             run_command runs one, with the same permission. The answer gives each step's status, duration and \
-            the lines that say what is wrong; a failed step skips the rest unless keep_going. Without steps, \
-            it runs the plan the project declares in .krampsta/checks.json (its default, or the one you name \
+            the lines that say what is wrong, and the id of its whole output for command_output (warnings of \
+            a step that passed, a test's full log); a failed step skips the rest unless keep_going. Without \
+            steps,             it runs the plan the project declares in .krampsta/checks.json (its default, or the one you name \
             in plan), else what the project's files suggest (Cargo: fmt, clippy, test; npm: lint, \
             typecheck, test scripts); the report's Plan line says which. When it says the steps were only \
             detected and the project's instructions name other checks, those weren't run: pass them as \
@@ -263,11 +264,18 @@ impl Workspace {
         }
         let sandbox = sandbox::Sandbox::for_command(project.root(), target.as_deref(), &self.rules.sandbox());
         let mut report = Report { plan: steps.from, steps: Vec::new() };
-        let mut notes = String::new();
+        let mut kept = false;
         let mut stop = false;
         for (name, command) in steps.list {
             if stop || call.cancel.is_cancelled() {
-                report.steps.push(Step { name, command, status: Status::Skipped, millis: 0, diagnostics: Vec::new() });
+                report.steps.push(Step {
+                    name,
+                    command,
+                    status: Status::Skipped,
+                    millis: 0,
+                    diagnostics: Vec::new(),
+                    output: None,
+                });
                 continue;
             }
             (call.output)(&format!("\n▸ {name}: {command}\n"));
@@ -278,24 +286,23 @@ impl Workspace {
             let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
             self.log(&command, args.pending, call.approval, &outcome, &confinement);
             let failed = outcome != Outcome::Exited(Some(0));
-            let whole = output.whole.take();
-            let diagnostics = diagnostics(whole.as_ref().map_or(&output.text(None), |(w, _)| w), failed);
-            if failed && let Some((text, cut)) = whole {
-                let id = self.outputs.keep(call.session, &command, text, cut);
-                notes.push_str(&format!(
-                    "\n(The whole output of {name} is kept: `{}` with id {id} reads or searches it.)",
-                    crate::outputs::TOOL
-                ));
-            }
+            // All of it (up to the cap), whether or not the model's copy left out its middle.
+            let (text, cut) = output.whole.take().unwrap_or_else(|| (output.text(None), false));
+            let diagnostics = diagnostics(&text, failed);
+            // Kept for every step that printed something, passed or not, for `command_output`.
+            let output = (!text.trim().is_empty()).then(|| self.outputs.keep(call.session, &command, text, cut));
+            kept |= output.is_some();
             let status = if failed { Status::Failed(outcome.describe()) } else { Status::Passed };
             stop = failed && !args.keep_going;
-            report.steps.push(Step { name, command, status, millis, diagnostics });
+            report.steps.push(Step { name, command, status, millis, diagnostics, output });
         }
         let passed = report.passed();
         let mut text = format!("{context}{}", report.render());
-        if !notes.is_empty() {
-            text.push('\n');
-            text.push_str(&notes);
+        if kept {
+            text.push_str(&format!(
+                "\n\n(Each step's whole output is kept: `{}` with the id after `output` reads or searches it.)",
+                crate::outputs::TOOL
+            ));
         }
         if passed { Ok(text.into()) } else { Err(text) }
     }
@@ -359,6 +366,19 @@ mod tests {
             [("first", &Status::Passed), ("broken", &Status::Failed("exit code 3".into())), ("last", &Status::Skipped)]
         );
         assert_eq!(report.steps[1].diagnostics, ["error: the thing is broken"]);
+        // Every step that ran keeps its output, the one that passed too; a skipped one has none.
+        let outputs: Vec<Option<u32>> = report.steps.iter().map(|s| s.output).collect();
+        let (Some(first), Some(broken), None) = (outputs[0], outputs[1], outputs[2]) else { panic!("{outputs:?}") };
+        assert!(text.contains("Each step's whole output is kept"), "{text}");
+        let read = |session, id| {
+            let call = Call { session, cancel: &cancel, approval: &Approval::NotNeeded, output: &|_| {} };
+            tools.run(crate::outputs::TOOL, &format!(r#"{{"id": {id}}}"#), &call)
+        };
+        let passed = read(krampsta_core::SessionId(0), first).unwrap().text;
+        assert!(passed.contains("`echo fine`") && passed.contains("     1: fine"), "{passed}");
+        let failed = read(krampsta_core::SessionId(0), broken).unwrap().text;
+        assert!(failed.contains("1: error: the thing is broken"), "{failed}");
+        assert!(read(krampsta_core::SessionId(1), first).is_err(), "only the session that ran it");
         let live = live.lock().unwrap();
         assert!(live.contains("▸ first: echo fine") && live.contains("fine"), "{live}");
         assert!(!live.contains("never"), "a skipped step doesn't run");

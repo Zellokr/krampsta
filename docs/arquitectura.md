@@ -57,7 +57,8 @@ lee aquí la sección de lo que vayas a tocar.
   propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`), `checks`
   (`run_checks`: pasos de comprobación como comandos, con las reglas, el sandbox y la copia de
   `run_command`; pregunta una vez por todos y «siempre» guarda una regla por comando; el informe
-  lo escribe y lo lee `krampsta_agent::checks`, que la tarjeta `components/checks_card.rs` pinta
+  lo escribe y lo lee `krampsta_agent::checks`, con el id en `outputs` de la salida de cada paso que
+  corrió, que la tarjeta `components/checks_card.rs` pinta
   paso a paso, escena `checks`; los pasos salen de los dados, del plan que declara
   `.krampsta/checks.json` (`check_plans`: leído del disco, nunca de una edición propuesta, y
   validado) o de la detección, y el informe lleva su línea `Plan:`; `Asked` guarda los pasos por los

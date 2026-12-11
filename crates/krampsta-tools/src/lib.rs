@@ -531,10 +531,10 @@ fn specs() -> Arc<[ToolSpec]> {
         checks::spec(),
         spec(
             outputs::TOOL,
-            "Read the whole output of a command run in this session whose middle was left out: by \
-             lines (offset and limit) or the lines holding a text (query, from line offset, at most limit \
-             of them; the answer says the offset to read on from). The note that says what was left out \
-             gives its id. Only recent outputs are kept, and only in memory.",
+            "Read the whole output of a command run in this session whose middle was left out, or of \
+             a run_checks step: by lines (offset and limit) or the lines holding a text (query, from line offset, at most limit \
+             of them; the answer says the offset to read on from). The note that says what was left out, or \
+             the step's `output` in the run_checks answer, gives its id. Only recent outputs are kept, and only in memory.",
             json!({
                 "type": "object",
                 "properties": {

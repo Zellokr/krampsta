@@ -36,6 +36,8 @@ pub struct Step {
     /// The lines of its output that say what is wrong (errors, warnings, their places, failed
     /// tests), or its last lines when none look like that. Empty when it passed cleanly.
     pub diagnostics: Vec<String>,
+    /// The id `command_output` reads its whole output by; none when it didn't run or printed nothing.
+    pub output: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -50,6 +52,8 @@ const FAILED: char = '✗';
 const SKIPPED: char = '–';
 const DIAGNOSTIC_INDENT: &str = "    ";
 const PLAN: &str = "Plan: ";
+/// After how a step ended: the id of its kept output.
+const OUTPUT: &str = ", output ";
 
 /// `1234` ms as `1.2 s`, under a minute; `2 min 5 s` past it.
 pub fn duration(millis: u64) -> String {
@@ -91,6 +95,10 @@ impl Report {
                 Status::Failed(why) => (FAILED, format!("failed in {} ({why})", duration(step.millis))),
                 Status::Skipped => (SKIPPED, "skipped".to_owned()),
             };
+            let how = match step.output {
+                Some(id) => format!("{how}{OUTPUT}{id}"),
+                None => how,
+            };
             // A name never holds ": " (the tool makes sure), so the line splits back cleanly.
             let _ = write!(out, "\n{mark} {}: {how}: `{}`", step.name, step.command);
             for line in &step.diagnostics {
@@ -129,6 +137,10 @@ fn parse_step(line: &str) -> Option<Step> {
     let (name, rest) = rest.split_once(": ")?;
     let (how, command) = rest.rsplit_once(": `")?;
     let command = command.strip_suffix('`')?;
+    let (how, output) = match how.rsplit_once(OUTPUT) {
+        Some((how, id)) => (how, Some(id.parse().ok()?)),
+        None => (how, None),
+    };
     let after = |prefix: &str| how.strip_prefix(prefix);
     let (status, millis) = match mark {
         PASSED => (Status::Passed, parse_duration(after("passed in ")?)?),
@@ -139,7 +151,7 @@ fn parse_step(line: &str) -> Option<Step> {
         SKIPPED if how == "skipped" => (Status::Skipped, 0),
         _ => return None,
     };
-    Some(Step { name: name.to_owned(), command: command.to_owned(), status, millis, diagnostics: Vec::new() })
+    Some(Step { name: name.to_owned(), command: command.to_owned(), status, millis, diagnostics: Vec::new(), output })
 }
 
 /// What [`duration`] wrote, back to milliseconds (to its precision).
@@ -166,6 +178,7 @@ mod tests {
                     status: Status::Passed,
                     millis: 400,
                     diagnostics: Vec::new(),
+                    output: Some(3),
                 },
                 Step {
                     name: "clippy".into(),
@@ -173,6 +186,7 @@ mod tests {
                     status: Status::Failed("exit code 101".into()),
                     millis: 125_000,
                     diagnostics: vec!["error: unused variable: `x`".into(), "  --> src/main.rs:3:9".into()],
+                    output: Some(4),
                 },
                 Step {
                     name: "test".into(),
@@ -180,6 +194,7 @@ mod tests {
                     status: Status::Skipped,
                     millis: 0,
                     diagnostics: Vec::new(),
+                    output: None,
                 },
             ],
         }
@@ -190,7 +205,9 @@ mod tests {
         let report = sample();
         let text = report.render();
         assert!(text.starts_with("Checks: 1 passed, 1 failed, 1 skipped (2 min 5 s)"), "{text}");
-        assert!(text.contains("\n✗ clippy: failed in 2 min 5 s (exit code 101): `cargo clippy -- -D warnings: all`\n"));
+        assert!(text.contains(
+            "\n✗ clippy: failed in 2 min 5 s (exit code 101), output 4: `cargo clippy -- -D warnings: all`\n"
+        ));
         assert_eq!(Report::parse(&text), Some(report));
         let copy = format!("Running on a temporary copy with 2 pending file(s), not the project on disk.\n{text}");
         assert_eq!(Report::parse(&copy), Some(sample()), "a note before the report");

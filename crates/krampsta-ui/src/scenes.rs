@@ -344,6 +344,7 @@ pub fn checks(s: &mut KrampstaApp) {
         status,
         millis,
         diagnostics: diagnostics.iter().map(|d| (*d).to_owned()).collect(),
+        output: (millis > 0).then_some(4),
     };
     let report = Report {
         plan: "full, from .krampsta/checks.json (also: quick)".into(),

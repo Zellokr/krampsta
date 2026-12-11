@@ -147,6 +147,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   archivos: `cargo fmt`, `clippy` y `test`, o los scripts `lint`, `typecheck` y `test` de npm; o
   los que él pase) con un solo permiso para todos, y la
   tarjeta muestra cada paso con su estado, su duración y, si falló, las líneas que dicen por qué.
+  La salida entera de cada paso que corrió, haya pasado o no, se guarda en memoria y el agente la
+  lee o busca en ella con `command_output` (el informe da su número).
   Un paso que falla salta los siguientes, salvo con `keep_going`; también admite `pending: true`.
   En `.krampsta/checks.json` el proyecto nombra sus planes y cuál va por defecto (Krampsta trae
   `quick` y `full`, el de AGENTS.md); el agente elige otro con `plan`, y el informe y la tarjeta dicen
