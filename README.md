@@ -155,7 +155,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   En `.krampsta/checks.json` el proyecto nombra sus planes y cuál va por defecto (Krampsta trae
   `quick` y `full`, el de AGENTS.md); el agente elige otro con `plan`, y el informe y la tarjeta dicen
   de dónde salieron los pasos, así que un «todo pasó» de la detección no se confunde con el plan
-  completo. Un plan sólo propone comandos: los permisos siguen decidiendo.
+  completo. Un paso puede llevar `windows`, el comando que corre allí en lugar de `command` (Krampsta
+  ejecuta en PowerShell en Windows, y `bash` sería el de WSL: el paso de capturas usa el de Git). Un
+  plan sólo propone comandos: los permisos siguen decidiendo.
   Se aplican los mismos permisos, y el diálogo que pregunta dice que el comando corre en esa copia
   (no en la carpeta) y no ofrece aplicar antes los cambios. La copia temporal cambia la carpeta de
   trabajo del comando, pero no lo aísla del sistema: eso lo hace el sandbox. **En Linux, los comandos corren en un

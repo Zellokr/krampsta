@@ -65,7 +65,7 @@ lee aquí la sección de lo que vayas a tocar.
   corrió, que la tarjeta `components/checks_card.rs` pinta
   paso a paso, escena `checks`; los pasos salen de los dados, del plan que declara
   `.krampsta/checks.json` (`check_plans`: leído del disco, nunca de una edición propuesta, y
-  validado) o de la detección, y el informe lleva su línea `Plan:`; `Asked` guarda los pasos por los
+  validado; un paso con `windows` usa ese comando en Windows, y se valida en todos los sistemas) o de la detección, y el informe lleva su línea `Plan:`; `Asked` guarda los pasos por los
   que preguntó `check`, que son los que ejecuta la llamada aunque el archivo cambie entre medias),
   `git_status` (resumen de Git de sólo lectura: `git status --porcelain=v2 --branch`
   en la carpeta del proyecto, rutas desde ella, y las propuestas de `Pending`; sin permiso),

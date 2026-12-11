@@ -11,6 +11,9 @@
 //!   }
 //! }
 //! ```
+//!
+//! A step may also say `"windows"`: the command to run there in place of `command`, for one that
+//! only works in `sh` (Krampsta runs commands in PowerShell on Windows).
 
 use std::collections::BTreeMap;
 
@@ -40,7 +43,33 @@ pub struct StepArg {
 struct File {
     #[serde(default)]
     default: Option<String>,
-    plans: BTreeMap<String, Vec<StepArg>>,
+    plans: BTreeMap<String, Vec<PlanStep>>,
+}
+
+/// A step as a plan writes it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlanStep {
+    name: String,
+    command: String,
+    /// What runs on Windows in place of `command`.
+    #[serde(default)]
+    windows: Option<String>,
+}
+
+/// A plan's steps for one system, each command checked whichever system it is for.
+fn for_system(list: &[PlanStep], windows: bool) -> Result<Vec<NamedStep>, String> {
+    let chosen: Vec<StepArg> = list
+        .iter()
+        .map(|s| {
+            if let Some(other) = &s.windows {
+                step(&s.name, other).map_err(|e| format!("{e} (its windows command)"))?;
+            }
+            let command = s.windows.as_ref().filter(|_| windows).unwrap_or(&s.command);
+            Ok(StepArg { name: s.name.clone(), command: command.clone() })
+        })
+        .collect::<Result<_, String>>()?;
+    steps(&chosen)
 }
 
 /// A project's plans, each step checked.
@@ -94,6 +123,11 @@ pub fn steps(list: &[StepArg]) -> Result<Vec<NamedStep>, String> {
 
 /// The project's plans, from the file on disk (never a proposed edit to it); `None` without one.
 pub fn load(project: &Project) -> Result<Option<Plans>, String> {
+    load_for(project, cfg!(windows))
+}
+
+/// [`load`], with the commands for Windows or for the rest.
+fn load_for(project: &Project, windows: bool) -> Result<Option<Plans>, String> {
     let path = project.root().join(FILE);
     let Ok(meta) = std::fs::metadata(&path) else { return Ok(None) };
     if meta.len() > MAX_BYTES {
@@ -106,7 +140,7 @@ pub fn load(project: &Project) -> Result<Option<Plans>, String> {
     }
     let mut plans = BTreeMap::new();
     for (name, list) in &file.plans {
-        let steps = steps(list).map_err(|e| format!("plan `{name}` in {FILE}: {e}"))?;
+        let steps = for_system(list, windows).map_err(|e| format!("plan `{name}` in {FILE}: {e}"))?;
         plans.insert(name.clone(), steps);
     }
     let plans = Plans { default: file.default, plans };
@@ -169,7 +203,8 @@ mod tests {
     #[test]
     fn krampstas_own_plans_load_and_the_full_one_is_what_agents_md_asks_for() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let plans = load(&Project::open(&root).unwrap()).unwrap().expect("Krampsta declares its plans");
+        let project = Project::open(&root).unwrap();
+        let plans = load_for(&project, false).unwrap().expect("Krampsta declares its plans");
         let (name, steps) = plans.pick(None).unwrap();
         let names: Vec<&str> = steps.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!((name, names.as_slice()), ("full", ["fmt", "check", "clippy", "test", "snapshots"].as_slice()));
@@ -177,6 +212,33 @@ mod tests {
         for (_, command) in steps {
             assert!(agents.contains(command.as_str()), "AGENTS.md names `{command}`");
         }
+        // On Windows, the snapshots go through Git's bash, not WSL's, and nothing else changes.
+        let windows = load_for(&project, true).unwrap().unwrap();
+        let (_, there) = windows.pick(None).unwrap();
+        for ((name, here), (_, there)) in steps.iter().zip(there) {
+            match name.as_str() {
+                "snapshots" => {
+                    assert!(there.contains("Git\\bin\\bash.exe") && there.ends_with("scripts/snapshots.sh"), "{there}")
+                }
+                _ => assert_eq!(here, there),
+            }
+        }
+    }
+
+    #[test]
+    fn a_step_s_windows_command_runs_there_and_is_checked_everywhere() {
+        let file = r#"{"plans": {"only": [{"name": "snap", "command": "bash s.sh", "windows": "& git-bash s.sh"}]}}"#;
+        let (_d, p) = project(Some(file));
+        let command = |windows| load_for(&p, windows).unwrap().unwrap().plans["only"][0].1.clone();
+        assert_eq!((command(false).as_str(), command(true).as_str()), ("bash s.sh", "& git-bash s.sh"));
+
+        let broken = r#"{"plans": {"only": [{"name": "snap", "command": "bash s.sh", "windows": "a\nb"}]}}"#;
+        let (_d, p) = project(Some(broken));
+        let why = load_for(&p, false).unwrap_err();
+        assert!(why.contains("needs a command on one line (its windows command)"), "{why}");
+        let typo = r#"{"plans": {"only": [{"name": "snap", "command": "x", "window": "y"}]}}"#;
+        let (_d, p) = project(Some(typo));
+        assert!(load(&p).unwrap_err().contains("unknown field `window`"));
     }
 
     #[test]

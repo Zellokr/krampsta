@@ -10,7 +10,11 @@
       {"name": "check", "command": "cargo check --workspace --all-targets"},
       {"name": "clippy", "command": "cargo clippy --workspace --all-targets -- -D warnings"},
       {"name": "test", "command": "cargo test --workspace"},
-      {"name": "snapshots", "command": "bash scripts/snapshots.sh"}
+      {
+        "name": "snapshots",
+        "command": "bash scripts/snapshots.sh",
+        "windows": "& \"$env:ProgramFiles\\Git\\bin\\bash.exe\" scripts/snapshots.sh"
+      }
     ]
   }
 }
