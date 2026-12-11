@@ -54,6 +54,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   the map» en la línea de tiempo de una sesión): sus pasos uno tras otro, acelerados (1×, 2× o
   4×), con los archivos encendiéndose según los leyó y cambió, el del paso con borde, el contexto
   llenándose y el diff de cada cambio. Se pausa, se reanuda y se recorre con el deslizador.
+  Desde el paso que muestra, igual que desde cada paso de la línea de tiempo (sus botones salen
+  al pasar el ratón), la sesión se **bifurca** o **vuelve atrás**: desde un mensaje tuyo, antes de
+  él; desde cualquier otro paso, tras el turno en que pasó, porque los archivos se guardan por
+  turno.
   **Modules**, en su cabecera, dibuja en su lugar el grafo de dependencias: una flecha de cada
   archivo de código a los que usa (Rust: `mod`, `crate::`, `super::` y los demás crates del
   workspace; JavaScript y TypeScript: `import` y `require` relativos; Python: `import`), con los

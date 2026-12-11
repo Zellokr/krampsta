@@ -231,6 +231,11 @@ lee aquí la sección de lo que vayas a tocar.
     asignar memoria; lo desplegado va en `SessionView::unfolded`; el botón en `components/message.rs`).
   - `fork.rs` («Fork from here» en el menú de un mensaje del usuario, y `/fork` en `slash.rs`): la
     sesión nueva va primera en la lista, con el mensaje (o lo escrito tras `/fork`) en su composer.
+  - `cut.rs` (bifurcar o volver atrás desde un paso de la línea de tiempo o de la repetición:
+    como los checkpoints van por turno, `cuts` da a cada mensaje su `Cut`: un prompt corta antes
+    de sí, `Cut::Before`, y lo demás tras su turno, antes del prompt siguiente, `Cut::After`.
+    `fork_at` va a `fork_into` y `rewind_at` a `ask_rewind`; una repetición de esa sesión se
+    cierra, `leave_replay_of`, porque mostraría pasos que ya no son suyos).
   - `search.rs` (buscar sesiones por título y mensajes desde la sidebar; las coincidencias se
     calculan al escribir y en momentos concretos, `sessions_changed`, nunca por frame; `groups`
     las filtra), `rename.rs` (renombrar una sesión en su fila, `SidebarRow::renaming`: Enter
@@ -326,7 +331,9 @@ lee aquí la sección de lo que vayas a tocar.
     usuario).
   - `components/timeline.rs` (la línea de tiempo junto al anillo: `steps` recorre los mensajes en
     `Popover` abierto en `SessionView::timeline_open`, sólo construido abierto; cada paso hace
-    `scroll_into_view` de su mensaje o tarjeta, `keys::message` y `keys::tool`).
+    `scroll_into_view` de su mensaje o tarjeta, `keys::message` y `keys::tool`; al pasar por
+    encima salen sus botones de bifurcar y volver atrás, `cut_action` con `hover_group`, que la
+    barra de la repetición reutiliza para el paso que muestra).
   - `comments.rs` (comentarios sobre los cambios en revisión: viven en `Changes::comments`, por
     workspace, anclados a ruta y línea con la cita tomada al escribirlos; `refresh_diff` los pone
     como anotaciones del `DiffView` y quita los que perdieron su línea; `send_comments` los manda

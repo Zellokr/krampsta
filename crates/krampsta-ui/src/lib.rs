@@ -27,6 +27,7 @@ pub mod commit;
 pub mod components;
 pub mod context;
 pub mod costs;
+pub mod cut;
 pub mod diagram;
 pub mod drop;
 pub mod files;

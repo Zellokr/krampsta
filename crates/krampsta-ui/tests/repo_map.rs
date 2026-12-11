@@ -176,6 +176,16 @@ fn a_replay_plays_on_from_where_it_was_paused_and_closes() {
     assert_eq!(at(&rt), Some(0), "from the start");
 }
 
+#[test]
+fn a_paused_replay_forks_its_session_at_the_step_it_shows() {
+    let mut rt = scene("map-replay");
+    let id = rt.state.selected;
+    click(&mut rt, keys::REPLAY_FORK);
+    assert!(rt.state.repo_map.replay.is_none(), "the replay closed");
+    assert_eq!(rt.state.center, Center::Conversation);
+    assert_ne!(rt.state.selected, id, "the fork shows");
+}
+
 fn text_of(rt: &Runtime<KrampstaApp>, key: &str) -> String {
     rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text.clone()).unwrap_or_default()
 }

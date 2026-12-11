@@ -27,6 +27,8 @@ impl KrampstaApp {
     pub fn confirm_rewind(&mut self) {
         let Some(Confirm::Rewind { session, message }) = self.confirm else { return };
         self.confirm = None;
+        // A replay of it would show steps that are gone; the composer gets the prompt back.
+        self.leave_replay_of(session);
         let Some(x) = self.session_mut(session) else { return };
         let rewound = match x.rewind(message) {
             Ok(rewound) => rewound,

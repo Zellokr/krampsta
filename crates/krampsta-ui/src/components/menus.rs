@@ -140,9 +140,18 @@ pub fn rewind_dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
         1 => "The file Krampsta wrote since goes back as it was.".to_owned(),
         n => format!("The {n} files Krampsta wrote since go back as they were."),
     };
+    let prompt = s
+        .session(session)
+        .and_then(|x| x.messages.iter().find(|m| m.id == message))
+        .and_then(|m| m.content.lines().map(str::trim).find(|l| !l.is_empty()))
+        .unwrap_or_default();
+    let prompt = match prompt.char_indices().nth(80) {
+        Some((cut, _)) => format!("{}…", &prompt[..cut]),
+        None => prompt.to_owned(),
+    };
     let what = format!(
-        "This message and everything after it leave the conversation, and its text returns to the \
-         composer. {said} Changes made by commands are not undone."
+        "The message “{prompt}” and everything after it leave the conversation, and its text returns \
+         to the composer. {said} Changes made by commands are not undone."
     );
     let go = |s: &mut KrampstaApp| s.confirm_rewind();
     let ok = ("Rewind", ButtonVariant::Contrast, keys::REWIND_CONFIRM, go as fn(&mut KrampstaApp));
