@@ -185,6 +185,19 @@ fn main() {
                 // The right panel's "Browser" view shows what it shows.
                 app = app.with_browser(browser.clone());
             }
+            // The sidebar's "Machines": the other machines reached by ssh, from machines.json.
+            let machines_file =
+                krampsta_store::default_settings_file().and_then(|f| f.parent().map(|d| d.join("machines.json")));
+            match krampsta_remote::machines::RemoteMachines::open(
+                machines_file,
+                Arc::new(krampsta_remote::machines::Ssh),
+            ) {
+                Ok(machines) => app = app.with_machines(Arc::new(machines)),
+                Err(why) => {
+                    eprintln!("krampsta: {why}");
+                    app.notice = Some(why);
+                }
+            }
             // The right panel's "Terminal" view: the user's own shells.
             app = app.with_terminals(krampsta_terminal::Shells::new());
             let opener = mcp.map(|mcp| Arc::new(Opener { mcp, browser }));

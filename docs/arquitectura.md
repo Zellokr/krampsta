@@ -26,7 +26,9 @@ lee aquí la sección de lo que vayas a tocar.
   `MockCatalog`, `Toolbox` (las herramientas como las ve un motor: `specs`, `check`, `run`,
   `files`, `repo_diff`, `restore`…; `AgentHost::restore_files` devuelve los archivos de un rewind
   en orden, en un hilo bloqueante, y responde con un `Restored`), `ToolServers` (cómo ve la UI los servidores MCP: estado por servidor y
-  versión; `FixedServers` para escenas y tests), `BrowserView` (cómo ve la UI el navegador del
+  versión; `FixedServers` para escenas y tests), `Machines` (cómo ve la UI las otras máquinas: su
+  estado de conexión y sus sesiones, con versión, `add` y `remove`; `FixedMachines` para escenas y
+  tests), `BrowserView` (cómo ve la UI el navegador del
   agente: estado, fotograma, versión, `watch`, `act` e `input`; `FixedBrowser` para escenas y
   tests), `replay` (qué vuelve al modelo de los turnos anteriores: sus herramientas recortadas
   por antigüedad, y el resumen en lugar de lo que cubre;
@@ -169,7 +171,11 @@ lee aquí la sección de lo que vayas a tocar.
   `read` con tope `MAX_LINE`, `check_version`). Tipos de cable propios (`wire.rs`: `WireEvent`
   para cada `AgentEvent`, `WireSession` para una sesión entera con su ejecución activa y su
   numeración), con conversión en los dos sentidos, para que `krampsta-core` cambie sin romper el
-  protocolo ni dependa de serde. No depende de Rune.
+  protocolo ni dependa de serde. `machines.rs`: el cliente, `RemoteMachines` (el contrato
+  `Machines` de `krampsta-agent`): un hilo por máquina que conecta con un `Connector` (`Ssh`:
+  `ssh -T -o BatchMode=yes -- destino krampsta-server stdio`), saluda, pide la lista y guarda las
+  que llegan; reintenta cada `RETRY` y guarda las direcciones en `machines.json`. `Address::parse`
+  acepta sólo lo que cabe en un host y un usuario (nunca un `-` delante). No depende de Rune.
 - `crates/krampsta-server` — el binario `krampsta-server` (`docs/remote.md`): `hub.rs` (`Hub`, el
   dueño de las sesiones en un hilo, que recibe `Input` en orden: mensajes, conexiones y avisos del
   `AgentHost`; lo pendiente de cada sesión como los eventos que lo pidieron; yolo; una cola
@@ -337,6 +343,10 @@ lee aquí la sección de lo que vayas a tocar.
     URL, descargar, revisar cada archivo e instalar, con `AgentHost::fetch_skill` e
     `install_skill` y `land_skills` en `pump`) y `views/skills.rs` (la sección «Skills» de Docs y
     el diálogo, que muestra los archivos en texto plano, no como Markdown).
+  - `machines.rs` (`MachineList`: las otras máquinas, desde `Machines`, leídas en `pump` sólo si
+    su versión se mueve y agrupadas entonces por carpeta; cuáles están plegadas y el diálogo
+    `AddMachine`) y `views/machines.rs` (la sección «Machines» de la sidebar, bajo los workspaces,
+    ausente sin máquinas; la «×» de cada fila es el `on_close` de `SidebarRow`).
   - `center.rs` (`Center`: qué ocupa el centro, la conversación, «Agents» o el mapa) y
     `repo_map.rs` (el árbol de tamaños del mapa del repositorio, rehecho en `land_files` con los
     bytes que trae `ProjectFiles::sizes`, y `squarify`, el reparto en rectángulos casi cuadrados;

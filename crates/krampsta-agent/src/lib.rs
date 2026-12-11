@@ -24,6 +24,7 @@ mod engine;
 mod hidden;
 mod host;
 pub mod limits;
+mod machines;
 mod mock;
 pub mod plan;
 mod projects;
@@ -54,6 +55,7 @@ pub use host::{
     AccountEvent, DocAnswer, FileList, GitAnswer, GitAsk, GitDone, LimitsAnswer, ModelList, ModulesAnswer,
     RepoDiffList, Restored, SkillAnswer, TitleAnswer, Written,
 };
+pub use machines::{FixedMachines, MachineState, MachineStatus, Machines, RemoteSession};
 pub use mock::MockAgent;
 pub use mock::MockConfig;
 pub use projects::{OpenedProject, ProjectOpened, ProjectOpener, project_name};

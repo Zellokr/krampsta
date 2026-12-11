@@ -91,7 +91,12 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     if let Some(path) = &s.opening_project {
         sidebar = sidebar.child(opening(path, k));
     }
-    groups.into_iter().fold(sidebar, |sb, g| sb.child(workspace(s, g, k, layer))).build(k)
+    let sidebar = groups.into_iter().fold(sidebar, |sb, g| sb.child(workspace(s, g, k, layer)));
+    match crate::views::machines::section(s, k) {
+        Some(machines) => sidebar.child(machines),
+        None => sidebar,
+    }
+    .build(k)
 }
 
 /// "Agents": the view of every agent at work (`views/agents.rs`), with how many work now and

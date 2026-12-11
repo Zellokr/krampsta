@@ -724,3 +724,22 @@ pub fn skill_file(index: usize) -> String {
 pub fn skill_file_view(index: usize) -> String {
     format!("krampsta-skill-file-view-{index}")
 }
+
+/// The sidebar's "Machines" (`views/machines.rs`), and the dialog that adds one.
+pub const MACHINES: &str = "krampsta-machines";
+pub const MACHINE_ADD: &str = "krampsta-machine-add";
+pub const MACHINE_DIALOG: &str = "krampsta-machine-dialog";
+pub const MACHINE_ADDRESS: &str = "krampsta-machine-address";
+pub const MACHINE_CONFIRM: &str = "krampsta-machine-confirm";
+pub const MACHINE_CANCEL: &str = "krampsta-machine-cancel";
+pub const MACHINE_ERROR: &str = "krampsta-machine-error";
+
+/// A machine's row in the sidebar, by its address; its `close` forgets it.
+pub fn machine(address: &str) -> String {
+    format!("krampsta-machine-{address}")
+}
+
+/// A session of a machine, by the machine's address and the session's id there.
+pub fn remote_session(address: &str, id: u64) -> String {
+    format!("krampsta-remote-session-{address}-{id}")
+}

@@ -11,6 +11,7 @@ pub mod git;
 pub mod history;
 pub mod inspector;
 pub mod leader;
+pub mod machines;
 pub mod map_replay;
 pub mod mcp;
 pub mod module_graph;

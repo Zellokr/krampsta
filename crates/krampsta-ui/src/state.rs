@@ -197,6 +197,8 @@ pub struct KrampstaApp {
     pub renaming: crate::rename::Renaming,
     /// The MCP servers, as Settings shows them.
     pub servers: crate::servers::ServerList,
+    /// The other machines, in the sidebar's "Machines" (`machines.rs`).
+    pub machines: crate::machines::MachineList,
     /// The agent's browser, as the right panel shows it.
     pub browser: crate::browser::BrowserPanel,
     /// The user's shells, as the right panel shows them.
@@ -396,6 +398,7 @@ impl KrampstaApp {
             search: crate::search::SessionSearch::default(),
             renaming: crate::rename::Renaming::default(),
             servers: crate::servers::ServerList::default(),
+            machines: crate::machines::MachineList::default(),
             browser: crate::browser::BrowserPanel::default(),
             terminal: crate::terminal::TerminalPanel::default(),
             history: crate::history::HistoryView::default(),
@@ -421,6 +424,7 @@ impl KrampstaApp {
     pub fn set_notifier(&mut self, notify: Notifier) {
         self.set_images_notifier(notify.clone());
         self.set_servers_notifier(notify.clone());
+        self.set_machines_notifier(notify.clone());
         self.set_browser_notifier(notify.clone());
         self.set_terminal_notifier(notify.clone());
         self.agent.set_notifier(notify);
@@ -636,6 +640,7 @@ impl KrampstaApp {
         changed |= writes_changed;
         changed |= self.land_images();
         changed |= self.land_servers();
+        changed |= self.land_machines();
         changed |= self.land_browser();
         changed |= self.land_terminal();
         // Runs that ended, for their queues, once every event has landed.

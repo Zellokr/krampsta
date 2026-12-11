@@ -162,10 +162,28 @@ Un Windows sirve como máquina a la que llegar, pero el servidor está pensado p
 el OpenSSH de Windows mete los procesos de cada sesión en un *job* que puede matarlos al cerrarla,
 así que en Windows no hay garantía de que el servidor siga vivo cuando no hay nadie conectado.
 
+## La sección «Machines»
+
+En la sidebar, bajo los workspaces, en cuanto hay una máquina: «Add a machine…» en la paleta (o
+el «+» de la sección) pide su dirección, como la toma `ssh`: `usuario@host`, `host:puerto`,
+`ssh://usuario@host:puerto` o un alias de `~/.ssh/config`. Se guardan en `machines.json`, junto a
+`settings.json`. Cada máquina tiene un hilo (`krampsta-remote/src/machines.rs`) que corre
+
+```sh
+ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 [-p puerto] -- destino krampsta-server stdio
+```
+
+con las claves, el agente y la configuración de `ssh` de la persona (`BatchMode`: un login que
+pediría contraseña falla con su motivo en vez de esperar). Manda `hello` y `list`, y guarda las
+listas que el servidor empuja. Su fila dice cómo está: conectando, conectada (y cuántas sesiones
+trabajan), inalcanzable (sin ruta, sin `krampsta-server` allí) o rechazada (un login o un
+servidor que dicen que no), con el motivo debajo; las dos últimas se reintentan cada 5 s, y la
+máquina conserva entretanto las sesiones que listó. Debajo, sus sesiones agrupadas por carpeta,
+con su estado. La «×» de la fila, al pasar el ratón, la olvida; sus sesiones siguen allí.
+
 ## Por hacer
 
-- La sección «Machines» de la sidebar: máquinas añadidas por `ssh://usuario@host` (o un alias de
-  `~/.ssh/config`), su estado de conexión (conectando, conectada, inalcanzable, rechazada; se
-  reintenta cada 5 s) y sus sesiones.
+- Abrir y seguir una sesión de otra máquina desde la sidebar, en una pestaña: su conversación,
+  aprobar, responder y escribir, por `attach` y `prompt`.
 - Más adelante: iniciar sesión en los proveedores de la otra máquina desde Krampsta, sus archivos,
   su terminal y sus servidores MCP, y otras formas de llegar (Tailscale, WSL, contenedores).

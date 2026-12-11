@@ -2241,6 +2241,7 @@ dependencies = [
  "krampsta-core",
  "krampsta-mcp",
  "krampsta-providers",
+ "krampsta-remote",
  "krampsta-store",
  "krampsta-terminal",
  "krampsta-tools",
@@ -2321,6 +2322,7 @@ dependencies = [
  "krampsta-core",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

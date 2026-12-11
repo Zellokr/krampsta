@@ -28,6 +28,8 @@ use crate::theme::ThemeChoice;
 pub enum Command {
     NewSession,
     OpenFolder,
+    /// Another machine to follow, by its ssh address (`machines.rs`).
+    AddMachine,
     Palette,
     Sessions,
     SearchSessions,
@@ -57,9 +59,10 @@ pub enum Command {
 
 impl Command {
     /// Every command, in the order the palette lists them.
-    pub const ALL: [Command; 25] = [
+    pub const ALL: [Command; 26] = [
         Command::NewSession,
         Command::OpenFolder,
+        Command::AddMachine,
         Command::Palette,
         Command::Sessions,
         Command::SearchSessions,
@@ -90,6 +93,7 @@ impl Command {
         match self {
             Command::NewSession => "new_session",
             Command::OpenFolder => "open_folder",
+            Command::AddMachine => "add_machine",
             Command::Palette => "palette",
             Command::Sessions => "sessions",
             Command::SearchSessions => "search_sessions",
@@ -121,6 +125,7 @@ impl Command {
         match self {
             Command::NewSession => "New session",
             Command::OpenFolder => "Open folder…",
+            Command::AddMachine => "Add a machine…",
             Command::Palette => "Command palette",
             Command::Sessions => "Open a session, from any project",
             Command::SearchSessions => "Search sessions",
@@ -499,6 +504,7 @@ impl KrampstaApp {
                 self.new_session_without_project();
             }
             Command::OpenFolder => self.choose_project(tx),
+            Command::AddMachine => self.open_add_machine(),
             Command::Palette => self.toggle_palette(),
             Command::Sessions => self.open_sessions(),
             Command::SearchSessions => {

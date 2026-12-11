@@ -16,6 +16,7 @@ krampsta-browser.workspace = true
 krampsta-terminal.workspace = true
 krampsta-mcp.workspace = true
 krampsta-providers.workspace = true
+krampsta-remote.workspace = true
 krampsta-store.workspace = true
 krampsta-tools.workspace = true
 krampsta-ui.workspace = true
