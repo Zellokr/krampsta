@@ -57,30 +57,7 @@ impl SandboxRules {
     }
 }
 
-/// How confined a command ran, for `commands.log`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "only Landlock enforces part of a sandbox"))]
-pub enum Confinement {
-    /// Every restriction asked for holds.
-    Full,
-    /// The kernel enforces only part of it (an older Landlock).
-    Partial,
-    /// The system can't confine it; it ran without.
-    Unavailable,
-    /// The user turned the sandbox off, or this system has none.
-    Off,
-}
-
-impl Confinement {
-    pub fn describe(&self) -> &'static str {
-        match self {
-            Confinement::Full => "on",
-            Confinement::Partial => "partial",
-            Confinement::Unavailable => "unavailable on this system",
-            Confinement::Off => "off",
-        }
-    }
-}
+pub use krampsta_agent::command::Confinement;
 
 /// The user's folders the sandbox needs: the home folder (tool caches), the cache folder, and
 /// Krampsta's config folder (on Windows, the folders' SIDs). Tests leave them out, so their

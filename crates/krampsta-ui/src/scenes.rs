@@ -138,8 +138,9 @@ pub fn user_command(s: &mut KrampstaApp) {
     };
     let output = "running 4 tests\ntest config::loads_defaults ... ok\ntest config::reads_the_file ... ok\n\
                   test config::timeout_from_env ... FAILED\ntest config::rejects_bad_toml ... ok\n\n\
-                  test result: FAILED. 3 passed; 1 failed\n\nexit code 101";
-    let result = ToolResult { call_id: id.clone(), output: output.into(), is_error: true, image: None };
+                  test result: FAILED. 3 passed; 1 failed\n\n";
+    let ending = krampsta_agent::command::ending("exit code 101", krampsta_agent::command::Confinement::Full);
+    let result = ToolResult { call_id: id.clone(), output: format!("{output}{ending}"), is_error: true, image: None };
     apply(
         s,
         &[

@@ -1,5 +1,6 @@
 //! Rune wiring: the app spec, the root view, `poll`, keyboard shortcuts and headless scenes.
 
+use krampsta_agent::command::Confinement;
 use krampsta_agent::{
     Account, DeviceCode, Effort, EffortLevel, KeySource, MockCatalog, Provider, ProviderKind, Selection,
 };
@@ -603,19 +604,23 @@ fn scene_tools(s: &mut KrampstaApp) {
         image: None,
     };
     let read = call("scene-read", "read_file", r#"{"path": "src/checkout.rs"}"#);
-    let bash = call("scene-bash", "bash", r#"{"command": "cargo test checkout"}"#);
+    // A silent command in the sandbox, and one that failed where the system couldn't confine it.
+    let add = call("scene-add", "run_command", r#"{"command": "git add src/checkout.rs"}"#);
+    let bash = call("scene-bash", "run_command", r#"{"command": "cargo test checkout"}"#);
     let search = call("scene-search", "search", r#"{"pattern": "fn total", "path": "src"}"#);
     let source = "pub fn total(items: &[Item]) -> u32 {\n    items.iter().map(|i| i.price).sum()\n}";
+    let ending = krampsta_agent::command::ending;
+    let silent = format!("\n\n{}", ending("exit code 0", Confinement::Full));
+    let failed = format!("error: no `cargo` found in PATH\n\n{}", ending("exit code 127", Confinement::Unavailable));
     apply(
         s,
         &[
             AgentEvent::ToolCallStarted { run, call: read.clone() },
             AgentEvent::ToolCallFinished { run, result: result("scene-read", source, false) },
+            AgentEvent::ToolCallStarted { run, call: add },
+            AgentEvent::ToolCallFinished { run, result: result("scene-add", &silent, false) },
             AgentEvent::ToolCallStarted { run, call: bash },
-            AgentEvent::ToolCallFinished {
-                run,
-                result: result("scene-bash", "error: no `cargo` found in PATH\nexit status 127", true),
-            },
+            AgentEvent::ToolCallFinished { run, result: result("scene-bash", &failed, true) },
             AgentEvent::ToolCallStarted { run, call: search },
         ],
     );

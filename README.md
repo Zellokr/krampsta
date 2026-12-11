@@ -194,7 +194,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   `sudo` no funciona. Se añaden carpetas o se apaga en `permissions.json`:
   `"sandbox": {"writable": ["~/.gradle"]}` o `"sandbox": {"enabled": false}`. Con un kernel sin
   Landlock, un macOS sin `sandbox-exec` o un Windows donde no se pueda crear el token, el comando
-  corre sin sandbox, y `commands.log` lo apunta (`"sandbox"`).
+  corre sin sandbox, y `commands.log` lo apunta (`"sandbox"`). La tarjeta de cada comando lo dice
+  en su cabecera: un candado y «sandbox» si corrió dentro, «no sandbox» en ámbar si no se pudo
+  confinar, y «No output» si terminó sin imprimir nada.
   - **En Windows** los comandos tienen su propia carpeta temporal (`%TEMP%\krampsta-sandbox`, que
     ven como `TEMP`) y la caché de npm es `%LOCALAPPDATA%\npm-cache`. Para dejarles escribir,
     Krampsta añade a cada una de esas carpetas un permiso (un ACE) para un SID suyo, distinto por

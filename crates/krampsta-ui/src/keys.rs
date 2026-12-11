@@ -93,6 +93,11 @@ pub fn tool_live(id: &krampsta_core::ToolCallId) -> String {
     format!("krampsta-tool-live-{id}")
 }
 
+/// How a finished command's card says it ran: in the sandbox, without it, and with no output.
+pub fn tool_ran(id: &krampsta_core::ToolCallId) -> String {
+    format!("krampsta-tool-ran-{id}")
+}
+
 /// The messages queued above the composer while the agent runs; each one and its remove button,
 /// by position.
 pub const COMPOSER_QUEUE: &str = "krampsta-composer-queue";

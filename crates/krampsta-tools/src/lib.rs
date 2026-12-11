@@ -180,7 +180,8 @@ impl Workspace {
             command::run(project, args, target.as_deref(), sandbox.as_ref(), call)?;
         self.log(&args.command, args.pending, call.approval, &outcome.describe(), &confinement);
         let kept = output.whole.take().map(|(whole, cut)| self.outputs.keep(call.session, &args.command, whole, cut));
-        let text = format!("{context}{}\n\n(Command {}.)", output.text(kept), outcome.describe());
+        let ending = krampsta_agent::command::ending(&outcome.describe(), confinement);
+        let text = format!("{context}{}\n\n{ending}", output.text(kept));
         match outcome {
             command::Outcome::Exited(Some(0)) => Ok(text.into()),
             _ => Err(text),
@@ -900,9 +901,12 @@ mod tests {
             approval: &Approval::Rule("exit 0".into()),
             output: &|_| {},
         };
-        assert!(tools.run("run_command", args, &call).unwrap().text.ends_with("(Command exit code 0.)"));
+        // The result ends with how it ended and how confined it ran, for the model and the card.
+        let done = tools.run("run_command", args, &call).unwrap().text;
+        let ended = krampsta_agent::command::ended(&done).unwrap();
+        assert_eq!((ended.printed, ended.outcome), ("", "exit code 0"), "{done}");
         let failed = tools.run("run_command", r#"{"command":"exit 2"}"#, &call).unwrap_err();
-        assert!(failed.ends_with("(Command exit code 2.)"), "{failed}");
+        assert_eq!(krampsta_agent::command::ended(&failed).unwrap().outcome, "exit code 2", "{failed}");
 
         let log = std::fs::read_to_string(config.path().join("commands.log")).unwrap();
         let lines: Vec<serde_json::Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();

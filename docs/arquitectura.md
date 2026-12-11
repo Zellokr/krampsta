@@ -501,7 +501,9 @@ configuración del usuario):
 
 - Sandbox: cada comando corre bajo Landlock (Linux), `sandbox-exec` (macOS) o un token
   restringido (Windows) salvo `"sandbox": {"enabled": false}`; `commands.log` apunta cómo quedó
-  (`on`, `partial`, `unavailable on this system`, `off`). Los tests no usan las carpetas del
+  (`on`, `partial`, `unavailable on this system`, `off`), y el resultado acaba con
+  `command::ending` de `krampsta-agent` («(Command exit code 0; sandboxed.)»): el modelo lo lee
+  ahí y la tarjeta lo lee de vuelta con `command::ended`. Los tests no usan las carpetas del
   usuario (`sandbox::Places` vacío): sólo el proyecto temporal y la carpeta temporal propia. El
   sandbox no sustituye a los permisos: un comando sigue preguntando, y el modo yolo sólo deja de
   preguntar.

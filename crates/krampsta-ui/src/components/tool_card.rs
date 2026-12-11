@@ -2,11 +2,12 @@
 //! header that folds the arguments and output away. A failed call keeps its error in sight.
 
 use krampsta_agent::ask::{self, Question};
+use krampsta_agent::command::{self, Confinement, Ended};
 use krampsta_agent::plan::{self, Plan, StepStatus};
 use krampsta_core::{ToolCall, ToolResult};
 use rune::{El, col, el, icon, row, text};
 use rune_kit::diff::FileDiff;
-use rune_kit::{Kit, Spinner};
+use rune_kit::{Kit, Spinner, glyphs};
 
 use crate::components::{icons, inline_diff};
 use crate::keys;
@@ -73,14 +74,24 @@ pub fn view(
     if call.name == krampsta_agent::checks::TOOL
         && let Some(report) = result.and_then(|r| crate::components::checks_card::report(call, r))
     {
-        let card = crate::components::checks_card::view(call, &report, header(call, outcome, open, k), k);
+        let card = crate::components::checks_card::view(call, &report, header(call, None, outcome, open, k), k);
         return if open { card.child(body(call, result, k)) } else { card };
     }
     let border = if outcome == Outcome::Failed { k.c.danger.icon } else { k.c.border_weak };
-    let mut card =
-        col().w_full().radius(k.radius.md).fill(k.c.layer_01).border(1.0, border).child(header(call, outcome, open, k));
+    let ended = result.filter(|_| call.name == command::TOOL).and_then(|r| command::ended(&r.output));
+    let mut card = col().w_full().radius(k.radius.md).fill(k.c.layer_01).border(1.0, border).child(header(
+        call,
+        ended.as_ref(),
+        outcome,
+        open,
+        k,
+    ));
     if let Some(r) = result.filter(|_| outcome == Outcome::Failed && !open) {
-        let first = r.output.lines().next().unwrap_or_default().to_owned();
+        // A command that printed nothing says how it ended instead.
+        let first = match &ended {
+            Some(e) => first_line(e.printed).map_or_else(|| format!("Command {}", e.outcome), str::to_owned),
+            None => first_line(&r.output).unwrap_or_default().to_owned(),
+        };
         card = card.child(text(first).font(k.ty.small).color(k.c.danger.icon).truncate().px(12.0).pb(10.0));
     }
     if pending {
@@ -172,11 +183,48 @@ fn last_lines(text: &str, n: usize) -> &str {
     &text[start..]
 }
 
-fn header(call: &ToolCall, outcome: Outcome, open: bool, k: &Kit) -> El {
-    let status = match outcome {
+/// The first line of `text` with something on it.
+fn first_line(text: &str) -> Option<&str> {
+    text.lines().find(|l| !l.trim().is_empty())
+}
+
+/// What a finished command's header says of how it ran: "No output" when it printed nothing,
+/// and whether the sandbox held it. Nothing when it printed and the sandbox was off.
+fn ran(call: &ToolCall, ended: &Ended<'_>, outcome: Outcome, k: &Kit) -> Option<El> {
+    let silent = outcome == Outcome::Done && first_line(ended.printed).is_none();
+    // A lock where it held; without it, the word alone (a failed card has its own warning sign).
+    let sandbox = match ended.confinement {
+        Confinement::Full => Some((Some(&glyphs::LOCK), "sandbox", k.c.text_faint)),
+        Confinement::Partial => Some((Some(&glyphs::LOCK), "partly sandboxed", k.c.warning.icon)),
+        Confinement::Unavailable => Some((None, "no sandbox", k.c.warning.icon)),
+        Confinement::Off => None,
+    };
+    if !silent && sandbox.is_none() {
+        return None;
+    }
+    let mut note = row().key(keys::tool_ran(&call.id)).gap(10.0).items_center();
+    if silent {
+        note = note.child(text("No output").font(k.ty.small).color(k.c.text_faint));
+    }
+    if let Some((glyph, word, ink)) = sandbox {
+        let mut badge = row().gap(4.0).items_center();
+        if let Some(glyph) = glyph {
+            badge = badge.child(icon(glyph, 12.0).color(ink));
+        }
+        note = note.child(badge.child(text(word).font(k.ty.small).color(ink)));
+    }
+    Some(note)
+}
+
+fn header(call: &ToolCall, ended: Option<&Ended<'_>>, outcome: Outcome, open: bool, k: &Kit) -> El {
+    let mark = match outcome {
         Outcome::Running => Spinner::new().size(12.0).color(theme::accent(k.dark)).build(k),
         Outcome::Done => icon(&icons::CHECK, 14.0).color(k.c.icon_muted),
         Outcome::Failed => icon(&icons::WARNING, 14.0).color(k.c.danger.icon),
+    };
+    let status = match ended.and_then(|e| ran(call, e, outcome, k)) {
+        Some(note) => row().gap(12.0).items_center().child(note).child(mark),
+        None => mark,
     };
     let id = call.id.clone();
     let mut title = row()
