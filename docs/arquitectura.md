@@ -120,7 +120,13 @@ lee aquí la sección de lo que vayas a tocar.
   estado que se ve, actualizado por los eventos de la página, y la retransmisión
   `Page.startScreencast` mientras la ventana mira, un JPEG por cambio decodificado fuera de los
   hilos async; el siguiente llega al confirmar éste) y `Browser` (un `Toolbox` con
-  `browser_open`, `browser_read`, `browser_click`, `browser_type` y `browser_screenshot`; runtime
+  `browser_open`, `browser_read`, `browser_click`, `browser_type`, `browser_screenshot` y
+  `browser_console` (`console`: el escucha de `live` pasa cada evento de la página a `Console`,
+  que guarda los mensajes de `Runtime.consoleAPICalled`, `Runtime.exceptionThrown`, los avisos y
+  errores de `Log.entryAdded` salvo los de red, y las peticiones con estado ≥ 400 o
+  `Network.loadingFailed` no cancelado, numerados, las 500 más nuevas y 2 KB cada una; la lectura
+  va desde `after`, 16 KB como mucho, y nunca arranca el navegador; `Tab::enable_log` activa esos
+  dominios después de empezar a escuchar); runtime
   tokio propio; el navegador arranca en el primer uso, se rearranca si se cerró, y cada `Op` corre
   con el `Tab` bloqueado, de una en una; también implementa `BrowserView`, y lo que pide el panel
   no pregunta permiso).
@@ -465,7 +471,7 @@ configuración del usuario):
   sitio) y `deny` gana. Una redirección a otro sitio se para y el modelo tiene que pedir esa URL,
   que pregunta por su cuenta.
 - Navegador: `browser_open`, `browser_click` y `browser_type` preguntan (enseñan la URL, el
-  elemento y el texto); `browser_read` y `browser_screenshot`, no. «siempre» guarda la regla con
+  elemento y el texto); `browser_read`, `browser_console` y `browser_screenshot`, no. «siempre» guarda la regla con
   el nombre de la herramienta, para cualquier página.
 - Secretos: `read_file` de un archivo de secretos (`secrets.rs`, por su nombre) pregunta;
   «siempre» guarda la regla `read_file:<ruta>`, sólo para ese archivo; `search` se los salta.

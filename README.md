@@ -273,8 +273,12 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   sin ventana, que ejecuta JavaScript: el servidor de desarrollo del proyecto en `localhost`, una
   app, una página que se monta con scripts. Lee su texto y los elementos con los que puede actuar,
   numerados (`browser_read`), hace clic (`browser_click`), escribe en un campo (`browser_type`) y
-  saca una captura de 1280×800 (`browser_screenshot`), que le llega como imagen. Abrir una página,
-  hacer clic y escribir piden permiso; leer y capturar, no. «Always allow» guarda la regla con el
+  saca una captura de 1280×800 (`browser_screenshot`), que le llega como imagen. Con
+  `browser_console` lee lo que la página dijo por su cuenta: los mensajes de consola, las
+  excepciones (con dónde saltaron), los avisos y errores del navegador y las peticiones fallidas
+  (un estado HTTP de error o una carga que no llegó), numerados y por páginas de 16 KB, así que
+  puede pedir sólo lo nuevo desde su última lectura. Abrir una página,
+  hacer clic y escribir piden permiso; leer, la consola y capturar, no. «Always allow» guarda la regla con el
   nombre de la herramienta (`browser_open`, para cualquier página) y `deny` la prohíbe. El navegador
   usa un perfil nuevo y temporal (no tiene tus sesiones iniciadas), arranca la primera vez que se
   usa y se cierra con Krampsta. Busca Edge o Chrome donde se instalan; `KRAMPSTA_BROWSER` elige

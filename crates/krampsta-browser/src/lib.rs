@@ -1,12 +1,12 @@
 //! Krampsta's browser: a real Edge or Chrome, without a window and with a fresh profile, that the
 //! agent drives over the Chrome DevTools Protocol. [`Browser`] is a [`Toolbox`] with
-//! `browser_open`, `browser_read`, `browser_click`, `browser_type` and `browser_screenshot`; a
-//! `ToolSet` adds it to the project's tools. The browser starts on first use and is killed, its
-//! profile removed, when Krampsta closes it. What a page says is data for the model, never
-//! instructions (the run's instructions say so of every tool result).
+//! `browser_open`, `browser_read`, `browser_click`, `browser_type`, `browser_screenshot` and
+//! `browser_console`; a `ToolSet` adds it to the project's tools. The browser starts on first use
+//! and is killed, its profile removed, when Krampsta closes it. What a page says is data for the
+//! model, never instructions (the run's instructions say so of every tool result).
 //!
 //! Opening a page, clicking and typing ask the user unless a `tools` rule allows them; reading
-//! the page and taking its picture don't (the page is one the user let it open).
+//! the page, its console and taking its picture don't (the page is one the user let it open).
 
 use std::sync::Arc;
 
@@ -19,6 +19,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 pub mod cdp;
+pub mod console;
 pub mod input;
 pub mod launch;
 mod live;
@@ -33,6 +34,7 @@ pub const READ: &str = "browser_read";
 pub const CLICK: &str = "browser_click";
 pub const TYPE: &str = "browser_type";
 pub const SCREENSHOT: &str = "browser_screenshot";
+pub const CONSOLE: &str = console::TOOL;
 /// The most of what is typed that the user is shown when asked.
 const SHOWN_TEXT: usize = 200;
 
@@ -135,6 +137,15 @@ impl Browser {
     fn at(&self) -> String {
         let url = self.shared.url();
         if url.is_empty() { "the browser's page".to_owned() } else { url }
+    }
+
+    /// What the page logged; never starts the browser for it.
+    pub fn console(&self, args: &console::Args) -> String {
+        if self.shared.state().running {
+            self.shared.console(args)
+        } else {
+            "The browser isn't open: open a page with browser_open first.".to_owned()
+        }
     }
 }
 
@@ -301,6 +312,9 @@ impl Toolbox for Browser {
                 Op::Type { target: args.target.target()?, text: args.text, clear: args.clear, submit: args.submit }
             }
             SCREENSHOT => Op::Screenshot,
+            CONSOLE => {
+                return Ok(self.console(&parse(if arguments.trim().is_empty() { "{}" } else { arguments })?).into());
+            }
             other => return Err(format!("there is no tool named `{other}`")),
         };
         let done = self.perform(op, call.cancel)?;
@@ -408,6 +422,19 @@ fn specs() -> Arc<[ToolSpec]> {
              something text doesn't say.",
             json!({"type": "object", "properties": {}}),
         ),
+        spec(
+            CONSOLE,
+            "Read what the browser's page logged since the browser started: console messages, \
+             uncaught exceptions with where they were thrown, the browser's warnings and errors, \
+             and failed requests (an HTTP error status, or a load that failed), numbered, with a \
+             line each time the page moved. At most 16 KB an answer; the end says the number to \
+             read on from, and with after you get only what came since your last read. Use it \
+             when a page misbehaves or after changing the code it runs.",
+            json!({"type": "object", "properties": {
+                "after": {"type": "integer", "minimum": 0, "description": "Only entries after this number. Default: all kept (the newest 500)."},
+                "errors_only": {"type": "boolean", "description": "Default: false. Only errors, exceptions and failed requests."}
+            }}),
+        ),
     ])
 }
 
@@ -433,6 +460,7 @@ mod tests {
         assert!(asks(TYPE, r##"{"selector": "#q", "text": "rust", "submit": true}"##));
         assert!(!asks(READ, "{}"));
         assert!(!asks(SCREENSHOT, "{}"));
+        assert!(!asks(CONSOLE, "{}"));
         let Access::Ask { what } = browser.check(TYPE, r#"{"element": 2, "text": "hi", "submit": true}"#) else {
             panic!("typing asks")
         };
@@ -465,6 +493,22 @@ mod tests {
         assert_eq!(address(" http://a.test ").unwrap(), "http://a.test");
         assert!(address("rust borrow checker").is_err());
         assert!(address("file:///etc/passwd").is_err());
+    }
+
+    #[test]
+    fn the_console_of_a_browser_not_open_starts_nothing() {
+        let browser = Browser::new().unwrap();
+        let cancel = CancellationToken::new();
+        let call = Call {
+            session: krampsta_core::SessionId(1),
+            cancel: &cancel,
+            approval: &Approval::NotNeeded,
+            output: &|_| {},
+        };
+        let said = browser.run(CONSOLE, "", &call).unwrap().text;
+        assert!(said.contains("isn't open"), "{said}");
+        assert!(!browser.state().running);
+        assert!(browser.run(CONSOLE, r#"{"after": "x"}"#, &call).unwrap_err().contains("bad arguments"));
     }
 
     #[test]

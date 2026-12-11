@@ -50,6 +50,15 @@ impl Tab {
         Ok(tab)
     }
 
+    /// Asks the page for what `browser_console` keeps: console messages and exceptions, the
+    /// browser's own log, and its requests.
+    pub async fn enable_log(&self) -> Result<(), String> {
+        for domain in ["Runtime.enable", "Log.enable", "Network.enable"] {
+            self.call(domain, json!({})).await?;
+        }
+        Ok(())
+    }
+
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, String> {
         self.cdp.call(Some(&self.session), method, params).await
     }

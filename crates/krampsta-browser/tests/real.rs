@@ -168,3 +168,72 @@ fn the_users_mouse_wheel_and_keys_reach_the_page() {
     browser.input(BrowserInput::Wheel { x: 200.0, y: 300.0, dx: 0.0, dy: 600.0 });
     read_until("scrolled", &|r| r.starts_with("scrolled"));
 }
+
+const NOISY: &str = r#"<!doctype html><title>Noisy</title>
+<script>
+console.log('booted', 42);
+console.warn('deprecated thing');
+fetch('/missing.json');
+fetch('REFUSED');
+setTimeout(() => { throw new TypeError('x is undefined'); }, 0);
+</script>"#;
+
+#[test]
+#[ignore = "needs Edge or Chrome"]
+fn the_console_reads_messages_exceptions_and_failed_requests() {
+    use krampsta_agent::{Approval, Call, Toolbox};
+    use std::time::{Duration, Instant};
+
+    // A port nothing listens on, for a request that is refused.
+    let refused = {
+        let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}/api", closed.local_addr().unwrap())
+    };
+    let page: &'static str = NOISY.replace("REFUSED", &refused).leak();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut request = [0u8; 4096];
+            let n = stream.read(&mut request).unwrap_or(0);
+            let missing = String::from_utf8_lossy(&request[..n]).starts_with("GET /missing.json");
+            let (status, body) = if missing { ("404 Not Found", "nope") } else { ("200 OK", page) };
+            let reply = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(reply.as_bytes());
+        }
+    });
+
+    let browser = Browser::new().unwrap();
+    let cancel = CancellationToken::new();
+    let call =
+        Call { session: krampsta_core::SessionId(1), cancel: &cancel, approval: &Approval::NotNeeded, output: &|_| {} };
+    browser.perform(Op::Open(address.clone()), &cancel).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let read = loop {
+        let read = browser.run("browser_console", "{}", &call).unwrap().text;
+        if (read.contains("exception") && read.contains("ERR_CONNECTION_REFUSED")) || Instant::now() > deadline {
+            break read;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(read.contains(&format!("page: now at {address}")), "{read}");
+    assert!(read.contains("log: booted 42"), "{read}");
+    assert!(read.contains("warning: deprecated thing"), "{read}");
+    assert!(read.contains(&format!("request failed: GET {address}missing.json → 404 Not Found")), "{read}");
+    assert!(read.contains(&format!("request failed: GET {refused} → net::ERR_CONNECTION_REFUSED")), "{read}");
+    assert!(
+        read.contains("exception: Uncaught TypeError: x is undefined")
+            || read.contains("exception: TypeError: x is undefined"),
+        "{read}"
+    );
+
+    let errors = browser.run("browser_console", r#"{"errors_only": true}"#, &call).unwrap().text;
+    assert!(!errors.contains("booted") && errors.contains("404"), "{errors}");
+    let last: u64 = read.rsplit("after ").next().unwrap().split(' ').next().unwrap().parse().unwrap();
+    let since = browser.run("browser_console", &format!(r#"{{"after": {last}}}"#), &call).unwrap().text;
+    assert_eq!(since, format!("The page logged nothing after entry {last}."));
+}
