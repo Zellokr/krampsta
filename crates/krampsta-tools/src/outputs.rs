@@ -95,7 +95,7 @@ impl Outputs {
         }
         out.push_str(":\n");
         match args.query.as_deref().filter(|q| !q.trim().is_empty()) {
-            Some(query) => search(&lines, query, &mut out),
+            Some(query) => search(&lines, query, args.offset.unwrap_or(1), args.limit.unwrap_or(MAX_MATCHES), &mut out),
             None => page(&lines, args.offset.unwrap_or(1), args.limit.unwrap_or(PAGE_LINES), &mut out),
         }
         Ok(out)
@@ -122,25 +122,40 @@ fn page(lines: &[&str], offset: usize, limit: usize, out: &mut String) {
     }
 }
 
-fn search(lines: &[&str], query: &str, out: &mut String) {
+/// The lines holding `query` (any case) from line `offset`, at most `limit` of them, and where the
+/// next ones start: the same query with that offset reads on, with no line twice or skipped.
+fn search(lines: &[&str], query: &str, offset: usize, limit: usize, out: &mut String) {
     let wanted = query.to_lowercase();
-    let budget = out.len() + ANSWER_BYTES;
-    let mut found = 0;
-    for (i, line) in lines.iter().enumerate() {
-        if !line.to_lowercase().contains(&wanted) {
-            continue;
-        }
-        found += 1;
-        if found <= MAX_MATCHES && out.len() + line.len() <= budget {
-            out.push_str(&format!("{:>6}: {line}\n", i + 1));
-        }
+    let holds = |line: &str| line.to_lowercase().contains(&wanted);
+    let start = offset.max(1) - 1;
+    if start >= lines.len() {
+        out.push_str(&format!("(it has no line {offset})"));
+        return;
     }
-    let shown = out.lines().count().saturating_sub(1);
-    match found {
-        0 => out.push_str(&format!("(no line holds `{query}`)")),
-        n if n > shown => {
-            out.push_str(&format!("({n} lines hold it, {shown} shown: narrow the query or read by lines)\n"))
+    let total = lines.iter().filter(|line| holds(line)).count();
+    let limit = limit.clamp(1, MAX_MATCHES);
+    let budget = out.len() + ANSWER_BYTES;
+    let (mut shown, mut next) = (0, None);
+    for (i, line) in lines.iter().enumerate().skip(start).filter(|(_, line)| holds(line)) {
+        if shown == limit || (shown > 0 && out.len() + line.len() > budget) {
+            next = Some(i + 1);
+            break;
         }
+        // A line longer than the whole answer still shows (its start), so reading on moves forward.
+        let room = budget.saturating_sub(out.len()).max(80);
+        let mut cut = String::new();
+        crate::read::push_cut(&mut cut, line, room);
+        out.push_str(&format!("{:>6}: {cut}\n", i + 1));
+        shown += 1;
+    }
+    let before = if start > 0 { format!(" from line {offset}") } else { String::new() };
+    match (total, shown, next) {
+        (0, _, _) => out.push_str(&format!("(no line holds `{query}`)")),
+        (_, 0, _) => out.push_str(&format!("(no line holds `{query}`{before}; {total} before it)")),
+        (_, _, Some(next)) => out.push_str(&format!(
+            "({total} lines hold it in all; {shown} shown{before}. Read on with this query and offset {next})\n"
+        )),
+        (_, _, None) if shown < total => out.push_str(&format!("({total} lines hold it in all; none after these)\n")),
         _ => {}
     }
 }
@@ -151,6 +166,49 @@ mod tests {
 
     fn args(id: u32, offset: Option<usize>, limit: Option<usize>, query: Option<&str>) -> Args {
         Args { id, offset, limit, query: query.map(Into::into) }
+    }
+
+    /// The line numbers a search listed, and the offset it says to read on from.
+    fn listed(answer: &str) -> (Vec<usize>, Option<usize>) {
+        let numbers = answer.lines().filter_map(|l| l.split_once(": ")?.0.trim().parse().ok()).collect();
+        let next = answer.split("offset ").nth(1).and_then(|s| s.trim_end_matches([')', '\n']).parse().ok());
+        (numbers, next)
+    }
+
+    #[test]
+    fn a_search_gives_at_most_its_limit_and_reads_on_from_where_it_says() {
+        let outputs = Outputs::default();
+        // Every seventh line is kept: 19 of 138.
+        let text: String =
+            (1..=138).map(|n| format!("{} line {n}\n", if n % 7 == 0 { "kept" } else { "other" })).collect();
+        let id = outputs.keep(SessionId(1), "cargo test", text, false);
+        let search =
+            |offset: Option<usize>| outputs.read(SessionId(1), &args(id, offset, Some(6), Some("kept"))).unwrap();
+
+        let first = search(None);
+        assert!(first.contains("(19 lines hold it in all; 6 shown. Read on with this query and offset 49)"), "{first}");
+        let (mut seen, mut next) = listed(&first);
+        assert_eq!(seen, [7, 14, 21, 28, 35, 42], "six, as asked");
+        while let Some(offset) = next {
+            let answer = search(Some(offset));
+            let (more, after) = listed(&answer);
+            assert!(more.len() <= 6, "{answer}");
+            seen.extend(more);
+            next = after;
+            if next.is_none() {
+                assert!(
+                    answer.contains("   133: kept line 133")
+                        && answer.ends_with("(19 lines hold it in all; none after these)\n"),
+                    "{answer}"
+                );
+            }
+        }
+        assert_eq!(seen, (1..=19).map(|n| n * 7).collect::<Vec<_>>(), "every one once, in order");
+
+        let past = outputs.read(SessionId(1), &args(id, Some(139), None, Some("kept"))).unwrap();
+        assert!(past.ends_with("(it has no line 139)"), "{past}");
+        let none_after = outputs.read(SessionId(1), &args(id, Some(136), None, Some("kept"))).unwrap();
+        assert!(none_after.ends_with("(no line holds `kept` from line 136; 19 before it)"), "{none_after}");
     }
 
     #[test]

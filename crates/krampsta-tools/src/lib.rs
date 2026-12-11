@@ -532,15 +532,16 @@ fn specs() -> Arc<[ToolSpec]> {
         spec(
             outputs::TOOL,
             "Read the whole output of a command run in this session whose middle was left out: by \
-             lines (offset and limit) or the lines holding a text (query). The note that says what \
-             was left out gives its id. Only recent outputs are kept, and only in memory.",
+             lines (offset and limit) or the lines holding a text (query, from line offset, at most limit \
+             of them; the answer says the offset to read on from). The note that says what was left out \
+             gives its id. Only recent outputs are kept, and only in memory.",
             json!({
                 "type": "object",
                 "properties": {
                     "id": {"type": "integer", "minimum": 1, "description": "The id the note gave."},
-                    "offset": {"type": "integer", "minimum": 1, "description": "First line to read. Default: 1."},
-                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Lines to read. Default: 200."},
-                    "query": {"type": "string", "description": "Only the lines holding this text, any case, with their numbers. Replaces offset and limit."}
+                    "offset": {"type": "integer", "minimum": 1, "description": "First line to read, or to search from. Default: 1."},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Lines to read (default 200), or with query the most matching lines to list (default and most 200)."},
+                    "query": {"type": "string", "description": "Only the lines holding this text, any case, with their numbers."}
                 },
                 "required": ["id"]
             }),

@@ -129,7 +129,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   ejecuta queda en `commands.log`. El modelo recibe el principio y el final de la salida (8 KB y
   24 KB); si un comando imprime más, la salida entera (hasta 4 MB por comando y 16 MB en total, sólo
   en memoria) se guarda para la sesión que lo lanzó, y el agente lee el tramo omitido por líneas o
-  busca en él con `command_output`, sin volver a ejecutarlo. Para saber cómo está el repositorio no necesita un
+  busca en él con `command_output` (por tandas: la respuesta dice desde qué línea seguir), sin
+  volver a ejecutarlo. Para saber cómo está el repositorio no necesita un
   comando: `git_status` le da, sin pedir permiso, la rama, cuánto va por delante o por detrás de
   su upstream y los archivos del proyecto preparados, sin preparar, sin seguimiento o en conflicto,
   más los cambios que propuso y aún no están en disco. Sólo lee. Leer un archivo de secretos (`.env`, claves `*.pem`, `id_rsa`,
