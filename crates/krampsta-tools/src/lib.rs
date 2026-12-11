@@ -12,6 +12,7 @@ mod commit;
 mod edit;
 mod fetch;
 mod git;
+mod git_status;
 pub mod guidance;
 mod history;
 mod list;
@@ -265,6 +266,9 @@ impl Toolbox for Workspace {
             "edit_file" => edit::run(project, pending, parse(arguments)?),
             "run_command" => self.run_command(&parse(arguments)?, call),
             outputs::TOOL => self.outputs.read(call.session, &parse(arguments)?).map(ToolOutput::from),
+            git_status::TOOL => {
+                git_status::run(&self.project, self.pending.snapshot().into_keys().collect()).map(ToolOutput::from)
+            }
             fetch::TOOL => fetch::run(&parse(arguments)?, cancel).map(ToolOutput::from),
             krampsta_agent::plan::TOOL => krampsta_agent::plan::run(arguments).map(ToolOutput::from),
             other => Err(format!("there is no tool named `{other}`")),
@@ -535,6 +539,7 @@ fn specs() -> Arc<[ToolSpec]> {
                 "required": ["url"]
             }),
         ),
+        git_status::spec(),
         krampsta_agent::plan::spec(),
     ])
 }
@@ -624,6 +629,7 @@ mod tests {
                 "run_command",
                 "command_output",
                 "fetch_url",
+                "git_status",
                 "update_plan"
             ]
         );

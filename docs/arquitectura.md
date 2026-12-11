@@ -51,7 +51,9 @@ lee aquí la sección de lo que vayas a tocar.
   `list_files`, `update_plan` (de `krampsta_agent::plan`, sin permiso), `fetch` (`fetch_url`: una
   página http/https con el cliente bloqueante de `reqwest`, HTML a texto con `html2text`, topes de
   descarga y de salida, redirecciones sólo dentro del mismo sitio), `search` (crates de ripgrep: `ignore`, `grep-searcher`), `edit` (`edit_file`, que
-  propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`), `outputs`
+  propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`), `git_status` (resumen de Git de sólo lectura: `git status --porcelain=v2 --branch`
+  en la carpeta del proyecto, rutas desde ella, y las propuestas de `Pending`; sin permiso),
+  `outputs`
   (`command_output`: la salida guardada en memoria por sesión, que `Call::session` identifica, con
   topes por comando y en total; se lee por líneas o se busca), `policy` y `permissions` (reglas
   de permisos: comandos y herramientas), `secrets` (qué archivos guardan secretos, por su nombre),
