@@ -39,7 +39,9 @@ bash scripts/snapshots.sh   # lista las capturas que cambiaron: míralas, compil
 ```
 
 Los mismos pasos son el plan `full` de `.krampsta/checks.json`, que usa `run_checks`: si cambias
-esta lista, cámbialo también (un test los compara).
+esta lista, cámbialo también (un test los compara). El CI (`.github/workflows/ci.yml`) pasa fmt,
+clippy y los tests en Linux, macOS y Windows en cada push; las capturas no (piden GPU): esas,
+en local. Código con `cfg` por sistema: el CI es donde se compila de verdad el de los otros dos.
 
 ## Rune y la UI
 
