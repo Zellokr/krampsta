@@ -39,21 +39,31 @@ impl AgentEngine for Recorder {
 }
 
 fn long_history() -> Vec<Message> {
+    history_of(20)
+}
+
+/// `turns` question-and-answer pairs of `COMPACT_AT / 16` bytes each, then the prompt: 20 are past
+/// the point where the conversation is summed up, but not past what the engines send.
+fn history_of(turns: u64) -> Vec<Message> {
     let mut history = Vec::new();
-    for n in 0..20 {
+    for n in 0..turns {
         history.push(Message::user(MessageId(2 * n + 1), format!("question {n} {}", "q".repeat(COMPACT_AT / 16))));
         let mut answer = Message::assistant(MessageId(2 * n + 2), RunId(n));
         answer.content = format!("answer {n}");
         history.push(answer);
     }
-    history.push(Message::user(MessageId(41), "now"));
+    history.push(Message::user(MessageId(2 * turns + 1), "now"));
     history
 }
 
 fn run(engine: Arc<Recorder>) -> Vec<AgentEvent> {
+    run_with(engine, long_history())
+}
+
+fn run_with(engine: Arc<Recorder>, history: Vec<Message>) -> Vec<AgentEvent> {
     let mut host = AgentHost::new(engine);
     let run = host.next_run_id();
-    host.start(RunRequest { session: SessionId(1), run, history: long_history(), effort: None }, None).unwrap();
+    host.start(RunRequest { session: SessionId(1), run, history, effort: None }, None).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut events = Vec::new();
     while !events.last().is_some_and(AgentEvent::is_terminal) {
@@ -95,22 +105,40 @@ fn the_run_gets_the_summary_instead_of_what_it_covers() {
     assert_eq!(run[summary + 1].id, MessageId(39));
 }
 
+fn told(events: &[AgentEvent]) -> Vec<(&str, bool)> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::NotSummarized { why, trimmed, .. } => Some((why.as_str(), *trimmed)),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
-fn a_failed_summary_is_told_and_the_model_gets_a_note_before_the_prompt() {
+fn a_failed_summary_short_of_the_budget_is_told_and_the_conversation_goes_whole() {
     let engine = Arc::new(Recorder { summary: Err("quota"), seen: Mutex::default() });
     let events = run(engine.clone());
 
     assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
     assert!(!events.iter().any(|e| matches!(e, AgentEvent::Compacted { .. })));
-    let told: Vec<_> = events
-        .iter()
-        .filter_map(|e| if let AgentEvent::NotSummarized { why, .. } = e { Some(why.as_str()) } else { None })
-        .collect();
+    let told = told(&events);
     assert_eq!(told.len(), 1, "{events:?}");
-    assert!(told[0].contains("quota"), "{told:?}");
+    assert!(told[0].0.contains("quota") && !told[0].1, "nothing was left out: {told:?}");
     let seen = engine.seen.lock().unwrap();
-    let mut expected = long_history();
+    assert_eq!(seen[1], long_history(), "the conversation as it was, with no note about lost turns");
+}
+
+#[test]
+fn a_failed_summary_past_the_budget_says_turns_are_left_out_and_tells_the_model() {
+    let engine = Arc::new(Recorder { summary: Err("quota"), seen: Mutex::default() });
+    let events = run_with(engine.clone(), history_of(30));
+
+    assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
+    assert_eq!(told(&events).iter().map(|(_, trimmed)| *trimmed).collect::<Vec<_>>(), [true]);
+    let seen = engine.seen.lock().unwrap();
+    let mut expected = history_of(30);
     let prompt = expected.len() - 1;
     expected.insert(prompt, Message::new(MessageId(u64::MAX - 1), MessageRole::System, NOT_SUMMARIZED_NOTE));
-    assert_eq!(seen[1], expected, "the conversation as it was, and the note just before the prompt");
+    assert_eq!(seen[1], expected, "the note just before the prompt");
 }

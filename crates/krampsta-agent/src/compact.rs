@@ -178,7 +178,12 @@ pub async fn before_run(
         Err(AgentError::Cancelled) => Err(AgentError::Cancelled),
         Err(_) if ctx.cancellation().is_cancelled() => Err(AgentError::Cancelled),
         Err(why) => {
-            ctx.emit(AgentEvent::NotSummarized { run: ctx.run(), why: why.to_string() });
+            // The engines drop old turns only past the budget; summing up starts before it.
+            let trimmed = replay::estimated_bytes(&request.history) > HISTORY_BUDGET;
+            ctx.emit(AgentEvent::NotSummarized { run: ctx.run(), why: why.to_string(), trimmed });
+            if !trimmed {
+                return Ok(request);
+            }
             // The model is told too, just before the prompt: what it doesn't see may matter.
             let at = request.history.iter().rposition(|m| m.role == MessageRole::User).unwrap_or(request.history.len());
             request.history.insert(at, Message::new(MessageId(u64::MAX - 1), MessageRole::System, NOT_SUMMARIZED_NOTE));
@@ -223,7 +228,8 @@ pub async fn during_run(
         Err(AgentError::Cancelled) => Err(AgentError::Cancelled),
         Err(_) if ctx.cancellation().is_cancelled() => Err(AgentError::Cancelled),
         Err(why) => {
-            ctx.emit(AgentEvent::NotSummarized { run: ctx.run(), why: why.to_string() });
+            // The engine goes on with what it had: sent whole, or refused by the model (an error).
+            ctx.emit(AgentEvent::NotSummarized { run: ctx.run(), why: why.to_string(), trimmed: false });
             Ok(None)
         }
     }

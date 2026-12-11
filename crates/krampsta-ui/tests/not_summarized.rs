@@ -38,23 +38,30 @@ fn send(rt: &mut Runtime<KrampstaApp>, text: &str) {
     settle(rt);
 }
 
-#[test]
-fn a_summary_that_fails_is_told_under_the_composer_until_the_next_run() {
+/// A session of `turns` long question-and-answer pairs that the mock can't sum up (one answer
+/// holds `/fail-summary`): 20 are past the point where it is summed up, 30 past what is sent.
+fn conversation(turns: usize) -> Runtime<KrampstaApp> {
     let mut state = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())));
     state.new_session();
     let session = &mut state.sessions[0];
-    for n in 0..20 {
+    for n in 0..turns {
         session.push_message(MessageRole::User, format!("question {n} {}", "q".repeat(COMPACT_AT / 16)));
-        let marker = if n == 17 { " /fail-summary" } else { "" };
+        let marker = if n == turns - 3 { " /fail-summary" } else { "" };
         session.push_message(MessageRole::Assistant, format!("answer {n}{marker}"));
     }
     let mut rt = Runtime::new(state, app::view, (1200.0, 800.0), Env::new(true, 1.0));
     settle(&mut rt);
+    rt
+}
+
+#[test]
+fn a_summary_that_fails_is_told_under_the_composer_until_the_next_run() {
+    let mut rt = conversation(20);
 
     send(&mut rt, "go on");
     assert_eq!(rt.state.current().unwrap().status, AgentStatus::Completed, "the run goes on");
     let said = hint(&rt);
-    assert!(said.starts_with("The model may not see this conversation's oldest turns"), "{said}");
+    assert!(said.starts_with("The conversation couldn't be summed up. Nothing is left out yet"), "{said}");
     assert!(said.contains("/fail-summary"), "with the reason: {said}");
     assert!(
         !rt.state.current().unwrap().messages.iter().any(|m| m.role == MessageRole::System),
@@ -77,4 +84,13 @@ fn a_summary_that_fails_is_told_under_the_composer_until_the_next_run() {
     });
     send(&mut rt, "and now");
     assert!(!hint(&rt).contains("oldest turns"), "{}", hint(&rt));
+}
+
+#[test]
+fn past_what_is_sent_it_says_the_oldest_turns_may_be_left_out() {
+    let mut rt = conversation(30);
+    send(&mut rt, "go on");
+    let said = hint(&rt);
+    assert!(said.starts_with("The model may not see this conversation's oldest turns"), "{said}");
+    assert!(said.contains("/fail-summary"), "with the reason: {said}");
 }

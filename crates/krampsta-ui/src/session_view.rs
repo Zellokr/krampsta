@@ -14,6 +14,14 @@ use crate::pace::Pace;
 use crate::state::KrampstaApp;
 
 /// One session's view state.
+/// A conversation that couldn't be summed up: why, and whether its oldest turns were left out of
+/// what the model was sent (or it was sent whole, near the limit).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotSummarized {
+    pub why: String,
+    pub trimmed: bool,
+}
+
 #[derive(Debug)]
 pub struct SessionView {
     /// The composer's text.
@@ -66,10 +74,10 @@ pub struct SessionView {
     pub(crate) plan: crate::plan_pill::PlanPill,
     /// The title the model is writing for it (`titles.rs`).
     pub(crate) titling: Option<crate::titles::Titling>,
+    /// Why its conversation couldn't be summed up, from then until its next run starts
+    /// (`AgentEvent::NotSummarized`).
+    pub(crate) not_summarized: Option<NotSummarized>,
     /// Its long messages the user unfolded (`fold.rs`).
-    /// Why its conversation couldn't be summed up, from then until its next run starts: the
-    /// model may not see its oldest turns (`AgentEvent::NotSummarized`).
-    pub(crate) not_summarized: Option<String>,
     pub(crate) unfolded: std::collections::HashSet<MessageId>,
 }
 
@@ -135,8 +143,8 @@ impl KrampstaApp {
     }
 
     /// Why `session`'s conversation couldn't be summed up on its last run, if it couldn't.
-    pub fn not_summarized(&self, session: SessionId) -> Option<&str> {
-        self.views.get(&session).and_then(|v| v.not_summarized.as_deref())
+    pub fn not_summarized(&self, session: SessionId) -> Option<&NotSummarized> {
+        self.views.get(&session).and_then(|v| v.not_summarized.as_ref())
     }
 
     /// How a diagram in `session`'s replies was moved and zoomed, once it was.

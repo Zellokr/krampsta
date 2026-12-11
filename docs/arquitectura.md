@@ -388,12 +388,15 @@ herramientas ni audiencia: su texto no llega a la UI, sus tokens sí cuentan. La
 del primer mensaje que se queda entero; los motores mandan el resumen como instrucciones
 (`SUMMARY_HEADER`) y omiten lo que cubre (`replay::start`). El usuario sigue viendo todo; el chat
 marca dónde empieza el resumen (`components/summary.rs`, escena `summary`). Si el resumen falla,
-la ejecución sigue sin él (los motores recortan los turnos más viejos) y se avisa a los dos:
-`AgentEvent::NotSummarized` (que `Session::apply` no guarda) deja el motivo en el `SessionView`
-hasta la siguiente ejecución, y la pista bajo el campo lo dice (escena `not-summarized`); antes
-de la ejecución, el modelo recibe además `NOT_SUMMARIZED_NOTE` como instrucción justo antes del
-prompt, sólo en esa petición. Si falla a mitad de ejecución (`during_run`) sólo se avisa al
-usuario. El agente simulado no puede resumir una conversación con `/fail-summary`. Sólo la
+la ejecución sigue sin él y se avisa: `AgentEvent::NotSummarized` (que `Session::apply` no
+guarda) deja el motivo en el `SessionView` hasta la siguiente ejecución, y la pista bajo el campo
+lo dice (escena `not-summarized`). Su `trimmed` distingue los dos casos, porque se resume al 75 %
+del presupuesto pero los motores sólo recortan al pasarlo: antes de la ejecución, `trimmed` es
+que `replay::estimated_bytes` pasa de `HISTORY_BUDGET`, y sólo entonces la pista dice que el
+modelo puede no ver los turnos más viejos y el modelo recibe `NOT_SUMMARIZED_NOTE` justo antes del
+prompt, sólo en esa petición; si no, la pista dice que aún no falta nada. A mitad de ejecución
+(`during_run`) nunca se recorta (la petición sale entera, o el modelo la rechaza y la ejecución
+falla con su error): `trimmed` es `false`. El agente simulado no puede resumir una conversación con `/fail-summary`. Sólo la
 cancelación para la ejecución. Un test que quiera ver el recorte de un motor con un historial largo llama al motor
 directamente (`RunContext::detached`), no al host.
 

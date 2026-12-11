@@ -270,11 +270,21 @@ fn queued(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
     Some(col().key(keys::COMPOSER_QUEUE).w_full().gap(4.0).children(sent.chain(rows)))
 }
 
-/// Under the field once the conversation couldn't be summed up, until the next run starts.
-pub fn not_summarized_hint(why: &str) -> String {
-    format!(
-        "The model may not see this conversation's oldest turns: it couldn't be summed up. /compact tries again. ({why})"
-    )
+/// Under the field once the conversation couldn't be summed up, until the next run starts: that
+/// old turns were left out only when they were.
+pub fn not_summarized_hint(n: &crate::session_view::NotSummarized) -> String {
+    let why = &n.why;
+    if n.trimmed {
+        format!(
+            "The model may not see this conversation's oldest turns: it couldn't be summed up. /compact tries again. \
+             ({why})"
+        )
+    } else {
+        format!(
+            "The conversation couldn't be summed up. Nothing is left out yet, but it is near the model's limit. \
+             /compact tries again. ({why})"
+        )
+    }
 }
 
 /// Under the field while the session is in yolo mode.

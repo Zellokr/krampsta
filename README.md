@@ -205,9 +205,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   entrada de la última petición y de toda la sesión leyó el proveedor de su caché, que cobra a
   una fracción) y los tokens de la sesión. Su «Sum up now» la resume ya, dejando entera la última
   vuelta; los mensajes siguen a la vista y el chat marca dónde empieza el resumen. Si el
-  resumen falla (un límite del proveedor, por ejemplo), la ejecución sigue con los turnos que caben
-  y la línea bajo el campo avisa de que el modelo puede no ver los más viejos, con el motivo, hasta
-  la siguiente ejecución; al modelo también se le dice.
+  resumen falla (un límite del proveedor, por ejemplo), la ejecución sigue y la línea bajo el campo
+  lo dice, con el motivo, hasta la siguiente ejecución: si la conversación ya no cabe entera, que el
+  modelo puede no ver los turnos más viejos (y al modelo también se le dice); si cabe, que aún no
+  falta nada.
 - **Línea de tiempo de la sesión**: al lado, un icono de lista con el número de pasos. Pulsarlo abre
   todos los pasos en orden: tus mensajes, las herramientas que usó el agente (en rojo las que
   fallaron), los cambios que propuso con sus líneas `+/−` y los resúmenes. Pulsar uno lleva la

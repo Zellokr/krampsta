@@ -174,11 +174,13 @@ pub enum AgentEvent {
         summary: String,
         before: MessageId,
     },
-    /// The conversation was too long and couldn't be summed up (`why`): the engine sends it
-    /// as it fits, dropping its oldest turns. The app tells the person; the session keeps nothing.
+    /// The conversation was long and couldn't be summed up (`why`). `trimmed`: it is past what the
+    /// engine sends, which drops its oldest turns; otherwise it is sent whole, nothing left out yet.
+    /// The app tells the person; the session keeps nothing.
     NotSummarized {
         run: RunId,
         why: String,
+        trimmed: bool,
     },
     /// The user wrote to the agent while it worked, and the engine read it before its next
     /// step: it goes in the conversation as the user's, where the model saw it.

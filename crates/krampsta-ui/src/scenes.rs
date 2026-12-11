@@ -191,7 +191,10 @@ pub fn not_summarized(s: &mut KrampstaApp) {
             x.apply(&e);
         }
     }
-    s.view_mut(id).not_summarized = Some("the provider said: rate limit reached, try again in 20 s".into());
+    s.view_mut(id).not_summarized = Some(crate::session_view::NotSummarized {
+        why: "the provider said: rate limit reached, try again in 20 s".into(),
+        trimmed: true,
+    });
 }
 
 /// A long conversation summed up before the last run), its summary open.

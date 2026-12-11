@@ -176,3 +176,23 @@ fn without_anything_to_sum_up_the_refusal_stands() {
     assert!(matches!(result, Err(AgentError::ContextFull { limit: Some(65536), .. })), "{result:?}");
     assert!(summaries(&events).is_empty());
 }
+
+#[test]
+fn a_summary_that_fails_mid_run_is_told_without_saying_turns_were_lost() {
+    // The summary request is refused; the next one goes out whole and the run ends.
+    let refused = (500, r#"{"error":{"message":"the summary model is busy"}}"#.to_owned());
+    let replies = vec![look("call_1", 300), look("call_2", 900), refused, says("Done.")];
+    let (url, bodies) = serve(Some(1000), replies);
+    let (result, events) = run(url);
+    assert_eq!(result, Ok(()));
+
+    let (_, _, summary, last) = (next(&bodies), next(&bodies), next(&bodies), next(&bodies));
+    assert!(is_summary_request(&summary));
+    assert!(last.to_string().contains("call_1"), "nothing was left out of the next request");
+    let told: Vec<bool> = events
+        .iter()
+        .filter_map(|e| if let AgentEvent::NotSummarized { trimmed, .. } = e { Some(*trimmed) } else { None })
+        .collect();
+    assert_eq!(told, [false], "told once, as a summary that failed, not as turns lost");
+    assert!(summaries(&events).is_empty());
+}

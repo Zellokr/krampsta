@@ -630,8 +630,9 @@ impl KrampstaApp {
                     panel_dirty |= staged.unwrap_or(false);
                     changed = true;
                 }
-                AgentEvent::NotSummarized { why, .. } => {
-                    self.view_mut(e.session).not_summarized = Some(why);
+                AgentEvent::NotSummarized { why, trimmed, .. } => {
+                    let notice = crate::session_view::NotSummarized { why, trimmed };
+                    self.view_mut(e.session).not_summarized = Some(notice);
                     changed = true;
                 }
                 AgentEvent::ApprovalRequested { run, call, tool, what } => {
