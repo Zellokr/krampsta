@@ -337,6 +337,17 @@ pub const FILES_TREE: &str = "krampsta-files-tree";
 pub const FILES_FILTER: &str = "krampsta-files-filter";
 pub const FILES_REFRESH: &str = "krampsta-files-refresh";
 pub const FILES_EMPTY: &str = "krampsta-files-empty";
+pub const DOCS_TREE: &str = "krampsta-docs-tree";
+pub const DOCS_EMPTY: &str = "krampsta-docs-empty";
+pub const DOCS_REFRESH: &str = "krampsta-docs-refresh";
+pub const DOCS_BACK: &str = "krampsta-docs-back";
+pub const DOCS_TITLE: &str = "krampsta-docs-title";
+pub const DOCS_BODY: &str = "krampsta-docs-body";
+
+/// The open document `path`, so each one keeps its own scroll.
+pub fn doc(path: &str) -> String {
+    format!("krampsta-doc-{path}")
+}
 
 /// The "Git" view: the diff, its refresh button, the empty or failed state, the skipped files.
 pub const GIT_DIFF: &str = "krampsta-git-diff";

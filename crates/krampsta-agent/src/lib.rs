@@ -48,8 +48,8 @@ pub use engine::{Effort, EffortLevel};
 pub use host::AgentHost;
 pub use host::Notifier;
 pub use host::{
-    AccountEvent, FileList, GitAnswer, GitAsk, GitDone, ModelList, ModulesAnswer, RepoDiffList, Restored, TitleAnswer,
-    Written,
+    AccountEvent, DocAnswer, FileList, GitAnswer, GitAsk, GitDone, ModelList, ModulesAnswer, RepoDiffList, Restored,
+    TitleAnswer, Written,
 };
 pub use mock::MockAgent;
 pub use mock::MockConfig;

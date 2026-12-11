@@ -13,6 +13,7 @@ mod checks;
 mod command;
 mod commit;
 mod decode;
+mod docs;
 mod edit;
 mod fetch;
 mod git;
@@ -429,6 +430,10 @@ impl Toolbox for Workspace {
 
     fn file_versions(&self, path: &str) -> Result<krampsta_agent::FileVersions, String> {
         git::file_versions(&self.project, path)
+    }
+
+    fn read_doc(&self, path: &str) -> Result<String, String> {
+        docs::read(&self.project, path)
     }
 
     fn module_graph(&self) -> Result<krampsta_agent::ModuleGraph, String> {

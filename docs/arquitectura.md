@@ -205,6 +205,11 @@ lee aquí la sección de lo que vayas a tocar.
     `checkout --detach`, y `cherry-pick`/`revert` con `--abort` si chocan; `git` corre con
     `GIT_TERMINAL_PROMPT=0`, así que un remoto que pide contraseña falla en vez de esperar).
   - `changes.rs` (revisar los cambios propuestos: aceptar o rechazar archivos y bloques),
+    `docs.rs` (la vista «Docs»: sus documentos salen de la lista de archivos, `rebuild_docs`, y el
+    texto del abierto de `Toolbox::read_doc`, `krampsta-tools/src/docs.rs`: sólo `.md` del proyecto, no
+    secretos, hasta `MAX_DOC`, por `AgentHost::read_doc`; `from_doc` lee enlaces e imágenes desde la
+    carpeta del documento; `views/docs.rs` lo pinta con el `Markdown` de rune-kit; escenas `docs` y
+    `docs-open`),
     `files.rs` (la vista «Files»: la lista sale de `Toolbox::files` por `AgentHost::list_files`,
     numerada, y llega por `pump`; caduca al cambiar de proyecto o escribir un cambio,
     `disk_changed`), `git.rs` (la vista «Git»: el diff de `Toolbox::repo_diff` por

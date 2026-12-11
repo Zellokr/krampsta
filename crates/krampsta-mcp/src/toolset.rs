@@ -165,6 +165,10 @@ impl Toolbox for ToolSet {
         self.local.as_ref().ok_or_else(no_folder)?.file_versions(path)
     }
 
+    fn read_doc(&self, path: &str) -> Result<String, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.read_doc(path)
+    }
+
     fn module_graph(&self) -> Result<krampsta_agent::ModuleGraph, String> {
         self.local.as_ref().ok_or_else(no_folder)?.module_graph()
     }

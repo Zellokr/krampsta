@@ -87,8 +87,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   como archivo aparte (`images/` junto a las sesiones).
 - **Panel derecho**: los cambios que propone el agente, como diff (`rune-kit` `DiffView`): cada
   archivo se acepta o rechaza entero desde su cabecera, y cada bloque desde debajo;
-  se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera elige la vista con cinco iconos
-  (± **Changes**, la rama **Git**, la carpeta **Files**, la consola **Terminal** y el globo **Browser**;
+  se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera elige la vista con seis iconos
+  (± **Changes**, la rama **Git**, la carpeta **Files**, la consola **Terminal**, el globo **Browser** y
+  la hoja **Docs**;
   el nombre sale al pasar el ratón y lo leen los lectores de pantalla). **Git** muestra lo que difiere
   del último commit (preparado o no, y los archivos sin seguimiento), en un diff de sólo lectura
   que lee `git`; los binarios o los muy grandes sólo se nombran. Una imagen cambiada (PNG o JPEG) lleva
@@ -119,9 +120,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   ese workspace; si Git se niega (falta tu nombre, un hook falla), lo dice y el mensaje se queda. Y a **Files**: el árbol
   de archivos del proyecto (`Tree` de rune-kit), como lo deja `.gitignore`, con un filtro y una marca
   en los archivos (y carpetas) con cambios propuestos; abrir un archivo (doble clic o Enter) añade
-  su ruta al mensaje. Es también el **mapa de los agentes**: lo que leyeron los que trabajaron en
+  su ruta al mensaje (un `.md` se abre en **Docs**). Es también el **mapa de los agentes**: lo que leyeron los que trabajaron en
   este arranque lleva un ojo (encendido en el que leen ahora; su ayuda dice quién lo leyó) y lo que
   cambiaron, sus líneas `+/−`; el botón «Files map» de la vista «Agents» lo abre.
+  **Docs** lista los documentos Markdown del proyecto en un árbol y dibuja el que abras, con sus
+  diagramas Mermaid, tablas e imágenes; un enlace a otro `.md` lo abre ahí y la flecha vuelve a la lista.
   **Browser** (líder + `U`) muestra en directo la página del navegador del agente, encajada en el
   panel, con su título en la cabecera; atrás, adelante, recargar y una barra de dirección para abrir
   tú una página (`localhost:3000` va por `http`, lo demás por `https`). Sólo se retransmite mientras

@@ -51,7 +51,7 @@ fn is_image(path: &Path) -> bool {
 }
 
 /// Whether a link goes to the browser.
-fn is_web(url: &str) -> bool {
+pub(crate) fn is_web(url: &str) -> bool {
     ["http://", "https://", "mailto:"].iter().any(|scheme| url.trim().to_ascii_lowercase().starts_with(scheme))
 }
 
@@ -91,7 +91,12 @@ impl KrampstaApp {
     /// What a reply of `session` shows for an image's source: the file's picture from the
     /// cache (decoding, then decoded), or nothing (Markdown then shows the alt text).
     pub fn markdown_images(&self, session: SessionId) -> Option<impl Fn(&str) -> Option<Image> + 'static> {
-        let (cache, root) = (self.images.cache.clone()?, self.session_root(session)?);
+        self.images_under(self.session_root(session)?)
+    }
+
+    /// The same for Markdown whose image sources are files beneath `root`.
+    pub(crate) fn images_under(&self, root: PathBuf) -> Option<impl Fn(&str) -> Option<Image> + 'static> {
+        let cache = self.images.cache.clone()?;
         Some(move |src: &str| {
             let path = project_file(&root, src).filter(|p| is_image(p))?;
             Some(cache.file(path, SVG_SIZE.0, SVG_SIZE.1))
