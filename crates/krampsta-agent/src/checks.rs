@@ -5,7 +5,7 @@
 //! ```text
 //! Checks: 1 passed, 1 failed, 1 skipped (8.5 s)
 //! Plan: full, from .krampsta/checks.json
-//! ✓ fmt: passed in 0.4 s: `cargo fmt --all -- --check`
+//! ✓ fmt: passed in 0.4 s, no output: `cargo fmt --all -- --check`
 //! ✗ clippy: failed in 8.1 s (exit code 101): `cargo clippy -- -D warnings`
 //!     error: unused variable: `x`
 //!       --> src/main.rs:3:9
@@ -54,6 +54,8 @@ const DIAGNOSTIC_INDENT: &str = "    ";
 const PLAN: &str = "Plan: ";
 /// After how a step ended: the id of its kept output.
 const OUTPUT: &str = ", output ";
+/// After how a step that ran ended, when it printed nothing (so none was kept).
+const NO_OUTPUT: &str = ", no output";
 
 /// `1234` ms as `1.2 s`, under a minute; `2 min 5 s` past it.
 pub fn duration(millis: u64) -> String {
@@ -95,9 +97,11 @@ impl Report {
                 Status::Failed(why) => (FAILED, format!("failed in {} ({why})", duration(step.millis))),
                 Status::Skipped => (SKIPPED, "skipped".to_owned()),
             };
+            // A step that ran says it printed nothing, so a missing id isn't read as a lost one.
             let how = match step.output {
                 Some(id) => format!("{how}{OUTPUT}{id}"),
-                None => how,
+                None if step.status == Status::Skipped => how,
+                None => format!("{how}{NO_OUTPUT}"),
             };
             // A name never holds ": " (the tool makes sure), so the line splits back cleanly.
             let _ = write!(out, "\n{mark} {}: {how}: `{}`", step.name, step.command);
@@ -137,9 +141,10 @@ fn parse_step(line: &str) -> Option<Step> {
     let (name, rest) = rest.split_once(": ")?;
     let (how, command) = rest.rsplit_once(": `")?;
     let command = command.strip_suffix('`')?;
-    let (how, output) = match how.rsplit_once(OUTPUT) {
-        Some((how, id)) => (how, Some(id.parse().ok()?)),
-        None => (how, None),
+    let (how, output) = match (how.strip_suffix(NO_OUTPUT), how.rsplit_once(OUTPUT)) {
+        (Some(how), _) => (how, None),
+        (None, Some((how, id))) => (how, Some(id.parse().ok()?)),
+        (None, None) => (how, None),
     };
     let after = |prefix: &str| how.strip_prefix(prefix);
     let (status, millis) = match mark {
@@ -214,6 +219,16 @@ mod tests {
         let unsaid = Report { plan: String::new(), ..sample() };
         assert_eq!(Report::parse(&unsaid.render()), Some(unsaid));
         assert!(!sample().passed());
+    }
+
+    #[test]
+    fn a_step_that_ran_and_printed_nothing_says_so() {
+        let mut report = sample();
+        report.steps[0].output = None;
+        let text = report.render();
+        assert!(text.contains("\n✓ fmt: passed in 0.4 s, no output: `cargo fmt --all -- --check`"), "{text}");
+        assert!(text.contains("\n– test: skipped: `cargo test`"), "a skipped step didn't run: {text}");
+        assert_eq!(Report::parse(&text), Some(report));
     }
 
     #[test]
