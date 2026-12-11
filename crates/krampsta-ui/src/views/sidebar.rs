@@ -247,7 +247,7 @@ pub(crate) fn badge(name: &str, tone: Tone, k: &Kit) -> El {
 }
 
 /// Up to two letters: a word's first, or the first of its first two parts (`krampsta-ui`: "KU").
-fn initials(name: &str) -> String {
+pub(crate) fn initials(name: &str) -> String {
     name.split(|c: char| !c.is_alphanumeric())
         .filter_map(|part| part.chars().next())
         .take(2)

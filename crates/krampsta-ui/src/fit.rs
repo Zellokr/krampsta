@@ -31,7 +31,8 @@ impl KrampstaApp {
         // Two conversations side by side need more room than one (each a little under one).
         let panes = if self.split.is_some() { SPLIT_ROOM } else { 1.0 };
         let needed_for = move |main: f32, side: Option<f32>, changes: Option<f32>| {
-            main * panes + PANE_SLACK + side.unwrap_or(0.0) + changes.unwrap_or(0.0)
+            // A folded sidebar still takes its bar of icons.
+            main * panes + PANE_SLACK + side.unwrap_or(crate::views::rail::WIDTH) + changes.unwrap_or(0.0)
         };
         let needed = |side: Option<f32>, changes: Option<f32>| needed_for(MIN_MAIN, side, changes);
         let shown = |p: &PaneState| p.is_open().then(|| p.width());

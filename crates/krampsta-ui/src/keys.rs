@@ -685,3 +685,15 @@ pub const REPLAY_FROM_TIMELINE: &str = "krampsta-replay-from-timeline";
 /// The bar's buttons that fork the replayed session at the step on screen and rewind it.
 pub const REPLAY_FORK: &str = "krampsta-replay-fork";
 pub const REPLAY_REWIND: &str = "krampsta-replay-rewind";
+
+/// The bar of icons that stands in for the sidebar while it is folded away (`views/rail.rs`).
+pub const RAIL: &str = "krampsta-rail";
+pub const RAIL_NEW: &str = "krampsta-rail-new";
+pub const RAIL_AGENTS: &str = "krampsta-rail-agents";
+pub const RAIL_SEARCH: &str = "krampsta-rail-search";
+pub const RAIL_SETTINGS: &str = "krampsta-rail-settings";
+
+/// An open workspace's badge on the rail: a press puts it on screen.
+pub fn rail_workspace(root: &std::path::Path) -> String {
+    format!("krampsta-rail-workspace-{}", root_hash(root))
+}

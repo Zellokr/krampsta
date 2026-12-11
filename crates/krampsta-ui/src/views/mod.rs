@@ -15,6 +15,7 @@ pub mod map_replay;
 pub mod mcp;
 pub mod module_graph;
 pub mod palette;
+pub mod rail;
 pub mod repo_map;
 pub mod settings;
 pub mod shot_compare;

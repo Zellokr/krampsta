@@ -196,7 +196,7 @@ fn workspace(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec
         crate::center::Center::Agents => crate::views::agents::view(s, k),
         crate::center::Center::Map => crate::views::repo_map::view(s, k),
     };
-    SplitView::new(center)
+    let split = SplitView::new(center)
         .sidebar(&s.sidebar, |s: &mut KrampstaApp| &mut s.sidebar, sidebar::view(s, k, layer))
         .inspector(&s.changes, |s: &mut KrampstaApp| &mut s.changes, inspector::view(s, k, layer))
         .toolbar(toolbar)
@@ -206,7 +206,17 @@ fn workspace(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec
         .sidebar_padding(14.0, 10.0)
         .sidebar_toggle(SidebarToggle::new().size(ControlSize::Large).past_lights(16.0).edge(18.0).gap(4.0).in_header())
         .reduced_motion(cx.is_reduced_motion())
-        .build(k)
+        .build(k);
+    // Folded away, the sidebar leaves a bar of its icons along the leading edge.
+    if s.sidebar.is_open() {
+        return split;
+    }
+    row()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(crate::views::rail::view(s, cx.titlebar_inset(), k))
+        .child(split.grow(1.0).min_w(0.0))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -365,6 +375,14 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
         );
     }),
     ("sidebar-hidden", |s| s.sidebar.toggle()),
+    // Folded into its bar of icons, with three workspaces (one on screen) and an agent at work.
+    ("rail", |s| {
+        scene_projects(s);
+        scene_running(s);
+        let id = s.selected;
+        s.agents.ran(id);
+        s.sidebar.set_open(false);
+    }),
     // Signed in and on a real provider: the list shows its groups, the simulated agent hidden.
     ("provider-picker", |s| {
         s.new_session();

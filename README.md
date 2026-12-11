@@ -28,7 +28,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   Pulsar un proyecto no abierto abre su carpeta. Abajo,
   *Settings*. Doble clic en una sesión
   (o «Rename» en su menú) la renombra en el sitio: Enter guarda, Escape cancela. El campo de
-  búsqueda (`Ctrl+Shift+F`) filtra la lista por título y por el texto de los mensajes.
+  búsqueda (`Ctrl+Shift+F`) filtra la lista por título y por el texto de los mensajes. Su ancho se
+  cambia arrastrando el borde (doble clic: el de serie) y se guarda; plegada (`Ctrl+Shift+B`, el
+  botón de la barra o arrastrando el borde casi a cero) deja una barra de iconos: nueva sesión,
+  agentes (con un punto si uno trabaja o espera), buscar (abre la barra en el campo), una
+  insignia por workspace abierto y ajustes.
 - **Vista «Agents»** (`Ctrl+Shift+A`/`⇧⌘A`, líder y `a`, la fila «Agents» de la barra lateral o el
   botón de la barra superior; elegir una sesión vuelve a su conversación): una tarjeta en vivo por cada sesión que ha
   trabajado desde que abriste Krampsta, con lo que hace ahora, lo que espera de ti (permitir o
