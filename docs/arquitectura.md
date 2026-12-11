@@ -63,7 +63,8 @@ lee aquí la sección de lo que vayas a tocar.
   las mismas reglas, sandbox y registro que un comando, sin tiempo límite; responde con su primera
   salida, cuando calla tras imprimir o a los 10 s, y un id del mismo contador que `outputs`;
   `command_output` lee lo que lleva impreso, las últimas 4 MiB con números de línea absolutos, y
-  `stop_command` lo para sin pedir permiso; sólo la sesión que lo arrancó lo lee o lo para; como
+  `stop_command` lo para sin pedir permiso; sus tuberías pasan por `decode` como las de un comando;
+  sólo la sesión que lo arrancó lo lee o lo para; como
   mucho 4 a la vez; arranca con el `process-wrap` de tokio, `KillOnDrop`, para que en Windows el
   job muera aunque Krampsta caiga, y soltar el `Workspace` los para), `checks`
   (`run_checks`: pasos de comprobación como comandos, con las reglas, el sandbox y la copia de

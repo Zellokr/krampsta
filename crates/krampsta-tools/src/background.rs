@@ -414,11 +414,13 @@ fn spawn(project: &Project, command: &str) -> std::io::Result<Box<dyn ChildWrapp
     wrapped.spawn()
 }
 
-/// Reads `pipe` into `lines`, line by line, until it closes; an unfinished last line counts.
+/// Reads `pipe` into `lines`, line by line, until it closes; an unfinished last line counts. A
+/// Windows program's UTF-16 is read as text, as `run_command` reads it (`decode`).
 async fn read(mut pipe: impl AsyncRead + Unpin, lines: Shared) {
     let (mut buf, mut partial) = (vec![0; 8 * 1024], Vec::new());
+    let mut decoder = crate::decode::Decoder::default();
     while let Ok(n @ 1..) = pipe.read(&mut buf).await {
-        partial.extend_from_slice(&buf[..n]);
+        partial.extend(decoder.push(&buf[..n]));
         let mut lines = lock(&lines);
         let mut start = 0;
         while let Some(at) = partial[start..].iter().position(|&b| b == b'\n') {
@@ -431,6 +433,7 @@ async fn read(mut pipe: impl AsyncRead + Unpin, lines: Shared) {
             partial.drain(..MAX_LINE);
         }
     }
+    partial.extend(decoder.finish());
     let mut lines = lock(&lines);
     if !partial.is_empty() {
         lines.push(&partial);
@@ -507,6 +510,30 @@ mod tests {
         assert!(after.contains(", stopped;") && after.contains("ready on port 3000"), "still readable: {after}");
         let (again, logged) = background.stop(SessionId(1), 7).unwrap();
         assert!(again.contains("had already stopped") && logged.is_none(), "{again}");
+    }
+
+    #[test]
+    fn a_background_program_writing_utf16_reads_as_text_and_its_words_are_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = Project::open(dir.path()).unwrap();
+        let background = Background::default();
+        let cancel = CancellationToken::new();
+        let call = call(1, &cancel, &|_| {});
+        // As `bash.exe` (WSL) says it has no distribution: UTF-16LE, on stderr.
+        let said = "Subsistema de Windows para Linux no tiene distribuciones instaladas.";
+        let command = if cfg!(windows) {
+            format!(
+                "$b = [Text.Encoding]::Unicode.GetBytes(\"{said}`r`n\"); \
+                 [Console]::OpenStandardError().Write($b, 0, $b.Length); exit 1"
+            )
+        } else {
+            let bytes: String = said.bytes().map(|b| format!("\\{b:03o}\\000")).collect();
+            format!("printf '{bytes}\\015\\000\\012\\000' >&2; exit 1")
+        };
+        let started = background.start(&project, None, &command, 1, &call).unwrap();
+        assert!(!started.answer.contains('\0') && started.answer.contains(said), "{:?}", started.answer);
+        let found = background.read(SessionId(1), &read_args(1, None, Some("Windows"))).unwrap().unwrap();
+        assert!(found.contains(&format!("     1: {said}\n")), "{found:?}");
     }
 
     #[test]
