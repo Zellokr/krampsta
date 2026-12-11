@@ -28,6 +28,8 @@ mod permissions;
 mod policy;
 mod project;
 mod read;
+#[cfg(windows)]
+mod restricted;
 mod sandbox;
 mod search;
 mod secrets;
@@ -89,13 +91,17 @@ pub struct Workspace {
     searches: search::Searches,
     /// The steps each `run_checks` call was asked about, which it then runs.
     asked_checks: checks::Asked,
+    /// The user's folders commands' sandbox lets them write in (their tool caches), and where
+    /// it keeps its own; none in tests.
+    places: sandbox::Places,
 }
 
 impl Workspace {
     /// Tools over the folder at `root` (which must exist), with the user's rules from their
     /// config folder, and checks of pending edits building in the user's cache folder.
     pub fn open(root: impl AsRef<Path>) -> std::io::Result<Self> {
-        let workspace = Self::open_with(root, dirs::config_dir().map(|d| d.join("krampsta")))?;
+        let mut workspace = Self::open_with(root, dirs::config_dir().map(|d| d.join("krampsta")))?;
+        workspace.places = sandbox::Places::user();
         Ok(match dirs::cache_dir() {
             Some(cache) => workspace.with_check_target(cache.join("krampsta").join("check-target")),
             None => workspace,
@@ -122,6 +128,7 @@ impl Workspace {
             project,
             specs: specs(),
             pending: edit::Pending::default(),
+            places: sandbox::Places { config: config.clone(), ..sandbox::Places::default() },
             rules: Permissions::open_with(config),
             check_target: None,
             guidance,
@@ -168,7 +175,7 @@ impl Workspace {
         if !context.is_empty() {
             (call.output)(&context);
         }
-        let sandbox = sandbox::Sandbox::for_command(project.root(), target.as_deref(), &self.rules.sandbox());
+        let sandbox = self.sandbox(project.root(), target.as_deref());
         let (mut output, outcome, confinement) =
             command::run(project, args, target.as_deref(), sandbox.as_ref(), call)?;
         self.log(&args.command, args.pending, call.approval, &outcome.describe(), &confinement);
@@ -185,7 +192,7 @@ impl Workspace {
         if args.pending {
             return Err("a background command runs on the project on disk: pending can't be true".into());
         }
-        let sandbox = sandbox::Sandbox::for_command(self.project.root(), None, &self.rules.sandbox());
+        let sandbox = self.sandbox(self.project.root(), None);
         let id = self.outputs.next_id();
         let started = self.background.start(&self.project, sandbox.as_ref(), &args.command, id, call)?;
         self.log(&args.command, false, call.approval, &started.outcome, &started.confinement);
@@ -243,6 +250,12 @@ impl Workspace {
             Access::Ask { .. } => Access::Ask { what: format!("fetch {url}\nWhat the page says goes to the model.") },
             access => access,
         }
+    }
+
+    /// The sandbox for a command in `root` (building in `cargo_target`), as the user's rules
+    /// say: None if they turned it off.
+    fn sandbox(&self, root: &Path, cargo_target: Option<&Path>) -> Option<sandbox::Sandbox> {
+        sandbox::Sandbox::for_command(root, cargo_target, &self.rules.sandbox(), &self.places)
     }
 
     /// Appends one line to `commands.log`: when, where, what ran, who allowed it, how it ended.

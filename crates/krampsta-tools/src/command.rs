@@ -81,6 +81,11 @@ pub fn spec() -> krampsta_agent::ToolSpec {
              temporary folders and tool caches (~/.cargo, ~/.cache, ~/.npm, ~/Library/Caches); \
              writing anywhere else fails with \"Operation not permitted\". Say so instead of \
              working around it."
+        } else if cfg!(windows) {
+            " Unless the user turned it off, it runs in a sandbox: it writes only in the project, \
+             its own temporary folder ($env:TEMP) and tool caches (~/.cargo, ~/.rustup, ~/.npm, \
+             npm-cache); writing anywhere else, or in the registry, is denied (\"Access to the \
+             path is denied\"). Say so instead of working around it."
         } else {
             ""
         }
@@ -139,8 +144,12 @@ pub fn run(
     if call.cancel.is_cancelled() {
         return Ok((Output::default(), Outcome::Stopped, Confinement::Off));
     }
-    let (started, confinement) =
-        crate::sandbox::start(sandbox, &args.command, |cmd| spawn(cmd, project, cargo_target))?;
+    let mut cmd = shell(&args.command);
+    prepare(&mut cmd, project.root());
+    if let Some(target) = cargo_target {
+        cmd.env("CARGO_TARGET_DIR", target);
+    }
+    let (started, confinement) = crate::sandbox::start(sandbox, cmd, spawn)?;
     let mut child = started.map_err(|e| format!("the command could not start: {e}"))?;
     let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(64);
     let readers = [child.stdout().take().map(|p| reader(p, tx.clone())), child.stderr().take().map(|p| reader(p, tx))];
@@ -216,13 +225,16 @@ pub(crate) fn hide_model_keys(cmd: &mut Command) {
     }
 }
 
-/// Starts `cmd` (the shell, maybe in its sandbox) in the project folder as a process tree.
-fn spawn(mut cmd: Command, project: &Project, cargo_target: Option<&Path>) -> std::io::Result<Box<dyn ChildWrapper>> {
-    hide_model_keys(&mut cmd);
-    if let Some(target) = cargo_target {
-        cmd.env("CARGO_TARGET_DIR", target);
-    }
-    cmd.current_dir(project.root()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+/// Sets the shell's folder and environment: in `root`, without the model providers' keys.
+pub(crate) fn prepare(cmd: &mut Command, root: &Path) {
+    hide_model_keys(cmd);
+    cmd.current_dir(root);
+}
+
+/// Starts `cmd` (the shell, maybe in its sandbox) with no input and its output on pipes, as a
+/// process tree.
+fn spawn(mut cmd: Command) -> std::io::Result<Box<dyn ChildWrapper>> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut wrapped = CommandWrap::from(cmd);
     #[cfg(windows)]
     {
@@ -435,7 +447,6 @@ mod tests {
         assert_eq!(said.trim(), "[][][kept]", "the keys are gone, the rest of the environment stays");
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_sandboxed_command_writes_in_the_project_and_nowhere_else() {
         let (dir, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -445,10 +456,21 @@ mod tests {
         let call =
             Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::Once, output: &|_| {} };
         let target = outside.path().join("escaped.txt");
-        let command = format!("echo in > inside.txt && cat inside.txt && echo out > '{}'", target.display());
+        let command = if cfg!(windows) {
+            // A marker, not Windows' message: that comes in the system's language.
+            format!(
+                "Set-Content inside.txt in; Get-Content inside.txt; \
+                 try {{ Set-Content -ErrorAction Stop '{}' out }} \
+                 catch {{ if ($_.Exception -is [UnauthorizedAccessException]) {{ 'permission denied' }}; exit 1 }}",
+                target.display()
+            )
+        } else {
+            format!("echo in > inside.txt && cat inside.txt && echo out > '{}'", target.display())
+        };
         let args = Args { command, timeout_ms: None, pending: false, background: false };
-        let (text, outcome, confinement) = run(&project, &args, None, Some(&sandbox), &call).unwrap();
-        if confinement == Confinement::Unavailable {
+        let (output, outcome, confinement) = run(&project, &args, None, Some(&sandbox), &call).unwrap();
+        let text = output.text(None);
+        if !crate::sandbox::SUPPORTED || confinement == Confinement::Unavailable {
             eprintln!("this system can't confine commands; skipping");
             return;
         }
@@ -457,7 +479,8 @@ mod tests {
         let said = text.to_ascii_lowercase();
         assert!(said.contains("permission denied") || said.contains("operation not permitted"), "{text}");
         assert_ne!(outcome, Outcome::Exited(Some(0)));
-        assert!(dir.path().join("inside.txt").exists() && !target.exists());
+        assert!(dir.path().join("inside.txt").exists(), "{text}");
+        assert!(!target.exists(), "{text}");
     }
 
     #[test]

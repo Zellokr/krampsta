@@ -7,6 +7,7 @@ members = [
     "crates/krampsta-browser",
     "crates/krampsta-mcp",
     "crates/krampsta-providers",
+    "crates/krampsta-sandbox-windows",
     "crates/krampsta-store",
     "crates/krampsta-terminal",
     "crates/krampsta-tools",
@@ -25,6 +26,7 @@ krampsta-agent = { path = "crates/krampsta-agent" }
 krampsta-browser = { path = "crates/krampsta-browser" }
 krampsta-mcp = { path = "crates/krampsta-mcp" }
 krampsta-providers = { path = "crates/krampsta-providers" }
+krampsta-sandbox-windows = { path = "crates/krampsta-sandbox-windows" }
 krampsta-store = { path = "crates/krampsta-store" }
 krampsta-terminal = { path = "crates/krampsta-terminal" }
 krampsta-tools = { path = "crates/krampsta-tools" }

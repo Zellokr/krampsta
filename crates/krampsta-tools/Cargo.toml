@@ -39,6 +39,7 @@ workspace = true
 landlock = "0.4"
 
 # To build process-wrap's `CreationFlags` (CREATE_NO_WINDOW: no console flashes up behind the
-# app); the same version process-wrap uses.
+# app); the same version process-wrap uses. Commands' sandbox on Windows: a restricted token.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", default-features = false, features = ["Win32_System_Threading"] }
+krampsta-sandbox-windows.workspace = true

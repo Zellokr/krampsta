@@ -16,7 +16,7 @@ use serde_json::json;
 use crate::check_plans::{self, MAX_STEPS, NamedStep, StepArg};
 use crate::command::{self, Outcome};
 use crate::project::Project;
-use crate::{Workspace, sandbox, snapshot};
+use crate::{Workspace, snapshot};
 
 pub use krampsta_agent::checks::TOOL;
 
@@ -262,7 +262,7 @@ impl Workspace {
                 format!("Running on a temporary copy with {} pending file(s), not the project on disk.\n", s.edits);
             (call.output)(&context);
         }
-        let sandbox = sandbox::Sandbox::for_command(project.root(), target.as_deref(), &self.rules.sandbox());
+        let sandbox = self.sandbox(project.root(), target.as_deref());
         let mut report = Report { plan: steps.from, steps: Vec::new() };
         let mut kept = false;
         let mut stop = false;

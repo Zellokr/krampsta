@@ -184,16 +184,27 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   plan sólo propone comandos: los permisos siguen decidiendo.
   Se aplican los mismos permisos, y el diálogo que pregunta dice que el comando corre en esa copia
   (no en la carpeta) y no ofrece aplicar antes los cambios. La copia temporal cambia la carpeta de
-  trabajo del comando, pero no lo aísla del sistema: eso lo hace el sandbox. **En Linux y macOS, los
-  comandos corren en un sandbox** (en Linux, Landlock, kernel 5.13 o posterior; en macOS,
-  `sandbox-exec`): leen y ejecutan lo que quieran, pero sólo escriben en el proyecto, su carpeta
-  de compilación, los temporales, `/dev` y las cachés de las herramientas (`~/.cargo`,
-  `~/.rustup`, `~/.cache`, `~/.npm`, y en macOS `~/Library/Caches`); escribir en otro sitio da
-  «Permission denied» (en macOS, «Operation not permitted»), y en Linux `sudo` no funciona. Se
-  añaden carpetas o se apaga en `permissions.json`: `"sandbox": {"writable": ["~/.gradle"]}` o
-  `"sandbox": {"enabled": false}`. Con un kernel sin Landlock, o un macOS sin `sandbox-exec`, el
-  comando corre sin sandbox, y `commands.log` lo apunta (`"sandbox"`). En Windows aún no hay
-  sandbox. Los comandos no ven las claves de los proveedores de IA del
+  trabajo del comando, pero no lo aísla del sistema: eso lo hace el sandbox. **Los comandos corren
+  en un sandbox** (en Linux, Landlock, kernel 5.13 o posterior; en macOS, `sandbox-exec`; en
+  Windows, un token restringido, como el sandbox de Codex): leen y ejecutan lo que quieran, pero
+  sólo escriben en el proyecto, su carpeta de compilación, los temporales y las cachés de las
+  herramientas (`~/.cargo`, `~/.rustup`, `~/.cache`, `~/.npm`; en Linux y macOS también `/dev`, y
+  en macOS `~/Library/Caches`); escribir en otro sitio da «Permission denied» (en macOS,
+  «Operation not permitted»; en Windows, acceso denegado, también en el registro), y en Linux
+  `sudo` no funciona. Se añaden carpetas o se apaga en `permissions.json`:
+  `"sandbox": {"writable": ["~/.gradle"]}` o `"sandbox": {"enabled": false}`. Con un kernel sin
+  Landlock, un macOS sin `sandbox-exec` o un Windows donde no se pueda crear el token, el comando
+  corre sin sandbox, y `commands.log` lo apunta (`"sandbox"`).
+  - **En Windows** los comandos tienen su propia carpeta temporal (`%TEMP%\krampsta-sandbox`, que
+    ven como `TEMP`) y la caché de npm es `%LOCALAPPDATA%\npm-cache`. Para dejarles escribir,
+    Krampsta añade a cada una de esas carpetas un permiso (un ACE) para un SID suyo, distinto por
+    carpeta y guardado en `sandbox-sids.json`, en su carpeta de configuración. Ese permiso se
+    queda en el disco (se ve con `icacls`) y no da acceso a nadie más. La primera vez, Windows lo
+    copia a todo lo que ya hay en la carpeta: en un proyecto grande, el primer comando tarda (menos
+    de un minuto con ~600 000 archivos entre este repositorio, `~/.cargo` y `~/.rustup`); los
+    siguientes, nada.
+
+  Los comandos no ven las claves de los proveedores de IA del
   entorno (`OPENAI_API_KEY` y similares), porque lo que escriben llega al modelo.
 - **`!comando`**: un mensaje que empieza por `!` (`!cargo test`) ejecuta ese comando en la carpeta del
   proyecto, sin modelo y sin pedir permiso (escribirlo ya es tu decisión; una regla `deny` sigue

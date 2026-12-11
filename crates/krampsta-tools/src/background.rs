@@ -208,9 +208,14 @@ impl Background {
             return Err("stopped".into());
         }
         let handle = self.handle()?;
-        let (spawned, confinement) = crate::sandbox::start(sandbox, command, |cmd| {
+        let mut cmd = crate::command::shell(command);
+        crate::command::prepare(&mut cmd, project.root());
+        // Tokio's pipes are made inside its runtime: here (the Windows sandbox makes them on this
+        // thread) and in `spawn` (Landlock starts the command on a thread of its own).
+        let _runtime = handle.enter();
+        let (spawned, confinement) = crate::sandbox::start(sandbox, cmd, |cmd| {
             let _runtime = handle.enter();
-            spawn(cmd, project)
+            spawn(cmd)
         })?;
         let mut child = spawned.map_err(|e| format!("the command could not start: {e}"))?;
         let lines = Shared::default();
@@ -400,11 +405,10 @@ fn first_answer(process: &Process) -> String {
     out
 }
 
-/// Starts `cmd` (the shell, maybe in its sandbox) in the project folder as a process tree killed
-/// whole when dropped.
-fn spawn(mut cmd: std::process::Command, project: &Project) -> std::io::Result<Box<dyn ChildWrapper>> {
-    crate::command::hide_model_keys(&mut cmd);
-    cmd.current_dir(project.root()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+/// Starts `cmd` (the shell, maybe in its sandbox) with no input and its output on pipes, as a
+/// process tree killed whole when dropped.
+fn spawn(mut cmd: std::process::Command) -> std::io::Result<Box<dyn ChildWrapper>> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut wrapped = CommandWrap::from(tokio::process::Command::from(cmd));
     #[cfg(windows)]
     {

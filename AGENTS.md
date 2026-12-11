@@ -14,6 +14,8 @@ usa.
   `ToolServers`, `BrowserView`, `Terminals`) y `AgentHost` (tokio; canal + notificador hacia la UI).
 - `krampsta-providers` — motores reales (OpenAI, Responses/ChatGPT, Copilot, Anthropic) y `Catalog`.
 - `krampsta-tools` — las herramientas sobre la carpeta del proyecto (`Workspace`) y los permisos.
+- `krampsta-sandbox-windows` — el sandbox de los comandos en Windows (token restringido, ACL y
+  `CreateProcessAsUserW`): el único crate con `unsafe`, cada bloque con su `// SAFETY:`.
 - `krampsta-mcp` — servidores MCP y `ToolSet` (las herramientas del proyecto más las suyas).
 - `krampsta-browser` — el navegador del agente (Edge o Chrome sin ventana, por CDP), un `Toolbox`.
 - `krampsta-terminal` — el terminal del usuario: su shell en un PTY real, emulado con
@@ -21,7 +23,8 @@ usa.
 - `krampsta-store` — historial en disco. `krampsta-ui` — estado y vistas. `krampsta-app` — el binario.
 - Dependencias permitidas: `app → ui → agent → core`, `ui → core`, `app → providers → agent`,
   `providers → core`, `app → tools → agent`, `app → store → agent`, `store → core`,
-  `app → mcp → agent`, `app → browser → agent`, `browser → core`, `app → terminal → agent`. Sin
+  `app → mcp → agent`, `app → browser → agent`, `browser → core`, `app → terminal → agent`,
+  `tools → sandbox-windows` (sólo en Windows; no depende de ningún otro crate de Krampsta). Sin
   ciclos. Sólo `ui` y `app` dependen de Rune; la UI nunca depende de `providers`, `tools`, `store`,
   `mcp`, `browser` ni `terminal` (los conoce por los contratos de `agent`).
 
@@ -107,8 +110,9 @@ Errores que ya costaron tiempo, con su arreglo. Añade aquí el siguiente, en un
 
 ## Código
 
-- Rust 2024, `unsafe` prohibido. `Result` para lo que pueda fallar; sin `unwrap`/`expect` fuera
-  de tests; errores con `thiserror` y mensajes que un usuario pueda leer; nunca tragues un `Err`.
+- Rust 2024, `unsafe` prohibido (salvo en `krampsta-sandbox-windows`, que llama a Win32).
+  `Result` para lo que pueda fallar; sin `unwrap`/`expect` fuera de tests; errores con
+  `thiserror` y mensajes que un usuario pueda leer; nunca tragues un `Err`.
 - Presta por defecto; clona sólo si hace falta la propiedad. Despacho estático salvo polimorfismo
   en tiempo de ejecución. Async: ningún `Mutex` vivo a través de un `.await`; trabajo bloqueante
   a `spawn_blocking`; canales acotados salvo razón escrita.

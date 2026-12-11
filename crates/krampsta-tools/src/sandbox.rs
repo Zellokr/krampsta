@@ -1,18 +1,22 @@
 //! Commands' sandbox: they read and run anything, but write only in the project, its Cargo build
-//! folder, the temporary folders, `/dev` and the usual tool caches (`~/.cargo`, `~/.rustup`,
-//! `~/.cache`, `~/.npm`), plus what the user adds in `permissions.json`. The sandbox builds the
-//! shell command itself ([`start`]), so each system confines it its own way:
+//! folder, the temporary folders and the usual tool caches (`~/.cargo`, `~/.rustup`, `~/.cache`,
+//! `~/.npm`), plus what the user adds in `permissions.json`. The caller prepares the shell
+//! command (folder, environment) and [`start`] starts it, so each system confines it its own way:
 //!
 //! - Linux: the shell starts from a thread confined with Landlock, which the shell and everything
 //!   it starts inherit. No `pre_exec` (that would need `unsafe`): the restriction is applied to a
 //!   thread made for the spawn, which then ends. It also sets `no_new_privs`, so `sudo` and other
-//!   setuid programs can't raise privileges inside it. A kernel without Landlock runs the command
-//!   unconfined, and `commands.log` says so.
+//!   setuid programs can't raise privileges inside it. `/dev` is writable too. A kernel without
+//!   Landlock runs the command unconfined, and `commands.log` says so.
 //! - macOS: the shell runs under `/usr/bin/sandbox-exec` with a Seatbelt profile that denies every
-//!   write but those folders (by their real path: `/tmp` is `/private/tmp`), plus the cache folder
-//!   beside `$TMPDIR` that clang and Apple's tools use. Without `sandbox-exec` the command runs
-//!   unconfined, and `commands.log` says so.
-//! - Windows has no sandbox yet: confining a process there needs Win32 calls (`unsafe`).
+//!   write but those folders (by their real path: `/tmp` is `/private/tmp`), `/dev`, and the cache
+//!   folder beside `$TMPDIR` that clang and Apple's tools use. Without `sandbox-exec` the command
+//!   runs unconfined, and `commands.log` says so.
+//! - Windows: `krampsta-sandbox-windows` starts the shell with a write-restricted token, and each
+//!   folder grants its own SID the right to write (see that crate). The temporary folder is one
+//!   of the commands' own (`%TEMP%\krampsta-sandbox`, as `TEMP` and `TMP`), not the user's, and
+//!   npm's cache is `%LOCALAPPDATA%\npm-cache`. The registry (HKCU) isn't writable either. If the
+//!   token can't be made, the command runs unconfined, and `commands.log` says so.
 //!
 //! ```json
 //! { "sandbox": { "enabled": true, "writable": ["~/.gradle", "/opt/tools/state"] } }
@@ -23,10 +27,8 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
-use crate::command::shell;
-
 /// Whether this system has a sandbox for commands.
-pub const SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos"));
+pub const SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos", windows));
 
 /// The user's sandbox settings (`sandbox` in `permissions.json`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,13 +59,7 @@ impl SandboxRules {
 
 /// How confined a command ran, for `commands.log`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(target_os = "linux"),
-    expect(
-        dead_code,
-        reason = "only Landlock enforces part of a sandbox; Windows has none, so every command runs `Off`"
-    )
-)]
+#[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "only Landlock enforces part of a sandbox"))]
 pub enum Confinement {
     /// Every restriction asked for holds.
     Full,
@@ -86,53 +82,149 @@ impl Confinement {
     }
 }
 
+/// The user's folders the sandbox needs: the home folder (tool caches), the cache folder, and
+/// Krampsta's config folder (on Windows, the folders' SIDs). Tests leave them out, so their
+/// commands don't touch the user's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Places {
+    pub home: Option<PathBuf>,
+    pub cache: Option<PathBuf>,
+    pub config: Option<PathBuf>,
+}
+
+impl Places {
+    pub fn user() -> Places {
+        Places {
+            home: dirs::home_dir(),
+            cache: dirs::cache_dir(),
+            config: dirs::config_dir().map(|d| d.join("krampsta")),
+        }
+    }
+}
+
 /// Where a command may write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sandbox {
+    /// The project first, then the other folders.
     writable: Vec<PathBuf>,
+    /// The commands' own temporary folder (`TEMP`, `TMP`).
+    #[cfg(windows)]
+    temp: Option<PathBuf>,
+    /// The file that keeps the folders' SIDs.
+    #[cfg(windows)]
+    sids: Option<PathBuf>,
 }
 
 impl Sandbox {
     /// The sandbox for a command in `root` (and building in `cargo_target`), or `None` when
     /// the user turned it off or this system has none.
-    pub fn for_command(root: &Path, cargo_target: Option<&Path>, rules: &SandboxRules) -> Option<Sandbox> {
+    pub fn for_command(
+        root: &Path,
+        cargo_target: Option<&Path>,
+        rules: &SandboxRules,
+        places: &Places,
+    ) -> Option<Sandbox> {
         if !rules.enabled || !SUPPORTED {
             return None;
         }
-        let home = dirs::home_dir();
+        let mut writable = vec![root.to_owned()];
+        writable.extend(cargo_target.map(Path::to_owned));
+        if let Some(home) = &places.home {
+            writable.extend([".cargo", ".rustup", ".npm", ".cache"].map(|d| home.join(d)));
+        }
+        writable.extend(rules.writable.iter().map(|w| expand(w, places.home.as_deref())));
+        Some(Sandbox::with_system_folders(writable, places))
+    }
+
+    /// A sandbox that writes only in `writable` (the project first).
+    #[cfg_attr(not(test), expect(dead_code, reason = "tests confine commands to their own folders"))]
+    pub fn writing_in(writable: Vec<PathBuf>) -> Sandbox {
+        #[cfg(windows)]
+        {
+            let mut writable = writable;
+            let temp = commands_temp();
+            writable.extend(temp.clone());
+            Sandbox { writable, temp, sids: None }
+        }
+        #[cfg(not(windows))]
+        Sandbox { writable }
+    }
+
+    /// Adds the temporary folders, `/dev` and the cache folder.
+    #[cfg(not(windows))]
+    fn with_system_folders(mut writable: Vec<PathBuf>, places: &Places) -> Sandbox {
         let temp = std::env::temp_dir();
-        let mut writable = vec![root.to_owned(), "/tmp".into(), "/var/tmp".into(), "/dev".into()];
         // macOS: clang's module cache and Apple's tools write beside `$TMPDIR` (`…/T` and `…/C`).
         if cfg!(target_os = "macos") && temp.file_name() == Some("T".as_ref()) {
             writable.extend(temp.parent().map(|p| p.join("C")));
         }
-        writable.push(temp);
-        writable.extend(cargo_target.map(Path::to_owned));
-        writable.extend(dirs::cache_dir());
-        if let Some(home) = &home {
-            writable.extend([".cargo", ".rustup", ".npm", ".cache"].map(|d| home.join(d)));
-        }
-        writable.extend(rules.writable.iter().map(|w| expand(w, home.as_deref())));
-        Some(Sandbox::writing_in(writable))
+        writable.extend([temp, "/tmp".into(), "/var/tmp".into(), "/dev".into()]);
+        writable.extend(places.cache.clone());
+        Sandbox { writable }
     }
 
-    /// A sandbox that writes only in `writable`.
-    pub fn writing_in(writable: Vec<PathBuf>) -> Sandbox {
-        Sandbox { writable }
+    /// Adds the commands' own temporary folder and npm's cache. Not the user's temporary
+    /// folder, nor the whole cache folder: they hold everything else's files, and the first
+    /// grant would walk them all.
+    #[cfg(windows)]
+    fn with_system_folders(mut writable: Vec<PathBuf>, places: &Places) -> Sandbox {
+        let temp = commands_temp();
+        writable.extend(temp.clone());
+        writable.extend(places.cache.as_ref().map(|c| c.join("npm-cache")));
+        Sandbox { writable, temp, sids: places.config.as_ref().map(|c| c.join("sandbox-sids.json")) }
     }
 }
 
-/// Starts the shell running `command`, confined by `sandbox` if any: `spawn` gets the command
-/// to start (the shell's, or the sandbox's around it), adds its folder, environment and pipes,
-/// and starts it.
-pub fn start<T: Send>(
+/// The commands' own temporary folder on Windows, `%TEMP%\krampsta-sandbox`, made if missing.
+/// They need one they can write in: Windows PowerShell checks its language mode by writing a
+/// script there, and without it runs "constrained" (no `[Console]::OutputEncoding = …`).
+#[cfg(windows)]
+fn commands_temp() -> Option<PathBuf> {
+    let temp = std::env::temp_dir().join("krampsta-sandbox");
+    match std::fs::create_dir_all(&temp) {
+        Ok(()) => Some(temp),
+        Err(e) => {
+            eprintln!("krampsta: no temporary folder for commands ({}): {e}", temp.display());
+            None
+        }
+    }
+}
+
+/// What `start`'s `spawn` makes. On Windows the sandbox starts a confined command itself, not
+/// through `spawn`, and turns it into the same thing.
+pub trait Spawned: Sized {
+    #[cfg(windows)]
+    fn restricted(started: std::io::Result<crate::restricted::Started>) -> Self;
+}
+
+#[cfg(not(windows))]
+impl<T> Spawned for T {}
+
+#[cfg(windows)]
+impl Spawned for std::io::Result<Box<dyn process_wrap::std::ChildWrapper>> {
+    fn restricted(started: std::io::Result<crate::restricted::Started>) -> Self {
+        started.map(|s| Box::new(crate::restricted::StdChild::from(s)) as Box<dyn process_wrap::std::ChildWrapper>)
+    }
+}
+
+#[cfg(windows)]
+impl Spawned for std::io::Result<Box<dyn process_wrap::tokio::ChildWrapper>> {
+    fn restricted(started: std::io::Result<crate::restricted::Started>) -> Self {
+        let child = started.and_then(crate::restricted::TokioChild::try_from)?;
+        Ok(Box::new(child))
+    }
+}
+
+/// Starts `cmd` (the shell, its folder and environment set), confined by `sandbox` if any:
+/// `spawn` adds the pipes and starts it, or what the sandbox put around it.
+pub fn start<T: Spawned + Send>(
     sandbox: Option<&Sandbox>,
-    command: &str,
+    cmd: Command,
     spawn: impl FnOnce(Command) -> T + Send,
 ) -> Result<(T, Confinement), String> {
     match sandbox {
-        Some(sandbox) => confined(&sandbox.writable, command, spawn),
-        None => Ok((spawn(shell(command)), Confinement::Off)),
+        Some(sandbox) => confined(sandbox, cmd, spawn),
+        None => Ok((spawn(cmd), Confinement::Off)),
     }
 }
 
@@ -148,15 +240,15 @@ fn expand(path: &str, home: Option<&Path>) -> PathBuf {
 /// beneath `writable` (the folders that exist). Only that thread is confined, and it ends.
 #[cfg(target_os = "linux")]
 fn confined<T: Send>(
-    writable: &[PathBuf],
-    command: &str,
+    sandbox: &Sandbox,
+    cmd: Command,
     spawn: impl FnOnce(Command) -> T + Send,
 ) -> Result<(T, Confinement), String> {
     std::thread::scope(|scope| {
         scope
             .spawn(|| {
-                let confinement = landlock(writable);
-                (spawn(shell(command)), confinement)
+                let confinement = landlock(&sandbox.writable);
+                (spawn(cmd), confinement)
             })
             .join()
             .map_err(|_| "the sandboxed start of the command failed".to_owned())
@@ -188,29 +280,61 @@ fn landlock(writable: &[PathBuf]) -> Confinement {
 #[cfg(target_os = "macos")]
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
-/// Starts the shell under `sandbox-exec`, with a profile that writes only beneath `writable`.
+/// Starts the shell under `sandbox-exec`, with a profile that writes only beneath `writable`,
+/// keeping the command's folder and environment.
 #[cfg(target_os = "macos")]
 fn confined<T: Send>(
-    writable: &[PathBuf],
-    command: &str,
+    sandbox: &Sandbox,
+    cmd: Command,
     spawn: impl FnOnce(Command) -> T + Send,
 ) -> Result<(T, Confinement), String> {
-    let shell = shell(command);
     if !Path::new(SANDBOX_EXEC).exists() {
-        return Ok((spawn(shell), Confinement::Unavailable));
+        return Ok((spawn(cmd), Confinement::Unavailable));
     }
     let mut sandboxed = Command::new(SANDBOX_EXEC);
-    sandboxed.arg("-p").arg(profile(writable)).arg(shell.get_program()).args(shell.get_args());
+    sandboxed.arg("-p").arg(profile(&sandbox.writable)).arg(cmd.get_program()).args(cmd.get_args());
+    for (name, value) in cmd.get_envs() {
+        match value {
+            Some(value) => sandboxed.env(name, value),
+            None => sandboxed.env_remove(name),
+        };
+    }
+    if let Some(dir) = cmd.get_current_dir() {
+        sandboxed.current_dir(dir);
+    }
     Ok((spawn(sandboxed), Confinement::Full))
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+/// Starts the shell with a write-restricted token. When the token can't be made (the project's
+/// permissions can't be changed), it runs unconfined, as without Landlock on Linux.
+#[cfg(windows)]
+fn confined<T: Spawned>(
+    sandbox: &Sandbox,
+    cmd: Command,
+    spawn: impl FnOnce(Command) -> T,
+) -> Result<(T, Confinement), String> {
+    let Some((project, others)) = sandbox.writable.split_first() else {
+        return Ok((spawn(cmd), Confinement::Off));
+    };
+    match krampsta_sandbox_windows::prepare(project, others, sandbox.sids.as_deref()) {
+        Ok(token) => {
+            let started = crate::restricted::spawn(&token, &cmd, sandbox.temp.as_deref());
+            Ok((T::restricted(started), Confinement::Full))
+        }
+        Err(e) => {
+            eprintln!("krampsta: the command runs without a sandbox: {e}");
+            Ok((spawn(cmd), Confinement::Unavailable))
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn confined<T: Send>(
-    _: &[PathBuf],
-    command: &str,
+    _: &Sandbox,
+    cmd: Command,
     spawn: impl FnOnce(Command) -> T + Send,
 ) -> Result<(T, Confinement), String> {
-    Ok((spawn(shell(command)), Confinement::Off))
+    Ok((spawn(cmd), Confinement::Off))
 }
 
 /// The Seatbelt profile: everything allowed but writing, which only `writable` may. Seatbelt
@@ -246,9 +370,19 @@ mod tests {
     #[test]
     fn turned_off_there_is_no_sandbox() {
         let off = SandboxRules { enabled: false, writable: Vec::new() };
-        assert_eq!(Sandbox::for_command(Path::new("/p"), None, &off), None);
-        let on = Sandbox::for_command(Path::new("/p"), None, &SandboxRules::default());
+        assert_eq!(Sandbox::for_command(Path::new("/p"), None, &off, &Places::default()), None);
+        let on = Sandbox::for_command(Path::new("/p"), None, &SandboxRules::default(), &Places::default());
         assert_eq!(on.is_some(), SUPPORTED, "on where this system has a sandbox, and only there");
+    }
+
+    #[test]
+    fn the_project_comes_first_then_its_build_and_the_tool_caches() {
+        let places = Places { home: Some(PathBuf::from("/home/me")), cache: None, config: None };
+        let rules = SandboxRules { enabled: true, writable: vec!["~/.gradle".into()] };
+        let sandbox = Sandbox::for_command(Path::new("/p"), Some(Path::new("/t")), &rules, &places).unwrap();
+        let home = Path::new("/home/me");
+        assert_eq!(sandbox.writable[..3], [PathBuf::from("/p"), PathBuf::from("/t"), home.join(".cargo")]);
+        assert!(sandbox.writable.contains(&home.join(".gradle")));
     }
 
     #[test]
@@ -266,9 +400,9 @@ mod tests {
         let (project, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let sandbox = Sandbox::writing_in(vec![project.path().to_owned()]);
         let outside_file = outside.path().join("out.txt");
-        let script = format!("echo yes > in.txt; echo no > '{}'", outside_file.display());
-        let (output, confinement) =
-            start(Some(&sandbox), &script, |mut cmd| cmd.current_dir(project.path()).output()).unwrap();
+        let mut cmd = crate::command::shell(&format!("echo yes > in.txt; echo no > '{}'", outside_file.display()));
+        cmd.current_dir(project.path());
+        let (output, confinement) = start(Some(&sandbox), cmd, |mut cmd| cmd.output()).unwrap();
         if confinement == Confinement::Unavailable {
             eprintln!("this system can't confine commands; skipping");
             return;

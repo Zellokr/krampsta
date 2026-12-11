@@ -89,8 +89,13 @@ lee aquí la sección de lo que vayas a tocar.
   temporales, `/dev` y cachés de herramientas, más `sandbox.writable` de `permissions.json`. En
   Linux, Landlock: el shell se lanza desde un hilo restringido para eso, sin `pre_exec` ni
   `unsafe`, y lo heredan él y sus hijos; `no_new_privs`. En macOS, `sandbox-exec` con un perfil
-  Seatbelt que niega toda escritura salvo esas carpetas, por su ruta real. Windows, sin sandbox:
-  pide Win32 con `unsafe`), `git` (el diff frente a
+  Seatbelt que niega toda escritura salvo esas carpetas, por su ruta real. En Windows,
+  `krampsta-sandbox-windows` prepara un token *write-restricted* con un SID por carpeta (y les
+  da el ACE heredable que deja escribir) y lanza el shell con `CreateProcessAsUserW`; `restricted`
+  lo envuelve como un hijo de `process-wrap`, con pipes con nombre asíncronos —`ChildStdout` no
+  lee un pipe anónimo— y la carpeta de trabajo sin `\\?\`, que PowerShell 5.1 no acepta. Carpeta
+  temporal propia, `%TEMP%\krampsta-sandbox`: sin una en la que escribir, PowerShell se pone en
+  modo *ConstrainedLanguage*), `restricted` (Windows), `git` (el diff frente a
   `HEAD` para la vista «Git»: ejecuta `git`, sin consola, con topes), `guidance` (al abrir el
   proyecto lee su `AGENTS.md` de la raíz, con tope `MAX_RULES`, y lista las skills de
   `.agents/skills/*/SKILL.md` y `.claude/skills/` sólo por nombre, descripción y ruta; el modelo
@@ -482,9 +487,10 @@ Antes de ejecutar, `Toolbox::check` dice `Allow`, `Ask` o `Deny`. Con `Ask`, el 
 guarda la regla con `Toolbox::remember`. Las reglas viven en `permissions.json` (carpeta de
 configuración del usuario):
 
-- Sandbox (Linux y macOS): cada comando corre bajo Landlock o `sandbox-exec` salvo
-  `"sandbox": {"enabled": false}`; `commands.log` apunta cómo quedó (`on`, `partial`,
-  `unavailable on this system`, `off`). El
+- Sandbox: cada comando corre bajo Landlock (Linux), `sandbox-exec` (macOS) o un token
+  restringido (Windows) salvo `"sandbox": {"enabled": false}`; `commands.log` apunta cómo quedó
+  (`on`, `partial`, `unavailable on this system`, `off`). Los tests no usan las carpetas del
+  usuario (`sandbox::Places` vacío): sólo el proyecto temporal y la carpeta temporal propia. El
   sandbox no sustituye a los permisos: un comando sigue preguntando, y el modo yolo sólo deja de
   preguntar.
 - Comandos: `deny` gana y mira cada parte de un comando encadenado; una regla `*` de `allow` sólo

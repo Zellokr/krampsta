@@ -2314,6 +2314,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "krampsta-sandbox-windows"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "windows",
+]
+
+[[package]]
 name = "krampsta-store"
 version = "0.1.0"
 dependencies = [
@@ -2349,6 +2358,7 @@ dependencies = [
  "ignore",
  "krampsta-agent",
  "krampsta-core",
+ "krampsta-sandbox-windows",
  "landlock",
  "process-wrap",
  "reqwest",
