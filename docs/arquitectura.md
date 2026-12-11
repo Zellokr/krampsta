@@ -56,7 +56,9 @@ lee aquí la sección de lo que vayas a tocar.
   (por sesión, las 16 más recientes y 32 MiB como mucho) y las demás páginas se leen con su `cursor`
   sin recorrer otra vez; la huella de cada archivo con coincidencias (`stamp`: la edición propuesta,
   o tamaño y fecha) avisa si cambió), `edit` (`edit_file`, que
-  propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`), `checks`
+  propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`; cada tubería pasa
+  por `decode`, que la convierte a UTF-8 si empieza como UTF-16LE: marca de orden o ASCII con un nulo
+  tras cada carácter), `checks`
   (`run_checks`: pasos de comprobación como comandos, con las reglas, el sandbox y la copia de
   `run_command`; pregunta una vez por todos y «siempre» guarda una regla por comando; el informe
   lo escribe y lo lee `krampsta_agent::checks`, con el id en `outputs` de la salida de cada paso que

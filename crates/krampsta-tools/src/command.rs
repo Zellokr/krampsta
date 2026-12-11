@@ -211,14 +211,24 @@ fn shell(command: &str) -> Command {
     cmd
 }
 
-/// A thread that reads `pipe` in 8 KB chunks into `tx` until it closes.
+/// A thread that reads `pipe` in 8 KB chunks into `tx` until it closes, as UTF-8 (a Windows
+/// program's UTF-16 too: `decode`).
 fn reader(mut pipe: impl Read + Send + 'static, tx: mpsc::SyncSender<Vec<u8>>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut buf = vec![0; 8 * 1024];
+        let mut decoder = crate::decode::Decoder::default();
         while let Ok(n) = pipe.read(&mut buf) {
-            if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+            if n == 0 {
                 break;
             }
+            let text = decoder.push(&buf[..n]);
+            if !text.is_empty() && tx.send(text).is_err() {
+                return;
+            }
+        }
+        let rest = decoder.finish();
+        if !rest.is_empty() {
+            let _ = tx.send(rest);
         }
     })
 }
@@ -412,6 +422,25 @@ mod tests {
         let text = output.text(None);
         assert_eq!(outcome, Outcome::Exited(Some(0)));
         assert!(text.contains("# Krampsta — guía, ñandú"), "{text}");
+    }
+
+    #[test]
+    fn a_program_writing_utf16_reads_as_text_in_the_model_s_copy_and_on_screen() {
+        // As `bash.exe` (WSL) says it has no distribution: UTF-16LE, on stderr, and a failure.
+        let said = "Subsistema de Windows para Linux no tiene distribuciones instaladas.";
+        let command = if cfg!(windows) {
+            format!(
+                "$b = [Text.Encoding]::Unicode.GetBytes(\"{said}`r`n\"); \
+                 [Console]::OpenStandardError().Write($b, 0, $b.Length); exit 1"
+            )
+        } else {
+            let bytes: String = said.bytes().map(|b| format!("\\{b:03o}\\000")).collect();
+            format!("printf '{bytes}\\012\\000' >&2; exit 1")
+        };
+        let (text, outcome, streamed) = run_it(&command, None, &CancellationToken::new());
+        assert_eq!(outcome, Outcome::Exited(Some(1)));
+        assert!(!text.contains('\0') && text.contains(said), "{text:?}");
+        assert!(streamed.contains(said), "{streamed:?}");
     }
 
     #[test]

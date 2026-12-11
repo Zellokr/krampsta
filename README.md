@@ -123,7 +123,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   se abre Krampsta) con `list_files`, `search` y `read_file`, y cada llamada aparece como tarjeta
   plegable en el chat. Para cambiar código usa `edit_file`, que sólo **propone**: nada se
   escribe hasta que lo aceptas en el panel de cambios. Con `run_command` ejecuta comandos en esa
-  carpeta (PowerShell en Windows, `sh` en el resto): la salida se ve en directo en la tarjeta, y
+  carpeta (PowerShell en Windows, `sh` en el resto): la salida se ve en directo en la tarjeta (la
+  de un programa de Windows que escribe en UTF-16, como el `bash` de WSL, también se lee como texto), y
   cada comando pide permiso (una vez, siempre o denegar) salvo que lo cubra una regla de
   `permissions.json`, en la carpeta de configuración (`%APPDATA%\krampsta` en Windows). Lo que se
   ejecuta queda en `commands.log`. El modelo recibe el principio y el final de la salida (8 KB y

@@ -11,6 +11,7 @@ mod check_plans;
 mod checks;
 mod command;
 mod commit;
+mod decode;
 mod edit;
 mod fetch;
 mod git;
