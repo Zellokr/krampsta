@@ -115,6 +115,17 @@ impl Session {
         self.active_run
     }
 
+    /// The id the next message will get. A copy of the session elsewhere (a remote session's,
+    /// `krampsta-remote`) numbers from it too, so both name the same message the same way.
+    pub fn next_message_id(&self) -> MessageId {
+        MessageId(self.next_message)
+    }
+
+    /// Numbers new messages from `next` on, unless that would reuse an id the session has.
+    pub fn number_from(&mut self, next: MessageId) {
+        self.next_message = self.next_message.max(next.0);
+    }
+
     /// Counts the active run's tokens against `model` of `provider` (call it right after
     /// [`submit`](Self::submit)). The run's end forgets it.
     pub fn bill_to(&mut self, provider: &str, model: &str) {
@@ -571,5 +582,16 @@ mod tests {
         assert_eq!(s.preview(), None);
         s.push_message(MessageRole::User, "first line\nsecond");
         assert_eq!(s.preview(), Some("first line"));
+    }
+
+    #[test]
+    fn numbering_goes_on_from_another_copy_and_never_reuses_an_id() {
+        let mut s = Session::new(SessionId(1));
+        s.push_message(MessageRole::User, "one");
+        assert_eq!(s.next_message_id(), MessageId(2));
+        s.number_from(MessageId(9));
+        assert_eq!(s.push_message(MessageRole::User, "two"), MessageId(9));
+        s.number_from(MessageId(3));
+        assert_eq!(s.next_message_id(), MessageId(10), "an older number is ignored");
     }
 }

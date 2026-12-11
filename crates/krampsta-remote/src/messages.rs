@@ -1,0 +1,212 @@
+//! Every message of the protocol, named by `type`. A request that wants an answer carries an
+//! `id` the client picks; the server's answer (or `error`) repeats it. What a session does on
+//! its own (its events, the list changing) arrives without one, to every client attached.
+
+use serde::{Deserialize, Serialize};
+
+use crate::wire::{WireEvent, WireSession, WireStatus};
+
+/// What the app sends a server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientMsg {
+    /// The first message: the protocol version the client speaks, and what it is ("Krampsta
+    /// 0.1.0"). The server answers with its own [`ServerMsg::Hello`], or `error` and closes.
+    Hello { version: u32, client: String },
+    /// The server's sessions ([`ServerMsg::Sessions`]). The list comes again on its own each
+    /// time it changes.
+    List { id: String },
+    /// Starts a session in `folder`, a path on the server's machine (`~/code/app` works).
+    /// Answered with [`ServerMsg::Opened`].
+    Open {
+        id: String,
+        folder: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+    },
+    /// Follows `session`: answered with [`ServerMsg::Snapshot`], then each of its events.
+    Attach { id: String, session: u64 },
+    /// Stops following `session`. Its agent goes on.
+    Detach { session: u64 },
+    /// The person's message: starts a run in `session` with the model `selection` names, or,
+    /// with `command`, runs the text as a command in its folder (`!cargo test`). Answered with
+    /// [`ServerMsg::Started`].
+    Prompt {
+        id: String,
+        session: u64,
+        text: String,
+        /// Pictures attached, PNGs as base64.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<String>,
+        selection: Selection,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        command: bool,
+    },
+    /// Writes to the run working in `session`, read before its next step. Answered with
+    /// [`ServerMsg::Done`], or `error` when no run works (send it as a prompt then).
+    Steer { id: String, session: u64, text: String },
+    /// Asks the run working in `session` to stop: it ends with its `cancelled` event.
+    Cancel { session: u64 },
+    /// Decides on a call that asked ([`WireEvent::ApprovalRequested`]). The first answer from
+    /// any client wins.
+    Approve { session: u64, run: u64, call: String, decision: Decision },
+    /// Answers a question the model asked ([`WireEvent::QuestionAsked`]); `None`: skipped.
+    Reply {
+        session: u64,
+        run: u64,
+        call: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answer: Option<String>,
+    },
+    /// Writes a proposed change the person accepted (or part of one): `content` goes to `path`
+    /// of the session's folder if it still holds `expected` (`None`: it must not exist).
+    /// Answered with [`ServerMsg::Done`], or `error` saying why nothing was written.
+    Write {
+        id: String,
+        session: u64,
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<String>,
+        content: String,
+    },
+    /// Turns the session's yolo mode on or off.
+    SetYolo { session: u64, on: bool },
+    /// Ends `session`: its run stops and it leaves the list. Answered with [`ServerMsg::Done`].
+    Close { id: String, session: u64 },
+    /// The providers the server's machine can run ([`ServerMsg::Providers`]).
+    Providers { id: String },
+}
+
+/// What a call that asked may be told. `yolo` never comes from a client: a session's yolo
+/// mode is the server's to apply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Decision {
+    Deny,
+    Once,
+    Always,
+}
+
+impl From<Decision> for krampsta_agent::Decision {
+    fn from(d: Decision) -> Self {
+        match d {
+            Decision::Deny => krampsta_agent::Decision::Deny,
+            Decision::Once => krampsta_agent::Decision::Once,
+            Decision::Always => krampsta_agent::Decision::Always,
+        }
+    }
+}
+
+/// The model a run uses: a provider of the server's machine, one of its models (`None`: the
+/// provider's default) and how hard it thinks (`None`: the model's default).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Selection {
+    pub provider: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+}
+
+/// What a server sends the app.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerMsg {
+    /// The answer to the client's hello: the protocol version, the server's build and the
+    /// machine's name, as it calls itself.
+    Hello {
+        version: u32,
+        server: String,
+        machine: String,
+    },
+    /// Every session, newest first: the answer to `list` (with its `id`), and again on its own
+    /// whenever one starts, ends, changes status or title.
+    Sessions {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        sessions: Vec<SessionInfo>,
+    },
+    Opened {
+        id: String,
+        session: u64,
+    },
+    /// A session whole, for the client that attached: then come its events.
+    Snapshot {
+        id: String,
+        session: WireSession,
+        /// What still waits on the person: approvals asked and questions not answered, and the
+        /// changes proposed and not yet written or rejected, as the events that asked.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pending: Vec<WireEvent>,
+    },
+    /// One step of a run in a session the client follows.
+    Event {
+        session: u64,
+        event: WireEvent,
+    },
+    /// A prompt took: its run.
+    Started {
+        id: String,
+        run: u64,
+    },
+    /// A request that needs no other answer was done.
+    Done {
+        id: String,
+    },
+    Providers {
+        id: String,
+        providers: Vec<Provider>,
+    },
+    /// A request failed (`id` names it), or the connection can't go on (no `id`; the server
+    /// closes it). `message` is for the person to read.
+    Error {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        message: String,
+    },
+}
+
+/// One session in the server's list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionInfo {
+    pub session: u64,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    pub status: WireStatus,
+    /// Something waits on the person (an approval, a question).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
+    /// Its last line worth showing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+}
+
+/// A provider of the server's machine, as its pickers show it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Provider {
+    pub id: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
+    /// Why it can't run yet there ("needs OPENAI_API_KEY"); `None` when it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<String>,
+    #[serde(default)]
+    pub reasoning_effort: bool,
+    #[serde(default)]
+    pub images: bool,
+}
+
+impl From<&krampsta_agent::Provider> for Provider {
+    fn from(p: &krampsta_agent::Provider) -> Self {
+        Provider {
+            id: p.id.clone(),
+            label: p.label.clone(),
+            default_model: p.default_model.clone(),
+            missing: p.missing.clone(),
+            reasoning_effort: p.reasoning_effort,
+            images: p.images,
+        }
+    }
+}

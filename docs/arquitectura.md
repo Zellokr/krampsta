@@ -164,6 +164,12 @@ lee aquí la sección de lo que vayas a tocar.
   por defecto y los 16 ANSI para el tema, el resto exactos) y `keys` (cada tecla como los bytes de
   xterm: flechas según el modo de cursor, pegado entre corchetes si el programa lo pidió).
   `tests/real.rs` lo prueba con la shell de la máquina. No depende de Rune.
+- `crates/krampsta-remote` — el protocolo entre Krampsta y un `krampsta-server` en otra máquina
+  (`docs/remote.md`): `ClientMsg` y `ServerMsg`, una línea JSON por mensaje (`encode`, `decode`,
+  `read` con tope `MAX_LINE`, `check_version`). Tipos de cable propios (`wire.rs`: `WireEvent`
+  para cada `AgentEvent`, `WireSession` para una sesión entera con su ejecución activa y su
+  numeración), con conversión en los dos sentidos, para que `krampsta-core` cambie sin romper el
+  protocolo ni dependa de serde. No depende de Rune.
 - `crates/krampsta-store` — historial en disco: `FileStore` (implementa `SessionStore` de
   `krampsta-agent`; un JSON por sesión, escrito por un hilo propio, de forma atómica; las imágenes
   de los mensajes, en `images/<sesión>-<mensaje>.png`, escritas una vez), `load` (lectura
