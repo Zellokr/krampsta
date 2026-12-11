@@ -284,7 +284,7 @@ impl Workspace {
             let (mut output, outcome, confinement) =
                 command::run(project, &one, target.as_deref(), sandbox.as_ref(), call)?;
             let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-            self.log(&command, args.pending, call.approval, &outcome, &confinement);
+            self.log(&command, args.pending, call.approval, &outcome.describe(), &confinement);
             let failed = outcome != Outcome::Exited(Some(0));
             // All of it (up to the cap), whether or not the model's copy left out its middle.
             let (text, cut) = output.whole.take().unwrap_or_else(|| (output.text(None), false));

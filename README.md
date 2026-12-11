@@ -130,7 +130,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   24 KB); si un comando imprime más, la salida entera (hasta 4 MB por comando y 16 MB en total, sólo
   en memoria) se guarda para la sesión que lo lanzó, y el agente lee el tramo omitido por líneas o
   busca en él con `command_output` (por tandas: la respuesta dice desde qué línea seguir), sin
-  volver a ejecutarlo. Para saber cómo está el repositorio no necesita un
+  volver a ejecutarlo. Un proceso largo, como el servidor de desarrollo del proyecto, lo deja
+  corriendo en **segundo plano** (`background: true`, con el mismo permiso que cualquier comando):
+  responde con lo primero que imprime y un número con el que `command_output` lee lo que lleva
+  impreso, por páginas, y `stop_command` lo para con todo lo que arrancó. Como mucho cuatro a la
+  vez; se paran solos al cerrar el proyecto o Krampsta. Para saber cómo está el repositorio no necesita un
   comando: `git_status` le da, sin pedir permiso, la rama, cuánto va por delante o por detrás de
   su upstream y los archivos del proyecto preparados, sin preparar, sin seguimiento o en conflicto,
   más los cambios que propuso y aún no están en disco. Sólo lee. Leer un archivo de secretos (`.env`, claves `*.pem`, `id_rsa`,

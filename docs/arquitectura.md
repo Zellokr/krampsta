@@ -56,7 +56,14 @@ lee aquí la sección de lo que vayas a tocar.
   (por sesión, las 16 más recientes y 32 MiB como mucho) y las demás páginas se leen con su `cursor`
   sin recorrer otra vez; la huella de cada archivo con coincidencias (`stamp`: la edición propuesta,
   o tamaño y fecha) avisa si cambió), `edit` (`edit_file`, que
-  propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`), `checks`
+  propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`),
+  `background` (`run_command` con `background: true`: el servidor de desarrollo o un watcher, con
+  las mismas reglas, sandbox y registro que un comando, sin tiempo límite; responde con su primera
+  salida, cuando calla tras imprimir o a los 10 s, y un id del mismo contador que `outputs`;
+  `command_output` lee lo que lleva impreso, las últimas 4 MiB con números de línea absolutos, y
+  `stop_command` lo para sin pedir permiso; sólo la sesión que lo arrancó lo lee o lo para; como
+  mucho 4 a la vez; arranca con el `process-wrap` de tokio, `KillOnDrop`, para que en Windows el
+  job muera aunque Krampsta caiga, y soltar el `Workspace` los para), `checks`
   (`run_checks`: pasos de comprobación como comandos, con las reglas, el sandbox y la copia de
   `run_command`; pregunta una vez por todos y «siempre» guarda una regla por comando; el informe
   lo escribe y lo lee `krampsta_agent::checks`, con el id en `outputs` de la salida de cada paso que
