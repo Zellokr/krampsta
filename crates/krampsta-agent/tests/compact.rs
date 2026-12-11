@@ -98,7 +98,10 @@ fn the_run_gets_the_summary_instead_of_what_it_covers() {
 
     let seen = engine.seen.lock().unwrap();
     assert_eq!(seen.len(), 2);
-    assert!(seen[0][1].content.ends_with("Krampsta: answer 18"), "the transcript ends before the kept turn");
+    let asked = &seen[0][1].content;
+    assert!(asked.starts_with("<conversation>\n"), "the transcript between markers: {asked}");
+    assert!(asked.contains("Krampsta: answer 18\n</conversation>"), "the transcript ends before the kept turn");
+    assert!(asked.ends_with("no results it doesn't contain."), "then the ask again: {asked}");
     let run = &seen[1];
     let summary = run.iter().position(|m| m.role == MessageRole::Summary).unwrap();
     assert_eq!(run[summary].content, "We sped up the parser.");

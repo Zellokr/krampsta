@@ -79,13 +79,21 @@ impl Fill {
     }
 }
 
-/// A conversation as notes for the summary request: who said or did what, in order.
+/// A conversation as notes for the summary request: who said or did what, in order, after the
+/// request the run is for ([`pin`](Self::pin)), which a cut never takes.
 #[derive(Default)]
 pub struct Transcript {
+    pinned: String,
     out: String,
 }
 
 impl Transcript {
+    /// The request the run is for, first and always whole (up to a quarter of the notes): a
+    /// summary that lost it once had to say the task was "in the omitted part".
+    pub fn pin(&mut self, text: &str) {
+        self.pinned = format!("The request this run is for:\n{text}");
+    }
+
     pub fn push(&mut self, who: &str, text: &str) {
         if text.is_empty() {
             return;
@@ -115,8 +123,19 @@ impl Transcript {
         self.out.is_empty()
     }
 
-    /// The notes, their newest `max` bytes if they are longer.
+    /// The notes in about `max` bytes: the pinned request (its start, if it takes more than a
+    /// quarter), then the newest part of the rest.
     pub fn finish(mut self, max: usize) -> String {
+        let mut pinned = std::mem::take(&mut self.pinned);
+        if pinned.len() > max / 4 {
+            let mut end = max / 4;
+            while !pinned.is_char_boundary(end) {
+                end -= 1;
+            }
+            pinned.truncate(end);
+            pinned.push_str(" […]");
+        }
+        let max = max.saturating_sub(pinned.len());
         if self.out.len() > max {
             let mut cut = self.out.len() - max;
             while !self.out.is_char_boundary(cut) {
@@ -124,7 +143,7 @@ impl Transcript {
             }
             self.out.replace_range(..cut, "[the oldest part of the conversation is left out]\n");
         }
-        self.out
+        if pinned.is_empty() { self.out } else { format!("{pinned}\n\n{}", self.out) }
     }
 }
 
@@ -174,5 +193,22 @@ mod tests {
         let text = notes.finish(100);
         assert!(text.starts_with("[the oldest part"));
         assert!(text.ends_with("Krampsta: done"));
+    }
+
+    #[test]
+    fn a_cut_never_takes_the_pinned_request() {
+        let mut notes = Transcript::default();
+        notes.pin("read these 8 files");
+        notes.push("Result", &"x".repeat(5000));
+        notes.push("Krampsta", "done");
+        let text = notes.finish(400);
+        assert!(text.starts_with("The request this run is for:\nread these 8 files\n\n[the oldest part"), "{text}");
+        assert!(text.ends_with("Krampsta: done") && text.len() < 500, "{}", text.len());
+
+        let mut notes = Transcript::default();
+        notes.pin(&"ñ".repeat(1000));
+        notes.push("Krampsta", "done");
+        let text = notes.finish(400);
+        assert!(text.contains(" […]\n\n") && text.ends_with("Krampsta: done"), "a long request keeps its start");
     }
 }

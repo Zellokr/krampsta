@@ -138,17 +138,48 @@ fn a_run_near_the_window_llama_cpp_reports_is_summed_up_before_it_overflows() {
     assert!(!is_summary_request(&first) && !is_summary_request(&second));
     assert!(is_summary_request(&summary), "900 of 1000 tokens: summed up before the third request");
     let transcript = summary["messages"][1]["content"].as_str().unwrap();
-    assert!(transcript.contains("User: check") && transcript.contains("Tool call: look {}"), "{transcript}");
-    assert_eq!(summaries(&events), [("RUN SO FAR".to_owned(), PROMPT)], "the summary goes before the prompt");
+    // The request first, whole whatever is cut; then the steps, between markers.
+    assert!(transcript.starts_with("<conversation>\nThe request this run is for:\ncheck\n\n"), "{transcript}");
+    assert!(transcript.contains("Tool call: look {}") && transcript.contains("</conversation>"), "{transcript}");
+    assert_eq!(summaries(&events), [("RUN SO FAR".to_owned(), PROMPT)], "the chat shows it before the prompt");
 
-    // Instructions, the summary, the prompt, and the last step as it was.
+    // Instructions, the request with what was done for it after it, and the last step as it was:
+    // with the summary before the request, a model started the request over.
     let messages = last["messages"].as_array().unwrap();
     let roles: Vec<&str> = messages.iter().map(|m| m["role"].as_str().unwrap()).collect();
-    assert_eq!(roles, ["system", "system", "user", "assistant", "tool"]);
-    assert!(messages[1]["content"].as_str().unwrap().ends_with("RUN SO FAR"));
-    assert_eq!(messages[2]["content"], "check");
-    assert_eq!(messages[3]["tool_calls"][0]["id"], "call_2");
+    assert_eq!(roles, ["system", "user", "assistant", "tool"]);
+    let prompt = messages[1]["content"].as_str().unwrap();
+    assert!(prompt.starts_with("check\n\n[Krampsta: the context filled up partway"), "{prompt}");
+    assert!(prompt.ends_with("]\n\nRUN SO FAR"), "{prompt}");
+    assert_eq!(messages[2]["tool_calls"][0]["id"], "call_2");
     assert!(!last.to_string().contains("call_1"), "the first step is in the summary only");
+}
+
+#[test]
+fn a_second_summary_replaces_the_first_after_the_request() {
+    let replies = vec![
+        look("call_1", 300),
+        look("call_2", 900),
+        says("FIRST"),
+        look("call_3", 300),
+        look("call_4", 900),
+        says("SECOND"),
+        says("Done."),
+    ];
+    let (url, bodies) = serve(Some(1000), replies);
+    let (result, events) = run(url);
+    assert_eq!(result, Ok(()));
+    let bodies: Vec<Value> = (0..7).map(|_| next(&bodies)).collect();
+    let second = &bodies[5];
+    assert!(is_summary_request(second));
+    let transcript = second["messages"][1]["content"].as_str().unwrap();
+    assert!(transcript.contains("The request this run is for:\ncheck\n\n"), "{transcript}");
+    assert!(transcript.contains("Earlier summary: FIRST"), "the first summary goes into the second: {transcript}");
+    assert!(!transcript.contains("[Krampsta: the context filled up"), "{transcript}");
+    let prompt = bodies[6]["messages"][1]["content"].as_str().unwrap();
+    assert!(prompt.starts_with("check\n\n[Krampsta:") && prompt.ends_with("SECOND"), "{prompt}");
+    assert_eq!(prompt.matches("[Krampsta:").count(), 1, "one note, the newest summary: {prompt}");
+    assert_eq!(summaries(&events).len(), 2);
 }
 
 const TOO_LONG: &str = r#"{"error":{"code":400,"message":"request (80024 tokens) exceeds the available context size (65536 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":80024,"n_ctx":65536}}"#;
@@ -166,7 +197,7 @@ fn a_request_the_server_refuses_as_too_long_is_summed_up_and_sent_again() {
     assert_eq!(summaries(&events).len(), 1);
     // All the run did was that step: it goes in the summary too.
     let roles: Vec<&str> = again["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
-    assert_eq!(roles, ["system", "system", "user"]);
+    assert_eq!(roles, ["system", "user"], "the summary goes in the request's message");
 }
 
 #[test]

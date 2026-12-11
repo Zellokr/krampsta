@@ -474,7 +474,12 @@ tokens (`Fill`: los de entrada y salida que contó la anterior más lo añadido 
 bytes por token). Pasado el 80 % de la ventana, `openai/fit.rs` resume todo menos las
 instrucciones, el prompt y el último paso (si es pequeño y no es lo único hecho) con
 `compact::during_run`, que emite `Compacted` antes del prompt de la ejecución, y sigue con
-instrucciones + resumen + prompt + último paso. Si aun así el servidor responde que no cabe
+instrucciones + prompt (con el resumen detrás, tras `PROGRESS`) + último paso. El orden importa:
+con el resumen delante, Qwen4 volvía a empezar la petición tras cada resumen (probado con
+llama.cpp a 16 K: 8 archivos, 28 lecturas y 163 s antes; 10 y 39 s después). El texto para el
+resumen lleva la petición fijada arriba (`Transcript::pin`, nunca se recorta) y va entre
+`<conversation>` y la orden de resumir, que prohíbe inventar resultados: sin eso, un resumen
+siguió el formato «Tool call / Result» y se inventó archivos. Si aun así el servidor responde que no cabe
 (`HttpError::ContextFull` → `AgentError::ContextFull`: `exceed_context_size_error` de llama.cpp,
 `context_length_exceeded` de OpenAI), resume y reintenta una vez; sin nada que resumir, el error
 queda. La petición del resumen no lleva herramientas, así que nunca se compacta a sí misma. Los

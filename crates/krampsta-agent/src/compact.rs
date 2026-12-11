@@ -30,7 +30,18 @@ working in the user's project, so Krampsta can carry on without it. Keep: what t
 decisions or preferences they stated; what was done and what was found, with the exact paths, names, commands \
 and errors that matter; changes proposed and whether they were accepted; what is still open. Leave out \
 greetings and anything the work no longer needs. Write it as plain notes, in the language of the conversation, \
-in at most about 400 words. Don't answer or continue the conversation: only sum it up.";
+in at most about 400 words. Don't answer or continue the conversation: only sum it up. Use only what it shows: \
+never write tool calls, results or file contents it doesn't have.";
+
+/// How the conversation goes to the summary request: between markers, then the ask again, so a
+/// model that tends to carry on a transcript ("Tool call: …", "Result: …") sums it up instead
+/// (one did, inventing the results of reads it never made).
+fn summary_request(transcript: &str) -> String {
+    format!(
+        "<conversation>\n{transcript}\n</conversation>\n\nWrite the summary of the conversation above now, as \
+         notes. Only what it shows: no new tool calls, no results it doesn't contain."
+    )
+}
 
 /// The message the summary goes in before (the first one kept whole), when the conversation is
 /// long enough to sum up and has something before the kept turns to sum up.
@@ -126,8 +137,10 @@ pub async fn summarize(
         // Its own: what the user writes meanwhile is for the run, not for the summary.
         Default::default(),
     );
-    let history =
-        vec![Message::new(MessageId(0), MessageRole::System, SUMMARY_PROMPT), Message::user(MessageId(1), transcript)];
+    let history = vec![
+        Message::new(MessageId(0), MessageRole::System, SUMMARY_PROMPT),
+        Message::user(MessageId(1), summary_request(&transcript)),
+    ];
     let request = RunRequest { session: ctx.session(), run: ctx.run(), history, effort: None };
     // Its own task, as the run's: a panic in the engine is an error here, not a lost run.
     let result = match handle.spawn(engine.run(request, hidden)).await {
