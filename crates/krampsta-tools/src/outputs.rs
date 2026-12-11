@@ -159,7 +159,9 @@ fn search(lines: &[&str], query: &str, offset: usize, limit: usize, out: &mut St
             "({total} lines hold it in all{here}; {shown} shown, {} left. Read on with this query and offset {next})\n",
             from_here - shown
         )),
-        (_, _, None) if shown < total => out.push_str(&format!("({total} lines hold it in all; none after these)\n")),
+        (_, _, None) if shown < total => {
+            out.push_str(&format!("({total} lines hold it in all{here}; {shown} shown, none after these)\n"))
+        }
         _ => {}
     }
 }
@@ -213,7 +215,7 @@ mod tests {
             if next.is_none() {
                 assert!(
                     answer.contains("   133: kept line 133")
-                        && answer.ends_with("(19 lines hold it in all; none after these)\n"),
+                        && answer.ends_with("(19 lines hold it in all, 1 from line 133; 1 shown, none after these)\n"),
                     "{answer}"
                 );
             }
