@@ -208,14 +208,10 @@ impl Background {
             return Err("stopped".into());
         }
         let handle = self.handle()?;
-        let start = || {
+        let (spawned, confinement) = crate::sandbox::start(sandbox, command, |cmd| {
             let _runtime = handle.enter();
-            spawn(project, command)
-        };
-        let (spawned, confinement) = match sandbox {
-            Some(sandbox) => sandbox.spawn(start)?,
-            None => (start(), Confinement::Off),
-        };
+            spawn(cmd, project)
+        })?;
         let mut child = spawned.map_err(|e| format!("the command could not start: {e}"))?;
         let lines = Shared::default();
         lock(&lines).open = 2;
@@ -404,9 +400,9 @@ fn first_answer(process: &Process) -> String {
     out
 }
 
-/// Starts `command`'s shell in the project folder as a process tree killed whole when dropped.
-fn spawn(project: &Project, command: &str) -> std::io::Result<Box<dyn ChildWrapper>> {
-    let mut cmd = crate::command::shell(command);
+/// Starts `cmd` (the shell, maybe in its sandbox) in the project folder as a process tree killed
+/// whole when dropped.
+fn spawn(mut cmd: std::process::Command, project: &Project) -> std::io::Result<Box<dyn ChildWrapper>> {
     crate::command::hide_model_keys(&mut cmd);
     cmd.current_dir(project.root()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut wrapped = CommandWrap::from(tokio::process::Command::from(cmd));

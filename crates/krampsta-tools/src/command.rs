@@ -76,6 +76,11 @@ pub fn spec() -> krampsta_agent::ToolSpec {
              temporary folders and tool caches (~/.cargo, ~/.cache, ~/.npm); writing anywhere else \
              fails with \"Permission denied\", and sudo doesn't work. Say so instead of working \
              around it."
+        } else if cfg!(target_os = "macos") {
+            " Unless the user turned it off, it runs in a sandbox: it writes only in the project, \
+             temporary folders and tool caches (~/.cargo, ~/.cache, ~/.npm, ~/Library/Caches); \
+             writing anywhere else fails with \"Operation not permitted\". Say so instead of \
+             working around it."
         } else {
             ""
         }
@@ -134,11 +139,8 @@ pub fn run(
     if call.cancel.is_cancelled() {
         return Ok((Output::default(), Outcome::Stopped, Confinement::Off));
     }
-    let start = || spawn(project, &args.command, cargo_target);
-    let (started, confinement) = match sandbox {
-        Some(sandbox) => sandbox.spawn(start)?,
-        None => (start(), Confinement::Off),
-    };
+    let (started, confinement) =
+        crate::sandbox::start(sandbox, &args.command, |cmd| spawn(cmd, project, cargo_target))?;
     let mut child = started.map_err(|e| format!("the command could not start: {e}"))?;
     let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(64);
     let readers = [child.stdout().take().map(|p| reader(p, tx.clone())), child.stderr().take().map(|p| reader(p, tx))];
@@ -214,8 +216,8 @@ pub(crate) fn hide_model_keys(cmd: &mut Command) {
     }
 }
 
-fn spawn(project: &Project, command: &str, cargo_target: Option<&Path>) -> std::io::Result<Box<dyn ChildWrapper>> {
-    let mut cmd = shell(command);
+/// Starts `cmd` (the shell, maybe in its sandbox) in the project folder as a process tree.
+fn spawn(mut cmd: Command, project: &Project, cargo_target: Option<&Path>) -> std::io::Result<Box<dyn ChildWrapper>> {
     hide_model_keys(&mut cmd);
     if let Some(target) = cargo_target {
         cmd.env("CARGO_TARGET_DIR", target);
@@ -433,7 +435,7 @@ mod tests {
         assert_eq!(said.trim(), "[][][kept]", "the keys are gone, the rest of the environment stays");
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_sandboxed_command_writes_in_the_project_and_nowhere_else() {
         let (dir, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -447,12 +449,13 @@ mod tests {
         let args = Args { command, timeout_ms: None, pending: false, background: false };
         let (text, outcome, confinement) = run(&project, &args, None, Some(&sandbox), &call).unwrap();
         if confinement == Confinement::Unavailable {
-            eprintln!("Landlock is not available here; skipping");
+            eprintln!("this system can't confine commands; skipping");
             return;
         }
         assert_eq!(confinement, Confinement::Full);
         assert!(text.contains("in"), "{text}");
-        assert!(text.to_ascii_lowercase().contains("permission denied"), "{text}");
+        let said = text.to_ascii_lowercase();
+        assert!(said.contains("permission denied") || said.contains("operation not permitted"), "{text}");
         assert_ne!(outcome, Outcome::Exited(Some(0)));
         assert!(dir.path().join("inside.txt").exists() && !target.exists());
     }

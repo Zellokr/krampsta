@@ -18,7 +18,7 @@
 //! { "tools": { "allow": ["mcp__github__get_*"], "deny": ["mcp__github__delete_repo"] } }
 //! ```
 //!
-//! `sandbox` sets where commands may write on Linux (see `sandbox.rs`).
+//! `sandbox` sets where commands may write on Linux and macOS (see `sandbox.rs`).
 
 use std::path::{Path, PathBuf};
 
