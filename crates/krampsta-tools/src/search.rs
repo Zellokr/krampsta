@@ -38,6 +38,8 @@ const MAX_LINE_CHARS: usize = 300;
 
 #[derive(Deserialize)]
 pub struct Args {
+    /// Needed for a new search; a page read with `cursor` doesn't take one.
+    #[serde(default)]
     pattern: String,
     /// The folder (or file) to search; the whole project by default.
     #[serde(default)]
@@ -215,7 +217,7 @@ pub fn run(
         return page(&found, args.page, Some(cursor), changed);
     }
     if args.pattern.is_empty() {
-        return Err("the pattern is empty".into());
+        return Err("pass a pattern to search for, or the cursor an earlier page gave to read another page".into());
     }
     if args.context > MAX_CONTEXT {
         return Err(format!("context must be between 0 and {MAX_CONTEXT}"));
@@ -573,6 +575,23 @@ mod tests {
         assert!(past.unwrap_err().contains("3 pages"));
         let other = search_in(&p, &searches, SessionId(2), "", |a| a.cursor = Some(cursor)).unwrap_err();
         assert!(other.starts_with("no search with cursor 1 is kept for this session"), "{other}");
+    }
+
+    #[test]
+    fn a_page_read_with_the_cursor_needs_no_pattern() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "hit\n".repeat(MAX_MATCHES + 1)).unwrap();
+        let p = Project::open(dir.path()).unwrap();
+        let searches = Searches::default();
+        let first = search_in(&p, &searches, SessionId(1), "hit", |_| {}).unwrap();
+        let read = |json: &str| {
+            let args: Args = serde_json::from_str(json).unwrap();
+            run(&p, &Pending::default(), &searches, SessionId(1), args, &CancellationToken::new())
+        };
+        let second = read(&format!(r#"{{"cursor": {}, "page": 2}}"#, cursor_of(&first))).unwrap();
+        assert!(second.ends_with("(Page 2 of 2: matching lines 201–201 of 201.)"), "{second}");
+        let neither = read("{}").unwrap_err();
+        assert!(neither.starts_with("pass a pattern to search for, or the cursor"), "{neither}");
     }
 
     #[test]

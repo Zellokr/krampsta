@@ -518,7 +518,7 @@ fn specs() -> Arc<[ToolSpec]> {
             json!({
                 "type": "object",
                 "properties": {
-                    "pattern": {"type": "string", "description": "The regex (or text, with literal) to find."},
+                    "pattern": {"type": "string", "description": "The regex (or text, with literal) to find. Needed unless cursor is given."},
                     "path": {"type": "string", "description": "Folder or file to search, relative to the root. Default: the whole project."},
                     "literal": {"type": "boolean", "description": "Match the pattern as plain text. Default: false."},
                     "glob": {"type": "string", "description": "Only files matching this glob, such as `*.rs` or `src/**/*.ts`."},
@@ -526,9 +526,8 @@ fn specs() -> Arc<[ToolSpec]> {
                     "context": {"type": "integer", "minimum": 0, "maximum": 10, "description": "Lines before and after each match. Default: 0. Matches use ':', context uses '-'."},
                     "paths_only": {"type": "boolean", "description": "List matching paths only, once per file. Ignores context. Default: false."},
                     "page": {"type": "integer", "minimum": 1, "description": "Which page of 200 matches to read. Default: 1."},
-                    "cursor": {"type": "integer", "minimum": 1, "description": "The cursor an earlier page gave: reads that search's page without running it again (the other arguments are then ignored). Its pages show the files as they were when it ran, and say if one with matches changed since."}
-                },
-                "required": ["pattern"]
+                    "cursor": {"type": "integer", "minimum": 1, "description": "The cursor an earlier page gave: reads that search's page without running it again: give only cursor and page. Its pages show the files as they were when it ran, and say if one with matches changed since."}
+                }
             }),
         ),
         run_command,
