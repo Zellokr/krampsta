@@ -4,17 +4,22 @@
 //!
 //! Each file is streamed once by one thread. Context is collected in the same pass, and only
 //! files with hits are sorted.
+//!
+//! A search with more than one page is kept for its session ([`Searches`]): its other pages are
+//! read with the cursor the first one gives, without walking the project again.
 
-use std::collections::HashSet;
-use std::path::Path;
+use std::collections::{HashSet, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use grep_regex::RegexMatcherBuilder;
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkContext, SinkMatch};
 use ignore::WalkState;
 use ignore::overrides::OverrideBuilder;
 use krampsta_agent::CancellationToken;
+use krampsta_core::SessionId;
 use serde::Deserialize;
 
 use crate::edit::Pending;
@@ -53,9 +58,9 @@ pub struct Args {
     /// Which page of [`MAX_MATCHES`] matches, from 1.
     #[serde(default)]
     page: Option<usize>,
-    /// The snapshot an earlier page gave: a different one now means the files changed.
+    /// The cursor an earlier page gave: another page of that search, without running it again.
     #[serde(default)]
-    snapshot: Option<String>,
+    cursor: Option<u32>,
 }
 
 const MAX_CONTEXT: usize = 10;
@@ -63,6 +68,77 @@ const MAX_CONTEXT: usize = 10;
 struct Hits {
     path: String,
     lines: Vec<(u64, bool, String)>,
+    /// The file as it was when searched ([`stamp`]), to tell later whether it changed.
+    file: PathBuf,
+    stamp: u64,
+}
+
+/// What a search found, sorted by path, and how: what its pages are cut from.
+pub struct Found {
+    hits: Vec<Hits>,
+    context: usize,
+    paths_only: bool,
+    /// It didn't stop at [`MAX_FOUND`].
+    complete: bool,
+}
+
+impl Found {
+    fn matches(&self) -> usize {
+        self.hits.iter().map(|h| h.lines.iter().filter(|(_, matched, _)| *matched).count()).sum()
+    }
+
+    fn bytes(&self) -> usize {
+        self.hits.iter().map(|h| h.path.len() + h.lines.iter().map(|(_, _, t)| t.len() + 16).sum::<usize>()).sum()
+    }
+}
+
+/// The searches kept for their cursors: the newest, in memory, by session.
+#[derive(Default)]
+pub struct Searches(Mutex<Kept>);
+
+#[derive(Default)]
+struct Kept {
+    next: u32,
+    searches: VecDeque<(u32, SessionId, Arc<Found>)>,
+}
+
+/// The most searches kept, and the most text all of them hold: past either, the oldest go.
+const KEPT_SEARCHES: usize = 16;
+const KEPT_BYTES: usize = 32 * 1024 * 1024;
+
+impl Searches {
+    fn keep(&self, session: SessionId, found: Found) -> (u32, Arc<Found>) {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.next += 1;
+        let cursor = kept.next;
+        let found = Arc::new(found);
+        kept.searches.push_back((cursor, session, found.clone()));
+        let mut bytes: usize = kept.searches.iter().map(|(_, _, f)| f.bytes()).sum();
+        while kept.searches.len() > KEPT_SEARCHES || (kept.searches.len() > 1 && bytes > KEPT_BYTES) {
+            if let Some((_, _, gone)) = kept.searches.pop_front() {
+                bytes -= gone.bytes();
+            }
+        }
+        (cursor, found)
+    }
+
+    fn get(&self, session: SessionId, cursor: u32) -> Option<Arc<Found>> {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.searches.iter().find(|(c, s, _)| *c == cursor && *s == session).map(|(_, _, f)| f.clone())
+    }
+}
+
+/// A file as it is now: a pending edit's text, or its size and time on disk.
+fn stamp(overlay: &Overlay, file: &Path) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    match overlay.get(file) {
+        Some(text) => (0u8, text).hash(&mut hasher),
+        None => match std::fs::metadata(file) {
+            Ok(m) => (1u8, m.len(), m.modified().ok()).hash(&mut hasher),
+            Err(_) => 2u8.hash(&mut hasher),
+        },
+    }
+    hasher.finish()
 }
 
 struct Collect<'a> {
@@ -122,7 +198,22 @@ impl Sink for Collect<'_> {
     }
 }
 
-pub fn run(project: &Project, pending: &Pending, args: Args, cancel: &CancellationToken) -> Result<String, String> {
+pub fn run(
+    project: &Project,
+    pending: &Pending,
+    searches: &Searches,
+    session: SessionId,
+    args: Args,
+    cancel: &CancellationToken,
+) -> Result<String, String> {
+    if let Some(cursor) = args.cursor {
+        let found = searches.get(session, cursor).ok_or_else(|| {
+            format!("no search with cursor {cursor} is kept for this session (only the latest are): search again")
+        })?;
+        let overlay = Overlay::new(project, pending, cancel)?;
+        let changed = found.hits.iter().filter(|h| stamp(&overlay, &h.file) != h.stamp).count();
+        return page(&found, args.page, Some(cursor), changed);
+    }
     if args.pattern.is_empty() {
         return Err("the pattern is empty".into());
     }
@@ -167,7 +258,9 @@ pub fn run(project: &Project, pending: &Pending, args: Args, cancel: &Cancellati
         };
         // An unreadable file is skipped, as ripgrep does by default.
         if result.is_ok() && sink.last_match.is_some() {
-            let hits = Hits { path: project.show(path), lines: sink.lines };
+            // Stamped once searched: a change after it shows on a later page.
+            let stamp = stamp(&overlay, path);
+            let hits = Hits { path: project.show(path), lines: sink.lines, file: path.to_owned(), stamp };
             found.lock().unwrap_or_else(PoisonError::into_inner).push(hits);
         }
     };
@@ -228,44 +321,38 @@ pub fn run(project: &Project, pending: &Pending, args: Args, cancel: &Cancellati
     }
     found.sort_unstable_by(|a, b| a.path.cmp(&b.path));
     let complete = count.load(Ordering::Relaxed) < MAX_FOUND;
-    page(&found, &args, context, complete)
-}
-
-/// What the files' matches were when a search ran: the same search over the same files gives
-/// the same snapshot, so a different one on a later page means they changed.
-fn snapshot(found: &[Hits]) -> String {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut hasher = DefaultHasher::new();
-    for hits in found {
-        hits.path.hash(&mut hasher);
-        hits.lines.hash(&mut hasher);
+    let found = Found { hits: found, context, paths_only: args.paths_only, complete };
+    if found.matches() <= MAX_MATCHES {
+        return page(&found, args.page, None, 0);
     }
-    format!("{:016x}", hasher.finish())
+    // More than a page: kept, so the others are read without walking again.
+    let (cursor, found) = searches.keep(session, found);
+    page(&found, args.page, Some(cursor), 0)
 }
 
-/// The page `args.page` asks for of `found` (sorted by path): [`MAX_MATCHES`] matches, each with
-/// its context, a file's path heading its lines on every page they reach; then where the rest are.
-fn page(found: &[Hits], args: &Args, context: usize, complete: bool) -> Result<String, String> {
+/// Page `number` of `found`: [`MAX_MATCHES`] matches, each with its context, a file's path heading
+/// its lines on every page they reach; then where the rest are, and how many files changed since.
+fn page(found: &Found, number: Option<usize>, cursor: Option<u32>, changed: usize) -> Result<String, String> {
     use std::fmt::Write as _;
-    let total: usize = found.iter().map(|h| h.lines.iter().filter(|(_, matched, _)| *matched).count()).sum();
+    let total = found.matches();
     let pages = total.div_ceil(MAX_MATCHES).max(1);
-    let number = args.page.unwrap_or(1);
+    let number = number.unwrap_or(1);
     if number == 0 || number > pages {
         let s = if pages == 1 { "" } else { "s" };
         return Err(format!("there is no page {number}: this search has {pages} page{s}"));
     }
-    let now = snapshot(found);
-    let mut out = String::new();
-    if let Some(then) = args.snapshot.as_deref().map(str::trim).filter(|t| !t.is_empty() && *t != now) {
+    let (context, mut out) = (found.context, String::new());
+    if changed > 0 {
         let _ = writeln!(
             out,
-            "(The files changed since the page that gave snapshot {then}: matches may have moved between \
-             pages. This page is from the files as they are now, snapshot {now}.)\n"
+            "({changed} of the {} files with matches changed since this search ran: its pages show them as \
+             they were then, and miss files that match only now. Search again to see them as they are.)\n",
+            found.hits.len()
         );
     }
     let (first, last) = ((number - 1) * MAX_MATCHES, (number * MAX_MATCHES).min(total));
     let mut seen = 0;
-    for hits in found {
+    for hits in &found.hits {
         // This file's matches on the page, by line number.
         let mut on_page = Vec::new();
         for (line, matched, _) in &hits.lines {
@@ -281,7 +368,7 @@ fn page(found: &[Hits], args: &Args, context: usize, complete: bool) -> Result<S
         }
         out.push_str(&hits.path);
         out.push('\n');
-        if args.paths_only {
+        if found.paths_only {
             continue;
         }
         let near = |line: u64| on_page.iter().any(|m| m.abs_diff(line) <= context as u64);
@@ -295,17 +382,18 @@ fn page(found: &[Hits], args: &Args, context: usize, complete: bool) -> Result<S
             previous = Some(*line);
         }
     }
-    let unit = if args.paths_only { "matching paths" } else { "matching lines" };
+    let unit = if found.paths_only { "matching paths" } else { "matching lines" };
     if pages > 1 {
         let _ = write!(out, "\n(Page {number} of {pages}: {unit} {}–{last} of {total}", first + 1);
         if number < pages {
-            let _ = write!(out, "; read on with page: {} and snapshot: \"{now}\"", number + 1);
-        } else {
-            let _ = write!(out, "; snapshot: \"{now}\"");
+            let _ = write!(out, "; read on with page: {}", number + 1);
+            if let Some(cursor) = cursor {
+                let _ = write!(out, " and cursor: {cursor}");
+            }
         }
         out.push_str(".)");
     }
-    if !complete {
+    if !found.complete {
         let _ = write!(
             out,
             "\n(Stopped at {MAX_FOUND} {unit}: there are more, and which ones were found can change from \
@@ -343,6 +431,17 @@ mod tests {
     }
 
     fn search(p: &Project, pattern: &str, f: impl FnOnce(&mut Args)) -> Result<String, String> {
+        search_in(p, &Searches::default(), SessionId(1), pattern, f)
+    }
+
+    /// A search that keeps what it finds in `searches`, for `session`.
+    fn search_in(
+        p: &Project,
+        searches: &Searches,
+        session: SessionId,
+        pattern: &str,
+        f: impl FnOnce(&mut Args),
+    ) -> Result<String, String> {
         let mut args = Args {
             pattern: pattern.into(),
             path: None,
@@ -352,10 +451,10 @@ mod tests {
             context: 0,
             paths_only: false,
             page: None,
-            snapshot: None,
+            cursor: None,
         };
         f(&mut args);
-        run(p, &Pending::default(), args, &CancellationToken::new())
+        run(p, &Pending::default(), searches, session, args, &CancellationToken::new())
     }
 
     #[test]
@@ -402,7 +501,7 @@ mod tests {
         let p = Project::open(dir.path()).unwrap();
         let out = search(&p, "hit", |_| {}).unwrap();
         assert_eq!(out.lines().filter(|l| l.ends_with(": hit")).count(), MAX_MATCHES);
-        assert!(out.contains(&format!("of {MAX_FOUND}; read on with page: 2")), "{out}");
+        assert!(out.contains(&format!("of {MAX_FOUND}; read on with page: 2 and cursor: 1.)")), "{out}");
         assert!(out.ends_with("narrow the pattern, path or glob.)"));
     }
 
@@ -420,66 +519,105 @@ mod tests {
         found
     }
 
-    fn snapshot_of(out: &str) -> String {
-        out.split("snapshot: \"").nth(1).and_then(|s| s.split('"').next()).unwrap().to_owned()
+    /// The cursor a page says to read on with.
+    fn cursor_of(out: &str) -> u32 {
+        out.split("cursor: ").nth(1).and_then(|s| s.split('.').next()).unwrap().parse().unwrap()
     }
 
     #[test]
-    fn pages_are_stable_cover_every_match_once_and_repeat_the_path() {
+    fn pages_read_with_the_cursor_cover_every_match_once_without_searching_again() {
         let dir = tempfile::tempdir().unwrap();
         // Many files, for the threads to race over: the pages mustn't depend on it.
         for f in 0..30 {
             std::fs::write(dir.path().join(format!("f{f:02}.txt")), "hit\nmiss\n".repeat(17)).unwrap();
         }
         let p = Project::open(dir.path()).unwrap();
-        let first = search(&p, "hit", |_| {}).unwrap();
-        assert!(first.contains("(Page 1 of 3: matching lines 1–200 of 510; read on with page: 2"), "{first}");
+        let searches = Searches::default();
+        let first = search_in(&p, &searches, SessionId(1), "hit", |_| {}).unwrap();
+        assert!(
+            first.ends_with("(Page 1 of 3: matching lines 1–200 of 510; read on with page: 2 and cursor: 1.)"),
+            "{first}"
+        );
         assert_eq!(first, search(&p, "hit", |_| {}).unwrap(), "the same search, the same page");
-        let token = snapshot_of(&first);
+        let cursor = cursor_of(&first);
+        // Gone from disk: a page read with the cursor comes from what the search found, not a new walk.
+        for f in 0..30 {
+            std::fs::remove_file(dir.path().join(format!("f{f:02}.txt"))).unwrap();
+        }
         let mut all = matches(&first);
+        let mut pages = Vec::new();
         for n in 2..=3 {
-            let out = search(&p, "hit", |a| {
+            let out = search_in(&p, &searches, SessionId(1), "", |a| {
                 a.page = Some(n);
-                a.snapshot = Some(token.clone());
+                a.cursor = Some(cursor);
             })
             .unwrap();
-            assert!(!out.contains("files changed"), "{out}");
             all.extend(matches(&out));
+            pages.push(out);
         }
         assert_eq!(all.len(), 510);
         let unique: HashSet<_> = all.iter().collect();
         assert_eq!(unique.len(), 510, "no match twice");
         assert!(all.windows(2).all(|w| w[0] <= w[1]), "in path order across pages");
         // f11.txt's 17 matches start on page 1 (11 × 17 = 187) and go on to page 2, under its path.
-        let second = search(&p, "hit", |a| a.page = Some(2)).unwrap();
-        assert!(second.starts_with("f11.txt\n"), "{second}");
-        assert!(search(&p, "hit", |a| a.page = Some(4)).unwrap_err().contains("3 pages"));
+        let second = &pages[0];
+        assert!(second.starts_with("(30 of the 30 files with matches changed since this search ran"), "{second}");
+        assert!(second.contains("\n\nf11.txt\n"), "{second}");
+        assert!(second.ends_with("matching lines 201–400 of 510; read on with page: 3 and cursor: 1.)"), "{second}");
+        assert!(pages[1].ends_with("(Page 3 of 3: matching lines 401–510 of 510.)"), "{}", pages[1]);
+
+        let past = search_in(&p, &searches, SessionId(1), "", |a| {
+            a.page = Some(4);
+            a.cursor = Some(cursor);
+        });
+        assert!(past.unwrap_err().contains("3 pages"));
+        let other = search_in(&p, &searches, SessionId(2), "", |a| a.cursor = Some(cursor)).unwrap_err();
+        assert!(other.starts_with("no search with cursor 1 is kept for this session"), "{other}");
     }
 
     #[test]
-    fn a_page_says_when_the_files_changed_and_keeps_context_across_its_edges() {
+    fn a_page_says_when_a_file_changed_and_keeps_context_across_its_edges() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.txt"), "before\nhit\nafter\n".repeat(MAX_MATCHES + 1)).unwrap();
-        let p = Project::open(dir.path()).unwrap();
-        let first = search(&p, "hit", |a| a.context = 1).unwrap();
-        let token = snapshot_of(&first);
         std::fs::write(dir.path().join("b.txt"), "hit\n").unwrap();
-        let second = search(&p, "hit", |a| {
-            a.context = 1;
+        let p = Project::open(dir.path()).unwrap();
+        let searches = Searches::default();
+        let first = search_in(&p, &searches, SessionId(1), "hit", |a| a.context = 1).unwrap();
+        let page_two = |a: &mut Args| {
             a.page = Some(2);
-            a.snapshot = Some(token.clone());
-        })
-        .unwrap();
-        assert!(
-            second.starts_with(&format!("(The files changed since the page that gave snapshot {token}")),
-            "{second}"
-        );
+            a.cursor = Some(cursor_of(&first));
+        };
+        let same = search_in(&p, &searches, SessionId(1), "", page_two).unwrap();
+        assert!(!same.contains("changed since"), "{same}");
         // The page's first match (the 201st) keeps the line before it.
         assert!(
-            second.contains(&format!("a.txt\n{:>6}- before\n{:>6}: hit\n", 3 * MAX_MATCHES + 1, 3 * MAX_MATCHES + 2)),
-            "{second}"
+            same.starts_with(&format!("a.txt\n{:>6}- before\n{:>6}: hit\n", 3 * MAX_MATCHES + 1, 3 * MAX_MATCHES + 2)),
+            "{same}"
         );
-        assert!(second.contains("b.txt\n     1: hit"));
-        assert!(second.contains("(Page 2 of 2: matching lines 201–202 of 202; snapshot: "));
+        assert!(same.contains("b.txt\n     1: hit"));
+        assert!(same.ends_with("(Page 2 of 2: matching lines 201–202 of 202.)"), "{same}");
+
+        std::fs::write(dir.path().join("b.txt"), "hit\nhit again\n").unwrap();
+        let changed = search_in(&p, &searches, SessionId(1), "", page_two).unwrap();
+        assert!(changed.starts_with("(1 of the 2 files with matches changed since this search ran"), "{changed}");
+        assert!(changed.contains("b.txt\n     1: hit\n") && !changed.contains("hit again"), "as it was: {changed}");
+    }
+
+    #[test]
+    fn only_the_newest_searches_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "hit\n".repeat(MAX_MATCHES + 1)).unwrap();
+        let p = Project::open(dir.path()).unwrap();
+        let searches = Searches::default();
+        let mut cursors = Vec::new();
+        for _ in 0..=KEPT_SEARCHES {
+            cursors.push(cursor_of(&search_in(&p, &searches, SessionId(1), "hit", |_| {}).unwrap()));
+        }
+        let read = |cursor| search_in(&p, &searches, SessionId(1), "", |a| a.cursor = Some(cursor));
+        assert!(read(cursors[0]).unwrap_err().contains("search again"), "the oldest went");
+        assert!(read(cursors[KEPT_SEARCHES]).is_ok());
+        // A search with a single page isn't kept: it has no cursor.
+        let one = search_in(&p, &searches, SessionId(1), "hit", |a| a.glob = Some("*.none".into())).unwrap();
+        assert!(!one.contains("cursor"), "{one}");
     }
 }

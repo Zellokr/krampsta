@@ -52,8 +52,10 @@ lee aquí la sección de lo que vayas a tocar.
   `list_files`, `update_plan` (de `krampsta_agent::plan`, sin permiso), `fetch` (`fetch_url`: una
   página http/https con el cliente bloqueante de `reqwest`, HTML a texto con `html2text`, topes de
   descarga y de salida, redirecciones sólo dentro del mismo sitio), `search` (crates de ripgrep: `ignore`, `grep-searcher`; reúne hasta `MAX_FOUND`
-  coincidencias, las ordena por ruta y da páginas de `MAX_MATCHES` con un `snapshot`, un hash de lo
-  encontrado, que en la página siguiente avisa si los archivos cambiaron), `edit` (`edit_file`, que
+  coincidencias, las ordena por ruta y da páginas de `MAX_MATCHES`; con más de una, guarda lo encontrado en `Searches`
+  (por sesión, las 16 más recientes y 32 MiB como mucho) y las demás páginas se leen con su `cursor`
+  sin recorrer otra vez; la huella de cada archivo con coincidencias (`stamp`: la edición propuesta,
+  o tamaño y fecha) avisa si cambió), `edit` (`edit_file`, que
   propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`), `checks`
   (`run_checks`: pasos de comprobación como comandos, con las reglas, el sandbox y la copia de
   `run_command`; pregunta una vez por todos y «siempre» guarda una regla por comando; el informe

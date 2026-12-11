@@ -80,6 +80,8 @@ pub struct Workspace {
     skills: Arc<[krampsta_agent::SkillRef]>,
     /// Commands' whole output, when the model's copy left the middle out (`command_output`).
     outputs: outputs::Outputs,
+    /// Searches with more than a page, for their cursors.
+    searches: search::Searches,
     /// The steps each `run_checks` call was asked about, which it then runs.
     asked_checks: checks::Asked,
 }
@@ -120,6 +122,7 @@ impl Workspace {
             guidance,
             skills,
             outputs: outputs::Outputs::default(),
+            searches: search::Searches::default(),
             asked_checks: checks::Asked::default(),
         })
     }
@@ -267,7 +270,8 @@ impl Toolbox for Workspace {
                 }
             }
             "list_files" => list::run(project, pending, parse(arguments)?, cancel).map(ToolOutput::from),
-            "search" => search::run(project, pending, parse(arguments)?, cancel).map(ToolOutput::from),
+            "search" => search::run(project, pending, &self.searches, call.session, parse(arguments)?, cancel)
+                .map(ToolOutput::from),
             "edit_file" => edit::run(project, pending, parse(arguments)?),
             "run_command" => self.run_command(&parse(arguments)?, call),
             checks::TOOL => self.run_checks(&parse(arguments)?, arguments, call),
@@ -522,7 +526,7 @@ fn specs() -> Arc<[ToolSpec]> {
                     "context": {"type": "integer", "minimum": 0, "maximum": 10, "description": "Lines before and after each match. Default: 0. Matches use ':', context uses '-'."},
                     "paths_only": {"type": "boolean", "description": "List matching paths only, once per file. Ignores context. Default: false."},
                     "page": {"type": "integer", "minimum": 1, "description": "Which page of 200 matches to read. Default: 1."},
-                    "snapshot": {"type": "string", "description": "The snapshot the previous page gave: if the files changed since, the page says so."}
+                    "cursor": {"type": "integer", "minimum": 1, "description": "The cursor an earlier page gave: reads that search's page without running it again (the other arguments are then ignored). Its pages show the files as they were when it ran, and say if one with matches changed since."}
                 },
                 "required": ["pattern"]
             }),
