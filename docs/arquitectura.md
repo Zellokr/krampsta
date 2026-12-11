@@ -497,6 +497,15 @@ fotogramas: `krampsta --scene streaming --frames 16 --start 0.05 --out DIR --str
 280,140,470,200 --every 1 --cols 2`; una captura suelta no enseña animaciones.
 `KRAMPSTA_TRACE_PACE=1` registra métricas de ritmo por fotograma en stderr, sin contenido.
 
+La conversación es una lista virtual (`virtual_rows` en `views/chat.rs`): sólo se construyen los
+mensajes cerca de la pantalla, cada fila con la clave de su mensaje (`keys::message`), medida al
+construirse y estimada (`ROW_ESTIMATE`) hasta entonces. Con 2 002 mensajes, un commit pasó de
+33,1 ms a 0,93 ms (`--release`, `tests/virtual_transcript.rs`, test ignorado que lo mide). Lo que
+la fila no alcanza va fuera: el menú abierto de un mensaje lo pinta `menus::message_overlay`
+(la fila lleva sólo su disparador), y «trabajando» y el error de la ejecución van tras la lista.
+Saltar a algo dentro de una fila sin construir se pide como `"fila/marca"` (la línea de tiempo:
+`keys::message(id)/keys::tool(id)`), que construye la fila primero.
+
 ## Permisos, en detalle
 
 Antes de ejecutar, `Toolbox::check` dice `Allow`, `Ask` o `Deny`. Con `Ask`, el contexto emite

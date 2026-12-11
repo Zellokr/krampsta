@@ -1,6 +1,8 @@
 //! A conversation pane: one session's transcript and the composer under it.
 
-use krampsta_core::{AgentStatus, MessageRole, Session, SessionId};
+use std::borrow::Cow;
+
+use krampsta_core::{AgentStatus, MessageId, MessageRole, Session, SessionId};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, ScrollBar, ScrollBarStyle};
 
@@ -74,39 +76,35 @@ fn jump_to_latest(id: SessionId, k: &Kit) -> El {
 
 fn transcript(s: &KrampstaApp, session: &Session, k: &Kit, layer: &mut Vec<El>) -> El {
     let running = session.status.is_running();
-    // Streaming while its run writes it, and after, until the pace has shown all of it.
-    let streaming_id = session
-        .messages
-        .last()
-        .filter(|m| {
-            m.role == MessageRole::Assistant
-                && ((running && m.run == session.active_run()) || s.is_pacing(session.id, m.id))
-        })
-        .map(|m| m.id);
+    let (id, dark) = (session.id, k.dark);
+    // Virtual: only the messages near the screen are built and laid out, so a session of
+    // thousands costs a commit what one of a few dozen does. A row is keyed by its message
+    // (what the timeline and the tests reach it by, built or not), its height measured once
+    // built and estimated until then. Messages are only added at the end, but for a rewind.
     // A growth stack: a message that grows (streaming) eases to its new height instead of
     // jumping, and the view pinned to the bottom follows it. The word-fade edge draws the text as
     // it comes out, unclipped, each word fading in: the feather edges clip the row at its eased
     // height, which hid each new line until the height caught up (text came out a line at a time).
-    let mut list = col()
+    let messages = col()
         .key(keys::TRANSCRIPT)
         .role("log")
         .label("Conversation")
         .w_full()
-        .max_w(s.chat_width.column())
         .gap(24.0)
         .growth(GrowthSpec { spring: rune::GROWTH, edge: rune::edge::WORD_FADE })
-        .children(session.messages.iter().enumerate().map(|(i, m)| {
-            let streaming = Some(m.id) == streaming_id;
-            // A reply to a `!command` is that command's output, not the agent's.
-            let asked = session.messages[..i].iter().rev().find(|p| p.role == MessageRole::User);
-            let by_user = m.role == MessageRole::Assistant
-                && asked.is_some_and(|p| krampsta_agent::command::parse(&p.content).is_some());
-            let view = message::view(s, session.id, m, streaming, by_user, k);
-            let row = menus::message(s, session, m, view, k, layer);
-            if streaming { row.streaming(true) } else { row.arrives_whole() }
-        }));
+        .virtual_rows_append_only()
+        .virtual_rows(
+            session.messages.len(),
+            ROW_ESTIMATE,
+            move |s: &KrampstaApp, i| {
+                s.session(id).and_then(|x| x.messages.get(i)).map_or(Cow::Borrowed(""), |m| keys::message(m.id).into())
+            },
+            move |s: &KrampstaApp, i| message_row(s, id, i, theme::kit(dark)),
+        );
+    menus::message_overlay(s, session, k, layer);
+    let mut list = col().w_full().max_w(s.chat_width.column()).gap(24.0).child(messages);
     // Running, but the assistant hasn't started its message yet: show that it's working.
-    if running && streaming_id.is_none() {
+    if running && streaming(s, session).is_none() {
         list = list.child(waiting(k));
     }
     match &session.status {
@@ -117,6 +115,34 @@ fn transcript(s: &KrampstaApp, session: &Session, k: &Kit, layer: &mut Vec<El>) 
         _ => {}
     }
     list
+}
+
+/// What a message is estimated to measure until it is built: a short prompt or reply.
+const ROW_ESTIMATE: f32 = 120.0;
+
+/// Message `i` of session `id`, with its menu: one row of the transcript.
+fn message_row(s: &KrampstaApp, id: SessionId, i: usize, k: &Kit) -> El {
+    let Some((x, m)) = s.session(id).and_then(|x| Some((x, x.messages.get(i)?))) else { return rune::el() };
+    let streaming = streaming(s, x) == Some(m.id);
+    // A reply to a `!command` is that command's output, not the agent's.
+    let asked = x.messages[..i].iter().rev().find(|p| p.role == MessageRole::User);
+    let by_user =
+        m.role == MessageRole::Assistant && asked.is_some_and(|p| krampsta_agent::command::parse(&p.content).is_some());
+    let view = message::view(s, id, m, streaming, by_user, k);
+    let row = col().w_full().child(menus::message(s, x, m, view, k));
+    if streaming { row.streaming(true) } else { row.arrives_whole() }
+}
+
+/// The message streaming in `x`: the last, while its run writes it and after, until the pace
+/// has shown all of it.
+fn streaming(s: &KrampstaApp, x: &Session) -> Option<MessageId> {
+    let running = x.status.is_running();
+    x.messages
+        .last()
+        .filter(|m| {
+            m.role == MessageRole::Assistant && ((running && m.run == x.active_run()) || s.is_pacing(x.id, m.id))
+        })
+        .map(|m| m.id)
 }
 
 fn waiting(k: &Kit) -> El {

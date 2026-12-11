@@ -67,6 +67,9 @@ en local. Código con `cfg` por sistema: el CI es donde se compila de verdad el 
 
 Errores que ya costaron tiempo, con su arreglo. Añade aquí el siguiente, en una línea.
 
+- La conversación es virtual: un mensaje lejos de la pantalla no tiene elementos (ni en
+  `rt.elements()`); para llegar a algo dentro, `scroll_into_view("fila/marca")` con la fila
+  `keys::message(id)`, y lo que va a `layer` no se pinta desde la fila (`message_overlay`).
 - Un `Dialog::fit()` se limita al alto de la ventana, pero su contenido no encoge solo: la lista
   larga va en un `.scroll(..)` con `.shrink().min_h(0.0)` (y su columna padre igual). **Sin
   `.grow`**: en un diálogo `fit`, `.grow` deja la lista en 0 pt.

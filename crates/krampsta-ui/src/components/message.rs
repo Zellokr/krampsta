@@ -15,15 +15,15 @@ use crate::theme;
 /// `streaming`: the message's run is still writing it. `by_user`: it holds a command the user
 /// ran themselves (`!cargo test`), not the agent's reply.
 pub fn view(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, by_user: bool, k: &Kit) -> El {
-    let body = match m.role {
+    // Unkeyed: its row in the transcript carries the message's key (`views/chat.rs`).
+    match m.role {
         MessageRole::User => user(s, session, m, k),
         MessageRole::Assistant => assistant(s, session, m, streaming, by_user, k),
         MessageRole::Summary => summary::view(m, s.open_reasoning.contains(&m.id), k),
         MessageRole::System | MessageRole::Tool => {
             text(m.content.clone()).font(k.ty.small).color(k.c.text_faint).wrap().selectable(true)
         }
-    };
-    body.key(keys::message(m.id))
+    }
 }
 
 fn user(s: &KrampstaApp, session: SessionId, m: &Message, k: &Kit) -> El {

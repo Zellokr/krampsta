@@ -6,7 +6,7 @@ use std::path::Path;
 
 use krampsta_core::{Message, MessageRole, Session};
 use rune::{El, Tx, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, MenuEntry, MenuItem, Switch, context_menu};
+use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, Menu, MenuEntry, MenuItem, Switch, context_menu};
 
 use crate::components::icons;
 use crate::keys;
@@ -103,7 +103,22 @@ pub fn workspace(s: &KrampstaApp, root: &Path, trigger: El, k: &Kit, layer: &mut
 
 /// `trigger` (a message of `x`) with its menu: copy its text and, on the user's own messages,
 /// rewind to before it.
-pub fn message(s: &KrampstaApp, x: &Session, m: &Message, trigger: El, k: &Kit, layer: &mut Vec<El>) -> El {
+/// `trigger` (a message) with its menu's trigger only: the transcript builds its rows lazily, out
+/// of reach of `layer`, so the open menu goes there from [`message_overlay`].
+pub fn message(s: &KrampstaApp, x: &Session, m: &Message, trigger: El, k: &Kit) -> El {
+    message_menu(s, x, m, trigger).build_trigger(k)
+}
+
+/// The open message menu of `x`, if one is, into `layer`. It opens at the press, so it needs no
+/// trigger on screen.
+pub fn message_overlay(s: &KrampstaApp, x: &Session, k: &Kit, layer: &mut Vec<El>) {
+    let Some(MenuTarget::Message(id)) = s.menu.map(|m| m.target) else { return };
+    if let Some(m) = x.messages.iter().find(|m| m.id == id) {
+        message_menu(s, x, m, rune::el()).build_overlay(k, layer);
+    }
+}
+
+fn message_menu(s: &KrampstaApp, x: &Session, m: &Message, trigger: El) -> Menu {
     let (id, session) = (m.id, x.id);
     let target = MenuTarget::Message(id);
     let trigger = trigger.on_secondary_press(move |s: &mut KrampstaApp, at, _: &mut Tx| s.open_menu(target, at));
@@ -129,7 +144,7 @@ pub fn message(s: &KrampstaApp, x: &Session, m: &Message, trigger: El, k: &Kit, 
                     .on_select(move |s: &mut KrampstaApp| s.ask_rewind(session, id)),
             );
     }
-    menu.on_close(|s: &mut KrampstaApp| s.close_menu()).build(k, layer)
+    menu.on_close(|s: &mut KrampstaApp| s.close_menu())
 }
 
 /// Asks before rewinding a session: what goes, and how many files go back.

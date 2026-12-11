@@ -74,7 +74,9 @@ fn calls<'a>(
             _ if failed => StepKind::Failed,
             _ => StepKind::Call,
         };
-        Step { kind, label: about, target: keys::tool(&c.id), cut }
+        // The card inside its message's row: the row first, built if it isn't (the transcript
+        // is virtual), then the card in it.
+        Step { kind, label: about, target: format!("{}/{}", keys::message(m.id), keys::tool(&c.id)), cut }
     })
 }
 
@@ -276,6 +278,8 @@ mod tests {
         assert_eq!(kinds, [StepKind::Prompt, StepKind::Call, StepKind::Change { adds: 3, dels: 1 }, StepKind::Failed]);
         assert_eq!(got[0].label, "Fix the parser");
         assert_eq!(got[1].label, "read_file src/parse.rs");
-        assert_eq!(got[1].target, keys::tool(&ToolCallId("r".into())));
+        let reply = x.messages.iter().find(|m| m.role == MessageRole::Assistant).unwrap().id;
+        let card = keys::tool(&ToolCallId("r".into()));
+        assert_eq!(got[1].target, format!("{}/{card}", keys::message(reply)), "the card in its row");
     }
 }
