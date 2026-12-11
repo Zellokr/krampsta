@@ -247,6 +247,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   por lo que escribes. ↑/↓ eligen, Enter o Tab lo toma y Escape la cierra. Un comando se ejecuta y
   el `/` desaparece; una skill deja «Use the … skill (ruta): » para que sigas escribiendo. Un texto
   que no coincide con nada (`/fail` al agente simulado) se envía tal cual.
+- **Instrucciones del proyecto**: al abrir una carpeta, el agente recibe su `AGENTS.md` de la raíz
+  (hasta 32 KB) y la lista de sus skills. Si alguna subcarpeta tiene su propio `AGENTS.md` (un
+  monorepo, con uno por paquete), recibe sólo la lista de esas rutas, y lee el de una carpeta con
+  `read_file` antes de trabajar en ella; sus reglas mandan allí. Se salta lo que oculta
+  `.gitignore`. Nada de eso concede permisos: los comandos y los cambios siguen pasando por ti.
 - **Contexto usado**: junto al interruptor «Yolo», un anillo con el porcentaje del contexto que ocupa
   la conversación (desde el último resumen). A partir del 75 % se pone en amarillo: es donde se
   resume sola antes de la siguiente ejecución. Pulsarlo abre un menú con el contexto (cuánto

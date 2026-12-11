@@ -101,7 +101,11 @@ lee aquí la sección de lo que vayas a tocar.
   temporal propia, `%TEMP%\krampsta-sandbox`: sin una en la que escribir, PowerShell se pone en
   modo *ConstrainedLanguage*), `restricted` (Windows), `git` (el diff frente a
   `HEAD` para la vista «Git»: ejecuta `git`, sin consola, con topes), `guidance` (al abrir el
-  proyecto lee su `AGENTS.md` de la raíz, con tope `MAX_RULES`, y lista las skills de
+  proyecto lee su `AGENTS.md` de la raíz, con tope `MAX_RULES`; lista sin leerlos los
+  `AGENTS.md` de subcarpetas (`find_nested`: los que no oculta `.gitignore`, los menos hondos
+  primero, hasta `MAX_NESTED`, sin pasar de `MAX_WALKED` entradas; ~160 ms en `codex`), que el
+  modelo lee con `read_file` antes de trabajar en ellas: así las instrucciones no cambian a mitad
+  de ejecución ni rompen la caché del proveedor; y lista las skills de
   `.agents/skills/*/SKILL.md` y `.claude/skills/` sólo por nombre, descripción y ruta; el modelo
   abre la guía con `read_file` cuando la necesita). No depende de Rune.
 - `crates/krampsta-mcp` — cliente MCP sobre el SDK oficial `rmcp`: `McpClient::connect`

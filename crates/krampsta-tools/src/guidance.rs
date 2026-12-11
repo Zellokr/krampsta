@@ -1,5 +1,7 @@
 //! What the project tells its agent, read once when it is opened: the rules in its root
-//! `AGENTS.md`, and the skills it offers (`.agents/skills/*/SKILL.md`, and `.claude/skills/`),
+//! `AGENTS.md`, the subfolders with an `AGENTS.md` of their own (only listed: the model reads one
+//! with `read_file` before working there, so the instructions never change mid-run and the
+//! provider's cache holds), and the skills it offers (`.agents/skills/*/SKILL.md`, and `.claude/skills/`),
 //! listed by name and description only. A skill's guide is read when a task needs it, with
 //! `read_file`, so the model never carries every guide on every request.
 //!
@@ -21,6 +23,10 @@ pub const SKILL_DIRS: [&str; 2] = [".agents/skills", ".claude/skills"];
 pub const MAX_SKILLS: usize = 64;
 /// Most characters of a skill's description in the list.
 const MAX_DESCRIPTION: usize = 1024;
+/// Most subfolder `AGENTS.md` files listed.
+pub const MAX_NESTED: usize = 32;
+/// Most entries looked at to find them: a huge tree is cut short, not walked whole at open.
+const MAX_WALKED: usize = 100_000;
 /// Most bytes read of a `SKILL.md` to find its header (name and description come first).
 const MAX_HEADER: u64 = 16 * 1024;
 
@@ -42,14 +48,15 @@ pub fn read(project: &Project) -> Option<String> {
 /// [`read`]'s text and the skills it lists, for the composer's `/` list.
 pub fn read_all(project: &Project) -> (Option<String>, Vec<Skill>) {
     let rules = read_rules(project);
+    let nested = find_nested(project);
     let skills = find_skills(project);
-    (compose(rules.as_deref(), &skills), skills)
+    (compose(rules.as_deref(), &nested, &skills), skills)
 }
 
-/// The text the model gets.
-pub fn compose(rules: Option<&str>, skills: &[Skill]) -> Option<String> {
+/// The text the model gets. `nested`: the subfolder `AGENTS.md` files, as the tools take them.
+pub fn compose(rules: Option<&str>, nested: &[String], skills: &[Skill]) -> Option<String> {
     let rules = rules.map(str::trim).filter(|r| !r.is_empty());
-    if rules.is_none() && skills.is_empty() {
+    if rules.is_none() && nested.is_empty() && skills.is_empty() {
         return None;
     }
     let mut out = String::with_capacity(rules.map_or(0, str::len) + 512 + skills.len() * 256);
@@ -62,6 +69,20 @@ pub fn compose(rules: Option<&str>, skills: &[Skill]) -> Option<String> {
         );
         out.push_str(rules);
         out.push_str("\n</project_instructions>");
+    }
+    if !nested.is_empty() {
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str(
+            "Some folders have an AGENTS.md of their own, with instructions for work inside them that \
+             add to the ones above and, there, win over them. Before you change files or run commands \
+             in one of these folders, read its AGENTS.md with read_file (once is enough); for its \
+             subfolders too.",
+        );
+        for path in nested {
+            let _ = write!(out, "\n- {path}");
+        }
     }
     if !skills.is_empty() {
         if !out.is_empty() {
@@ -120,6 +141,24 @@ fn rules_text(mut bytes: Vec<u8>) -> String {
             write!(text, "\n\n(Cut: {RULES} is longer than {} KB. Read the rest with read_file.)", MAX_RULES / 1024);
     }
     text
+}
+
+/// The `AGENTS.md` files below the root, as the tools take them (`web/AGENTS.md`), shallowest
+/// first, at most [`MAX_NESTED`]. Skips what `.gitignore` hides (dependencies, build output) and
+/// stops after [`MAX_WALKED`] entries.
+fn find_nested(project: &Project) -> Vec<String> {
+    let mut found = Vec::new();
+    for entry in crate::list::walker(project.root()).build().take(MAX_WALKED).filter_map(Result::ok) {
+        if entry.depth() < 2 || entry.file_name() != RULES || !entry.file_type().is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        let Ok(relative) = entry.path().strip_prefix(project.root()) else { continue };
+        let path = relative.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+        found.push(path);
+    }
+    found.sort_by(|a, b| a.matches('/').count().cmp(&b.matches('/').count()).then_with(|| a.cmp(b)));
+    found.truncate(MAX_NESTED);
+    found
 }
 
 /// Every skill under [`SKILL_DIRS`], sorted by name; the first of a name wins (`.agents` first).
@@ -262,9 +301,40 @@ mod tests {
     }
 
     #[test]
-    fn rules_in_a_subfolder_are_not_read_yet() {
+    fn rules_in_subfolders_are_listed_to_read_not_sent() {
+        let (_dir, p) = project(&[
+            ("AGENTS.md", "Root rules."),
+            ("web/AGENTS.md", "Use pnpm."),
+            ("crates/core/AGENTS.md", "No I/O here."),
+            ("crates/AGENTS.md", "Rust rules."),
+            ("crates/core/agents.md.bak", "not the rules"),
+            ("build/AGENTS.md", "generated"),
+            (".gitignore", "build/\n"),
+        ]);
+        let text = read(&p).expect("there are rules");
+        let list = text.split_once("Some folders have an AGENTS.md").expect("the list").1;
+        assert!(
+            list.contains("\n- crates/AGENTS.md\n- web/AGENTS.md\n- crates/core/AGENTS.md"),
+            "shallowest first: {list}"
+        );
+        assert!(!text.contains("Use pnpm") && !text.contains("No I/O"), "read when needed: {text}");
+        assert!(!list.contains("build/"), "ignored folders are skipped: {list}");
+        assert!(!list.contains("- AGENTS.md"), "the root's are sent, not listed: {list}");
+    }
+
+    #[test]
+    fn subfolder_rules_alone_still_make_guidance() {
         let (_dir, p) = project(&[("web/AGENTS.md", "Use pnpm.")]);
-        assert_eq!(read(&p), None);
+        let text = read(&p).expect("a list");
+        assert!(text.contains("- web/AGENTS.md") && !text.contains("project_instructions"), "{text}");
+    }
+
+    #[test]
+    fn the_list_is_bounded() {
+        let files: Vec<(String, &str)> = (0..MAX_NESTED + 5).map(|i| (format!("p{i:02}/AGENTS.md"), "x")).collect();
+        let files: Vec<(&str, &str)> = files.iter().map(|(n, b)| (n.as_str(), *b)).collect();
+        let (_dir, p) = project(&files);
+        assert_eq!(find_nested(&p).len(), MAX_NESTED);
     }
 
     #[test]
