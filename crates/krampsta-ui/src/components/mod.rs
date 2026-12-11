@@ -12,6 +12,7 @@ pub mod icons;
 pub mod inline_diff;
 pub mod menus;
 pub mod message;
+pub mod question_card;
 pub mod reasoning;
 pub mod shimmer;
 pub mod sign_in;

@@ -10,6 +10,7 @@ use krampsta_core::{AgentEvent, Message, RunEvent, RunId, SessionId, ToolCall, T
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use crate::ask::{self, Question, Reply};
 use crate::host::Notifier;
 use crate::tools::{Access, Approval, Call, Decision, ToolOutput, ToolSpec, Toolbox};
 
@@ -118,8 +119,16 @@ pub struct RunContext {
 /// What the user wrote to each run while it worked, waiting for its engine's next step.
 pub(crate) type Steering = Arc<Mutex<HashMap<RunId, Vec<String>>>>;
 
-/// Calls waiting for the user, by run and call, each with the channel its answer goes down.
-pub(crate) type Approvals = Arc<Mutex<HashMap<(RunId, ToolCallId), oneshot::Sender<Decision>>>>;
+/// Shared by the host and every run's context.
+pub(crate) type Approvals = Arc<Waiting>;
+
+/// Calls waiting for the user, by run and call, each with the channel its answer goes down:
+/// to allow a tool, or to answer a question ([`crate::ask`]).
+#[derive(Default)]
+pub(crate) struct Waiting {
+    pub(crate) decisions: Mutex<HashMap<(RunId, ToolCallId), oneshot::Sender<Decision>>>,
+    pub(crate) replies: Mutex<HashMap<(RunId, ToolCallId), oneshot::Sender<Reply>>>,
+}
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     // Every change is one insert or remove: a panic can't leave the map half-changed.
@@ -138,7 +147,11 @@ impl RunContext {
         approvals: Approvals,
         steering: Steering,
     ) -> Self {
-        let specs = tools.as_ref().map_or_else(|| Arc::from([]), |t| t.specs());
+        // With tools, the model may also ask the person (`ask.rs`), which the context runs itself.
+        let specs = tools.as_ref().map_or_else(
+            || Arc::from([]),
+            |t| t.specs().iter().cloned().chain([crate::ask::spec()]).collect::<Arc<[ToolSpec]>>(),
+        );
         RunContext { session, run, events, notify, cancel, tools, specs, approvals, steering }
     }
 
@@ -185,6 +198,10 @@ impl RunContext {
     async fn call_tool(&self, call: ToolCall, users: bool) -> Result<ToolResult, AgentError> {
         self.tool_started(call.clone());
         let outcome = match self.tools.clone() {
+            Some(_) if call.name == ask::TOOL && !users => match self.ask_user(&call).await {
+                Err(AgentError::Cancelled) => return Err(self.stopped(call)),
+                outcome => outcome.map_err(|e| e.to_string()).and_then(|o| o),
+            },
             None if users => Err("no project folder is open: open one to run commands in it".into()),
             None => Err(format!("there is no tool named `{}`", call.name)),
             Some(tools) => match self.permit(&tools, &call, users).await {
@@ -241,7 +258,7 @@ impl RunContext {
         };
         let (tx, rx) = tokio::sync::oneshot::channel();
         let key = (self.run, call.id.clone());
-        lock(&self.approvals).insert(key.clone(), tx);
+        lock(&self.approvals.decisions).insert(key.clone(), tx);
         self.emit(AgentEvent::ApprovalRequested {
             run: self.run,
             call: call.id.clone(),
@@ -253,7 +270,7 @@ impl RunContext {
             () = self.cancel.cancelled() => None,
             answer = rx => answer.ok(),
         };
-        lock(&self.approvals).remove(&key);
+        lock(&self.approvals.decisions).remove(&key);
         Ok(match answer {
             None => return Err(AgentError::Cancelled),
             Some(Decision::Deny) => {
@@ -272,6 +289,29 @@ impl RunContext {
                 Ok(Approval::Always)
             }
         })
+    }
+
+    /// Runs `ask_user`: shows the question and waits (cancellable) for the person's reply. The
+    /// inner `Err` is a question the model has to fix; the outer one, a cancelled run.
+    async fn ask_user(&self, call: &ToolCall) -> Result<Result<ToolOutput, String>, AgentError> {
+        let Question { question, options } = match Question::parse(&call.arguments) {
+            Ok(q) => q,
+            Err(e) => return Ok(Err(e)),
+        };
+        let (tx, rx) = oneshot::channel();
+        let key = (self.run, call.id.clone());
+        lock(&self.approvals.replies).insert(key.clone(), tx);
+        self.emit(AgentEvent::QuestionAsked { run: self.run, call: call.id.clone(), question, options });
+        let reply = tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => None,
+            reply = rx => reply.ok(),
+        };
+        lock(&self.approvals.replies).remove(&key);
+        match reply {
+            None => Err(AgentError::Cancelled),
+            Some(reply) => Ok(Ok(reply.result().into())),
+        }
     }
 
     /// Ends a call's card when the run is cancelled under it.

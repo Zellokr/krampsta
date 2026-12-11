@@ -1,6 +1,7 @@
 //! A tool call in the transcript, as a card: the tool, its main argument and how it went in a
 //! header that folds the arguments and output away. A failed call keeps its error in sight.
 
+use krampsta_agent::ask::{self, Question};
 use krampsta_agent::plan::{self, Plan, StepStatus};
 use krampsta_core::{ToolCall, ToolResult};
 use rune::{El, col, el, icon, row, text};
@@ -61,6 +62,12 @@ pub fn view(
         && let Ok(plan) = Plan::parse(&call.arguments)
     {
         return plan_card(call, &plan, outcome, k);
+    }
+    // A question shows what was asked and what the person answered.
+    if call.name == ask::TOOL
+        && let Ok(question) = Question::parse(&call.arguments)
+    {
+        return crate::components::question_card::view(call, &question, result, k);
     }
     // Checks show each step: how it ended, how long it took and what is wrong.
     if call.name == krampsta_agent::checks::TOOL

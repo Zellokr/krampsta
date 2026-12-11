@@ -94,6 +94,8 @@ pub struct KrampstaApp {
     pub review: Changes,
     /// Commands waiting for the user to allow them, the first one in the dialog.
     pub approvals: VecDeque<Asking>,
+    /// Questions the agent asked the person (`ask_user`), the first one in the dialog.
+    pub questions: crate::questions::Questions,
     /// The provider and model pickers.
     pub engine: EngineChoice,
     /// The account sign-in dialog.
@@ -337,6 +339,7 @@ impl KrampstaApp {
             diff: empty_diff(),
             review: Changes::default(),
             approvals: VecDeque::new(),
+            questions: Default::default(),
             engine,
             sign_in: SignIn::Closed,
             api_key: KeyField::default(),
@@ -651,6 +654,11 @@ impl KrampstaApp {
                     self.ask_from(e.session, Asking { run, call, tool, what, copy });
                     changed = true;
                 }
+                AgentEvent::QuestionAsked { run, call, question, options } => {
+                    let q = crate::questions::Questioning { run, call, question, options };
+                    self.question_from(e.session, q);
+                    changed = true;
+                }
                 event => {
                     if let AgentEvent::ToolCallStarted { run, call } = &event
                         && crate::approvals::runs_commands(&call.name)
@@ -660,6 +668,7 @@ impl KrampstaApp {
                     }
                     if event.is_terminal() {
                         self.forget_approvals(event.run());
+                        self.forget_questions(event.run());
                     }
                     if matches!(event, AgentEvent::Started { .. }) {
                         self.view_mut(e.session).not_summarized = None;

@@ -58,6 +58,7 @@ pub mod picker;
 pub mod plan_pill;
 pub mod prefs;
 pub mod projects;
+pub mod questions;
 pub mod queue;
 pub mod recall;
 pub mod rename;

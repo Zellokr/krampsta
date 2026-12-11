@@ -119,6 +119,21 @@ pub const APPROVAL_DENY: &str = "krampsta-approval-deny";
 pub const APPROVAL_ONCE: &str = "krampsta-approval-once";
 pub const APPROVAL_ALWAYS: &str = "krampsta-approval-always";
 pub const APPROVAL_APPLY_AND_VALIDATE: &str = "krampsta-approval-apply-and-validate";
+pub const QUESTION: &str = "krampsta-question";
+pub const QUESTION_TEXT: &str = "krampsta-question-text";
+pub const QUESTION_FIELD: &str = "krampsta-question-field";
+pub const QUESTION_SKIP: &str = "krampsta-question-skip";
+pub const QUESTION_SEND: &str = "krampsta-question-send";
+
+/// The question dialog's `i`th option.
+/// An `ask_user` call's card body: its question and answer.
+pub fn question_card(call: &krampsta_core::ToolCallId) -> String {
+    format!("krampsta-question-card-{call}")
+}
+
+pub fn question_option(i: usize) -> String {
+    format!("krampsta-question-option-{i}")
+}
 
 /// Provider and model pickers. rune-kit keys a select's trigger `<key>-trigger` and its
 /// options `option<i>` inside `<key>-content`.

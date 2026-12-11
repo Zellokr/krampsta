@@ -72,9 +72,12 @@ impl KrampstaApp {
         }
     }
 
-    /// Whether `x` waits for the person: to allow a call, or to answer what it said.
+    /// Whether `x` waits for the person: to allow a call, to answer its question, or to answer
+    /// what it said.
     pub fn waits_for_you(&self, x: &Session) -> bool {
-        self.asking_in(x).is_some() || (!x.status.is_running() && self.agents.unanswered.contains(&x.id))
+        self.asking_in(x).is_some()
+            || self.questioned_in(x)
+            || (!x.status.is_running() && self.agents.unanswered.contains(&x.id))
     }
 
     /// The next agent that waits for the person, in the cards' order: after the card last
@@ -114,7 +117,7 @@ impl KrampstaApp {
         let mut shown: Vec<&Session> = self.agents.ran.iter().filter_map(|id| self.session(*id)).collect();
         // Stable: the latest first stays within each kind.
         shown.sort_by_key(|x| {
-            if self.asking_in(x).is_some() {
+            if self.asking_in(x).is_some() || self.questioned_in(x) {
                 0
             } else if x.status.is_running() {
                 1

@@ -13,6 +13,7 @@
 //!
 //! This crate knows nothing about the UI framework.
 
+pub mod ask;
 mod browser;
 mod catalog;
 pub mod checks;

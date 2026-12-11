@@ -331,6 +331,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   cada paso. No necesita permiso ni toca archivos.
   Mientras trabaja o quedan pasos, una pastilla arriba de la conversación dice «Plan 2/4 · el paso
   en curso»; al pulsarla despliega todos los pasos. Desaparece al terminar o al escribir otra cosa.
+- **Preguntas del agente**: cuando necesita que decidas algo (entre dos caminos, un dato que falta,
+  confirmar algo difícil de deshacer), el agente pregunta con `ask_user` y espera: un diálogo
+  muestra la pregunta con sus opciones, y puedes elegir una, escribir tu propia respuesta o
+  saltarla (Escape); si la saltas, sigue con su mejor criterio y dice qué supuso. La pregunta y tu
+  respuesta quedan en la conversación. También pregunta en modo yolo, que sólo contesta permisos.
 - **Modo yolo**: el interruptor «Yolo» sobre el composer lo activa en esa sesión, que lo recuerda
   entre arranques. Mientras está activo, lo que pediría permiso (comandos, herramientas MCP, leer
   un archivo de secretos) se permite sin preguntar, y los cambios de `edit_file` se escriben al

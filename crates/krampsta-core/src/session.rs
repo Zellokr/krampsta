@@ -231,7 +231,7 @@ impl Session {
             }
             AgentEvent::ToolOutputDelta { call, text, .. } => self.assistant_message(run).push_live_output(call, text),
             // The app asks the user; the conversation shows the call as running meanwhile.
-            AgentEvent::ApprovalRequested { .. } => return false,
+            AgentEvent::ApprovalRequested { .. } | AgentEvent::QuestionAsked { .. } => return false,
             AgentEvent::Usage { usage, .. } => self.add_usage(*usage),
             AgentEvent::Compacted { summary, before, .. } => {
                 let Some(at) = self.messages.iter().position(|m| m.id == *before) else { return false };

@@ -133,6 +133,7 @@ impl KrampstaApp {
         let asking = x.active_run().is_some_and(|run| self.approvals.iter().any(|a| a.run == run));
         let body = match &x.status {
             _ if asking => "Waiting for your permission.".to_owned(),
+            _ if self.questioned_in(x) => "Asks you a question.".to_owned(),
             AgentStatus::Failed { error } => format!("Failed: {}", error.lines().next().unwrap_or_default()),
             AgentStatus::Cancelled => "Stopped.".to_owned(),
             _ => "Finished.".to_owned(),

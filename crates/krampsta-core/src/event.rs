@@ -160,6 +160,14 @@ pub enum AgentEvent {
         tool: String,
         what: String,
     },
+    /// The model asks the person (`ask_user`) and its call waits for the reply.
+    QuestionAsked {
+        run: RunId,
+        call: ToolCallId,
+        question: String,
+        /// What they may pick; they may also write their own answer.
+        options: Vec<String>,
+    },
     /// A tool proposed a change to a file (not written: the user reviews it). `call` is the
     /// tool call that proposed it, whose card shows it.
     ChangeProposed {
@@ -220,6 +228,7 @@ impl AgentEvent {
             | AgentEvent::ChangeProposed { run, .. }
             | AgentEvent::ToolOutputDelta { run, .. }
             | AgentEvent::ApprovalRequested { run, .. }
+            | AgentEvent::QuestionAsked { run, .. }
             | AgentEvent::Completed { run }
             | AgentEvent::Failed { run, .. }
             | AgentEvent::Cancelled { run } => *run,

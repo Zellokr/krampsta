@@ -507,8 +507,17 @@ impl AgentHost {
     /// Answers a call waiting for approval ([`AgentEvent::ApprovalRequested`]). False when it no
     /// longer waits (its run ended, or it was answered).
     pub fn answer(&self, run: RunId, call: &ToolCallId, decision: Decision) -> bool {
-        match lock(&self.approvals).remove(&(run, call.clone())) {
+        match lock(&self.approvals.decisions).remove(&(run, call.clone())) {
             Some(waiting) => waiting.send(decision).is_ok(),
+            None => false,
+        }
+    }
+
+    /// Replies to a question the model asked ([`AgentEvent::QuestionAsked`]). False when it no
+    /// longer waits (its run ended, or it was answered).
+    pub fn reply(&self, run: RunId, call: &ToolCallId, reply: crate::ask::Reply) -> bool {
+        match lock(&self.approvals.replies).remove(&(run, call.clone())) {
+            Some(waiting) => waiting.send(reply).is_ok(),
             None => false,
         }
     }

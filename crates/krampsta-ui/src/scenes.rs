@@ -396,3 +396,44 @@ pub fn approval_checks(s: &mut KrampstaApp) {
                 `cargo test --workspace`";
     s.ask(crate::approvals::Asking { copy: false, run, call: call.id, tool: call.name, what: what.into() });
 }
+
+/// The agent asks which way to go: the dialog with its options, over the call's card.
+pub fn question(s: &mut KrampstaApp) {
+    let run = staged(s, "Add a cache to the HTTP client");
+    let (call, question, options) = question_call("scene-question");
+    apply(
+        s,
+        &[
+            AgentEvent::TextDelta { run, text: "There are two places the cache could live.".into() },
+            AgentEvent::ToolCallStarted { run, call: call.clone() },
+        ],
+    );
+    s.catch_up();
+    s.question_from(s.selected, crate::questions::Questioning { run, call: call.id, question, options });
+}
+
+/// The question answered: its card in the conversation, with the person's answer.
+pub fn question_answered(s: &mut KrampstaApp) {
+    let run = staged(s, "Add a cache to the HTTP client");
+    let (call, _, _) = question_call("scene-question-answered");
+    let output = krampsta_agent::ask::Reply::Answer("In memory, per client".into()).result();
+    let result = ToolResult { call_id: call.id.clone(), output, is_error: false, image: None };
+    apply(
+        s,
+        &[
+            AgentEvent::ToolCallStarted { run, call },
+            AgentEvent::ToolCallFinished { run, result },
+            AgentEvent::TextDelta { run, text: "I'll keep it in memory, one per client.".into() },
+            AgentEvent::Completed { run },
+        ],
+    );
+}
+
+/// An `ask_user` call: the call, its question and its options.
+fn question_call(id: &str) -> (ToolCall, String, Vec<String>) {
+    let question = "Where should the cache live?";
+    let options = ["In memory, per client", "On disk, shared by every client", "Don't cache: retry instead"];
+    let arguments = serde_json::json!({"question": question, "options": options}).to_string();
+    let call = ToolCall { id: ToolCallId(id.into()), name: krampsta_agent::ask::TOOL.into(), arguments };
+    (call, question.into(), options.map(String::from).into())
+}

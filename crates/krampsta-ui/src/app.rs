@@ -110,6 +110,7 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>) -> El {
     menus::remove_worktree_dialog(s, k, &mut layer);
     crate::git_actions::git_dialog(s, k, &mut layer);
     crate::approvals::dialog(s, k, &mut layer);
+    crate::questions::dialog(s, k, &mut layer);
     crate::views::palette::dialog(s, k, &mut layer);
     crate::views::diagram::dialog(s, cx, k, &mut layer);
     crate::views::shot_compare::dialog(s, cx, k, &mut layer);
@@ -230,6 +231,8 @@ const SCENES: &[Scene] = &[
     ("summary", crate::scenes::summary),
     ("not-summarized", crate::scenes::not_summarized),
     ("plan", crate::scenes::plan),
+    ("question", crate::scenes::question),
+    ("question-answered", crate::scenes::question_answered),
     ("long", crate::scenes::long),
     ("diagram", crate::scenes::diagram),
     ("interleaved", crate::scenes::interleaved),

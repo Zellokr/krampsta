@@ -37,7 +37,11 @@ lee aquí la sección de lo que vayas a tocar.
   2–6 palabras en su idioma; `AgentHost::propose_title`, y en la UI `titles.rs`, que no pisa un
   nombre que el usuario puso mientras tanto ni pregunta al `MockAgent`) y `plan`
   (`update_plan`: el plan del modelo para una tarea de varios pasos; no guarda nada, cada llamada
-  lleva el plan entero y la tarjeta lo dibuja desde sus argumentos con `Plan::parse`). No depende de Rune.
+  lleva el plan entero y la tarjeta lo dibuja desde sus argumentos con `Plan::parse`) y `ask`
+  (`ask_user`: el modelo pregunta a la persona, con opciones, y espera. No es de un `Toolbox`:
+  `RunContext` la ofrece cuando hay herramientas y la ejecuta él, sin `check` ni permiso; emite
+  `QuestionAsked` y espera, cancelable, a `AgentHost::reply`; `Reply::Skipped` le dice al modelo
+  que siga con su criterio). No depende de Rune.
 - `crates/krampsta-providers` — motores reales: `sse` (parser), `http` (cliente `reqwest`, petición
   SSE cancelable, `HttpError`), `access` (URL + cabeceras por petición: clave fija o token de
   cuenta), `OpenAiEngine`, `responses` (motor de la API Responses), `anthropic` (`AnthropicEngine`, la API
@@ -163,7 +167,10 @@ lee aquí la sección de lo que vayas a tocar.
   - `picker.rs` (selector de proveedor y modelo), `accounts.rs` (diálogo de inicio de sesión),
     `approvals.rs` (permitir comandos y herramientas; `Asking::copy` marca un comando con
     `pending: true`, leído de los argumentos de la llamada al llegar la petición, para que el
-    diálogo diga que corre en la copia y no ofrezca aplicar antes).
+    diálogo diga que corre en la copia y no ofrezca aplicar antes), `questions.rs` (las
+    preguntas de `ask_user`: su cola, el campo de la respuesta propia y el diálogo, que cede el
+    turno a un permiso pendiente; cerrarlo salta la pregunta; cuenta como «espera» en «Agents» y
+    en los avisos; el modo yolo no las contesta).
   - `projects.rs` (abrir una carpeta: diálogo nativo con `tx.open_folder`, se abre con el
     `ProjectOpener` en el host y sólo entonces se añade como workspace; `groups` agrupa las
     sesiones por `Session::project`, los workspaces abiertos primero, y una sesión sin proyecto
@@ -406,7 +413,8 @@ lee aquí la sección de lo que vayas a tocar.
     la ventana real con `App::on_window`; el foco llega por `on_window_focus` en la raíz de
     `rune_kit::root`, no en un hijo).
   - `components/tool_card.rs` dibuja una llamada a `update_plan` como su lista de pasos (hecho,
-    en curso, pendiente), siempre visible; `scenes.rs` guarda las escenas nuevas (`summary`,
+    en curso, pendiente), siempre visible, y una a `ask_user` con `components/question_card.rs`
+    (la pregunta, las opciones y la respuesta, leída del resultado con `Reply::answer_in`); `scenes.rs` guarda las escenas nuevas (`summary`,
     `plan`) para que `app.rs` no pase de ~800 líneas.
   - `components/inline_diff.rs` (el cambio de un `edit_file` dentro de su tarjeta: diff compacto
     de sólo lectura; `ChangeProposed` lleva el `call` y `pump` guarda su `FileDiff` en
