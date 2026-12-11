@@ -55,7 +55,8 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         }
     };
     // Under the title: the header has the controls' room.
-    let info = text(line).font(k.ty.small).color(k.c.text_muted).truncate().w_full().key(keys::REPO_MAP_INFO);
+    // It wraps: the graph's line ends saying why nothing is lit, which a cut would hide.
+    let info = text(line).font(k.ty.small).color(k.c.text_muted).wrap().w_full().key(keys::REPO_MAP_INFO);
     let controls = row()
         .gap(10.0)
         .items_center()

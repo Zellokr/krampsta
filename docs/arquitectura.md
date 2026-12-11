@@ -312,7 +312,8 @@ lee aquí la sección de lo que vayas a tocar.
     `AgentHost::read_modules`; `pick` elige hasta `MAX_NODES` archivos alrededor de lo marcado y
     `source` escribe el flowchart de Mermaid con `classDef` por actividad, el orden de
     `graph_order` y `linkStyle` en el recorrido. `views/module_graph.rs` lo dibuja con
-    `rune_kit::mermaid` en un `Canvas`, guardando la disposición por fuente: es cara).
+    `rune_kit::mermaid` en un `Canvas`, guardando la disposición por fuente: es cara; sin nada en el
+    recorrido, su línea dice por qué, en una repetición o con una sesión; escena `module-graph-no-path`).
   - `map_replay.rs` (repetir una sesión en el mapa: `beats` saca sus pasos de los mensajes, con
     el archivo de cada llamada y el contexto hasta ella, `replay::estimated_bytes`; `poll` avanza
     con el reloj, `step_replay`, y pide el siguiente despertar; mientras dura, `map_marks` da sus

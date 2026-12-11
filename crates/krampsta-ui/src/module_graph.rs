@@ -276,6 +276,13 @@ pub fn sample() -> ModuleGraph {
     }
 }
 
+/// The `module-graph-no-path` scene: the same replay at its first step, the prompt, before the
+/// session read a file: nothing lit, and the line says why.
+pub(crate) fn scene_no_path(s: &mut KrampstaApp) {
+    scene(s);
+    s.seek_replay(0);
+}
+
 /// The `module-graph` scene: `map-replay`, drawn as its modules: the session read `lib.rs`, then
 /// `client.rs`, then `backoff.rs`, and is changing it.
 pub(crate) fn scene(s: &mut KrampstaApp) {

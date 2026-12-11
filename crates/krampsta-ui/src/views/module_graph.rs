@@ -53,7 +53,14 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> (El, Option<String>) {
             };
             let pane = rune::memo::layout_size(keys::MODULE_GRAPH).unwrap_or(FIRST_SIZE);
             let drawn = source(&modules.graph, &marks, &order, &palette, pane[0] >= pane[1]);
-            let line = summary(&drawn, modules.graph.truncated);
+            let showing = if s.repo_map.replay.is_some() {
+                Showing::Replay
+            } else if s.current().is_some() {
+                Showing::Session
+            } else {
+                Showing::Nothing
+            };
+            let line = summary(&drawn, modules.graph.truncated, showing);
             (canvas(s, &drawn, k), Some(line))
         }
     }
@@ -68,14 +75,29 @@ fn note(what: &str, k: &Kit) -> El {
         .child(text(what.to_owned()).font(k.ty.small).color(k.c.text_muted).wrap().key(keys::MODULE_GRAPH_NOTE))
 }
 
-fn summary(drawn: &Drawn, truncated: bool) -> String {
+/// Whose path the graph lights.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Showing {
+    /// A replay, up to its step.
+    Replay,
+    /// The selected session.
+    Session,
+    Nothing,
+}
+
+fn summary(drawn: &Drawn, truncated: bool, showing: Showing) -> String {
     let mut line = if drawn.shown < drawn.total {
         format!("{} of {} linked files, around what the agents touched", drawn.shown, drawn.total)
     } else {
         format!("{} linked files", drawn.total)
     };
-    if drawn.visited > 0 {
-        line.push_str(&format!(" · {} on the session's path", drawn.visited));
+    // Nothing lit: say why, so a grey graph doesn't read as a broken one. A session that only ran
+    // commands, fetched pages or searched without a path has no file on its path.
+    match (drawn.visited, showing) {
+        (0, Showing::Replay) => line.push_str(" · no source file on the session's path yet"),
+        (0, Showing::Session) => line.push_str(" · the session read or changed no source file shown here"),
+        (0, Showing::Nothing) => {}
+        (n, _) => line.push_str(&format!(" · {n} on the session's path")),
     }
     if truncated {
         line.push_str(" · not every source was read");
@@ -116,4 +138,29 @@ fn canvas(s: &KrampstaApp, drawn: &Drawn, k: &Kit) -> El {
         .grow(1.0)
         .min_h(0.0)
         .radius(k.radius.md)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn with_nothing_lit_the_line_says_why() {
+        let drawn = |visited| Drawn { source: String::new(), shown: 48, total: 207, visited };
+        let around = "48 of 207 linked files, around what the agents touched";
+        // What the user saw: a session that only ran commands, its graph grey and unexplained.
+        assert_eq!(
+            summary(&drawn(0), false, Showing::Session),
+            format!("{around} · the session read or changed no source file shown here")
+        );
+        assert_eq!(
+            summary(&drawn(0), false, Showing::Replay),
+            format!("{around} · no source file on the session's path yet")
+        );
+        assert_eq!(summary(&drawn(0), false, Showing::Nothing), around);
+        assert_eq!(
+            summary(&drawn(3), true, Showing::Session),
+            format!("{around} · 3 on the session's path · not every source was read")
+        );
+    }
 }
