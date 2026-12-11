@@ -29,7 +29,7 @@ const RECORDED: &str = concat!(
 struct Reply {
     status: &'static str,
     content_type: &'static str,
-    /// Written one after another, flushed, with a pause between them.
+    /// Written one after another, flushed, with a pause after every few (each still its own write).
     pieces: Vec<Vec<u8>>,
     /// After the last piece, keep the connection open until the client closes it.
     hang: bool,
@@ -66,11 +66,14 @@ fn serve(reply: Reply) -> Server {
             reply.status, reply.content_type
         );
         out.write_all(head.as_bytes()).unwrap();
-        for piece in &reply.pieces {
+        for (n, piece) in reply.pieces.iter().enumerate() {
             if out.write_all(piece).and_then(|()| out.flush()).is_err() {
                 break;
             }
-            thread::sleep(Duration::from_millis(2));
+            // Every few pieces, so a long recording takes no longer than the test waits.
+            if n % 4 == 3 {
+                thread::sleep(Duration::from_millis(2));
+            }
         }
         if reply.hang {
             wait_for_close(&mut reader);
@@ -121,9 +124,10 @@ fn start(host: &mut AgentHost, prompt: &str) -> krampsta_core::RunId {
     run
 }
 
-/// Drains until `stop` matches the events so far (or fails after 10 s).
+/// Drains until `stop` matches the events so far (or fails after 30 s: CI machines, macOS's above
+/// all, sleep longer than asked).
 fn events_until(host: &mut AgentHost, stop: impl Fn(&[AgentEvent]) -> bool) -> Vec<AgentEvent> {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let mut all = Vec::new();
     loop {
         all.extend(host.drain().into_iter().map(|e| e.event));
