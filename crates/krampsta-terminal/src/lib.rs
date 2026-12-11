@@ -222,6 +222,10 @@ impl Terminals for Shells {
         let (program, args) = shell_program();
         let env = [("TERM", "xterm-256color"), ("COLORTERM", "truecolor"), ("TERM_PROGRAM", "Krampsta")];
         #[cfg_attr(not(windows), expect(unused_mut, reason = "Windows sets more"))]
+        #[cfg_attr(
+            not(windows),
+            expect(clippy::needless_update, reason = "only Windows' options have a field more, `escape_args`")
+        )]
         let mut options = tty::Options {
             shell: Some(tty::Shell::new(program.clone(), args)),
             working_directory: Some(start_in(folder)),
