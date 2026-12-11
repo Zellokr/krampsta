@@ -404,6 +404,8 @@ mod tests {
         cmd.current_dir(project.path());
         let (output, confinement) = start(Some(&sandbox), cmd, |mut cmd| cmd.output()).unwrap();
         if confinement == Confinement::Unavailable {
+            // CI's machines (Linux, macOS, Windows) all confine: there a skip would hide a break.
+            assert!(std::env::var_os("CI").is_none(), "CI's machines must confine commands");
             eprintln!("this system can't confine commands; skipping");
             return;
         }
