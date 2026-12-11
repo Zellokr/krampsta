@@ -42,4 +42,5 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # `cargo check --all-targets` is what clippy runs first: one build serves both.
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      # Every test binary runs even after one fails, so a run shows all that broke.
+      - run: cargo test --workspace --no-fail-fast

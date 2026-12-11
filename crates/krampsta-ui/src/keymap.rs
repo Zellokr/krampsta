@@ -614,7 +614,10 @@ mod tests {
         assert!(reopen.matches(&press(Key::Command('T'), true, true)));
         assert!(!reopen.matches(&press(Key::Command('t'), true, false)), "no Shift");
         let leader = Keymap::default().leader;
-        assert!(leader.matches(&press(Key::Text(" ".into()), true, false)));
+        // Ctrl+Space, or ⌥Space on macOS (⌘Space is Spotlight's).
+        let mods = Mods { cmd: leader.ctrl, ctrl: leader.ctrl, alt: leader.alt, ..Mods::default() };
+        assert!(leader.matches(&KeyEvent { key: Key::Text(" ".into()), mods }));
+        assert!(!leader.matches(&press(Key::Text(" ".into()), !leader.ctrl, false)), "the other modifier isn't it");
         assert!(!leader.matches(&press(Key::Text(" ".into()), false, false)), "a plain space types");
         assert!(Chord::plain('n').matches(&press(Key::Text("n".into()), false, false)));
         assert!(!Chord::plain('n').matches(&press(Key::Text("N".into()), false, true)), "Shift+N is another key");
