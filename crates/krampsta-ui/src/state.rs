@@ -78,6 +78,8 @@ pub struct KrampstaApp {
     pub(crate) blank_draft: TextEdit,
     /// A one-line message under the composer (why a send didn't go through).
     pub notice: Option<String>,
+    /// Adding a skill from GitHub to the project on screen (`skills.rs`).
+    pub add_skill: crate::skills::AddSkill,
     pub screen: Screen,
     pub theme: ThemeChoice,
     /// How wide the conversation is (Settings).
@@ -331,6 +333,7 @@ impl KrampstaApp {
             views,
             blank_draft: TextEdit::new(""),
             notice: None,
+            add_skill: crate::skills::AddSkill::default(),
             screen: Screen::Chat,
             theme: ThemeChoice::Dark,
             chat_width: crate::theme::ChatWidth::Reading,
@@ -624,6 +627,8 @@ impl KrampstaApp {
         changed |= self.land_git(git);
         changed |= self.land_modules(modules);
         changed |= self.land_docs(docs);
+        let skills = self.agent.drain_skills();
+        changed |= self.land_skills(skills);
         changed |= self.land_models(lists);
         let limits = self.agent.drain_limits();
         changed |= self.land_limits(limits);

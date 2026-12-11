@@ -364,4 +364,18 @@ pub trait Toolbox: Send + Sync + 'static {
         let _ = message;
         Err("no project folder is open".into())
     }
+
+    /// Fetches the skill at `url` (a folder of a GitHub repository) to show the person, writing
+    /// nothing. Blocking (the network), as `repo_diff`.
+    fn fetch_skill(&self, url: &str) -> Result<crate::FetchedSkill, String> {
+        let _ = url;
+        Err("no project folder is open".into())
+    }
+
+    /// Writes `skill` in its folder of the project (never over one that exists) and lists the
+    /// project's skills again, so the composer and the agent see it. Blocking, as `repo_diff`.
+    fn install_skill(&self, skill: &crate::FetchedSkill) -> Result<(), String> {
+        let _ = skill;
+        Err("no project folder is open".into())
+    }
 }

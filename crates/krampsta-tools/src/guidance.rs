@@ -214,7 +214,7 @@ fn read_skill(project: &Project, path: &str) -> Option<Skill> {
 
 /// `name` and `description` from a guide's YAML header (`---` … `---`): plain or quoted values on
 /// one line, or a folded / literal block (`>`, `|`) on the indented lines below.
-fn front_matter(text: &str) -> (Option<String>, Option<String>) {
+pub(crate) fn front_matter(text: &str) -> (Option<String>, Option<String>) {
     let mut lines = text.lines();
     if lines.next().map(str::trim_end) != Some("---") {
         return (None, None);

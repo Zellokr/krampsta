@@ -20,5 +20,6 @@ pub mod repo_map;
 pub mod settings;
 pub mod shot_compare;
 pub mod sidebar;
+pub mod skills;
 pub mod terminal;
 pub mod usage;

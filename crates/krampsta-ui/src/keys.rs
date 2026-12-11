@@ -697,3 +697,30 @@ pub const RAIL_SETTINGS: &str = "krampsta-rail-settings";
 pub fn rail_workspace(root: &std::path::Path) -> String {
     format!("krampsta-rail-workspace-{}", root_hash(root))
 }
+
+/// The project's skills, in the Docs view (`views/skills.rs`), and the dialog that adds one.
+pub const SKILLS: &str = "krampsta-skills";
+pub const SKILLS_ADD: &str = "krampsta-skills-add";
+pub const SKILL_DIALOG: &str = "krampsta-skill-dialog";
+pub const SKILL_URL: &str = "krampsta-skill-url";
+pub const SKILL_FETCH: &str = "krampsta-skill-fetch";
+pub const SKILL_INSTALL: &str = "krampsta-skill-install";
+pub const SKILL_CANCEL: &str = "krampsta-skill-cancel";
+pub const SKILL_ERROR: &str = "krampsta-skill-error";
+pub const SKILL_TEXT: &str = "krampsta-skill-text";
+pub const SKILL_SCROLL: &str = "krampsta-skill-scroll";
+
+/// A skill's row in the Docs view: a press opens its guide.
+pub fn skill_row(name: &str) -> String {
+    format!("krampsta-skill-{name}")
+}
+
+/// A file's tab in the review of a skill being added.
+pub fn skill_file(index: usize) -> String {
+    format!("krampsta-skill-file-{index}")
+}
+
+/// The text of file `index` under review: each its own scroll, so another starts at its top.
+pub fn skill_file_view(index: usize) -> String {
+    format!("krampsta-skill-file-view-{index}")
+}

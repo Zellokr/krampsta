@@ -29,6 +29,7 @@ pub mod plan;
 mod projects;
 pub mod replay;
 mod servers;
+mod skills;
 mod store;
 mod terminal;
 pub mod title;
@@ -51,12 +52,13 @@ pub use host::AgentHost;
 pub use host::Notifier;
 pub use host::{
     AccountEvent, DocAnswer, FileList, GitAnswer, GitAsk, GitDone, LimitsAnswer, ModelList, ModulesAnswer,
-    RepoDiffList, Restored, TitleAnswer, Written,
+    RepoDiffList, Restored, SkillAnswer, TitleAnswer, Written,
 };
 pub use mock::MockAgent;
 pub use mock::MockConfig;
 pub use projects::{OpenedProject, ProjectOpened, ProjectOpener, project_name};
 pub use servers::{FixedServers, NewServer, ServerKind, ServerState, ServerStatus, ToolServers};
+pub use skills::{FetchedSkill, SkillFile, SkillStep};
 pub use store::{History, MemoryStore, SessionStore};
 pub use terminal::{
     FixedTerminals, TermColor, TermKey, TermPoint, TermRun, TermScreen, TermSelect, TerminalId, Terminals,

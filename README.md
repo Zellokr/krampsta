@@ -253,6 +253,14 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   por lo que escribes. ↑/↓ eligen, Enter o Tab lo toma y Escape la cierra. Un comando se ejecuta y
   el `/` desaparece; una skill deja «Use the … skill (ruta): » para que sigas escribiendo. Un texto
   que no coincide con nada (`/fail` al agente simulado) se envía tal cual.
+- **Skills del proyecto**: la vista «Docs» del panel derecho las lista arriba (nombre y
+  descripción; pulsar una abre su `SKILL.md`). «Add from GitHub…» añade una desde una carpeta de
+  un repositorio (`https://github.com/dueño/repo/tree/main/skills/nombre`, el repositorio si su
+  raíz tiene `SKILL.md`, o el enlace a su `SKILL.md`): Krampsta la descarga entera (sólo texto,
+  hasta 64 archivos y 1 MB) y te enseña cada archivo tal cual antes de escribir nada; sólo «Add
+  skill» la guarda en `.agents/skills/<nombre>` (o en `.claude/skills` si el proyecto ya usa esa
+  carpeta), nunca encima de otra. No se ejecuta nada: una skill son instrucciones, y sus comandos
+  te siguen pidiendo permiso. Queda en la lista de `/` en el momento.
 - **Instrucciones del proyecto**: al abrir una carpeta, el agente recibe su `AGENTS.md` de la raíz
   (hasta 32 KB) y la lista de sus skills. Si alguna subcarpeta tiene su propio `AGENTS.md` (un
   monorepo, con uno por paquete), recibe sólo la lista de esas rutas, y lee el de una carpeta con

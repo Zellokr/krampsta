@@ -107,7 +107,12 @@ lee aquí la sección de lo que vayas a tocar.
   modelo lee con `read_file` antes de trabajar en ellas: así las instrucciones no cambian a mitad
   de ejecución ni rompen la caché del proveedor; y lista las skills de
   `.agents/skills/*/SKILL.md` y `.claude/skills/` sólo por nombre, descripción y ruta; el modelo
-  abre la guía con `read_file` cuando la necesita). No depende de Rune.
+  abre la guía con `read_file` cuando la necesita; `Workspace` las guarda en un `RwLock` y las
+  vuelve a leer al instalar una). `skill_install.rs`: `Toolbox::fetch_skill` descarga una skill de
+  una carpeta de GitHub (el árbol por la API, cada archivo de `raw.githubusercontent.com`; rama
+  con `/` probada en cada corte; sólo texto, con topes `MAX_FILES`, `MAX_FILE` y `MAX_TOTAL`) sin
+  escribir nada, e `install_skill` la escribe con `create_new` en su carpeta nueva (todo o nada).
+  No depende de Rune.
 - `crates/krampsta-mcp` — cliente MCP sobre el SDK oficial `rmcp`: `McpClient::connect`
   (`Transport::Stdio`, proceso con árbol que se mata entero y sin consola, que sólo hereda las
   variables básicas del sistema, `INHERITED_ENV`, más las suyas, nunca las claves de Krampsta, y
@@ -314,6 +319,10 @@ lee aquí la sección de lo que vayas a tocar.
     `keymap.json` con guiones, `/compact`, y las skills que da `Toolbox::skills`, leídas al abrir el
     proyecto con `guidance::read_all`; la lista se calcula al editar el borrador y vive en
     `SessionView::slash`; sus teclas van antes que las del composer, en `composer_key`).
+  - `skills.rs` (`AddSkill`: el diálogo que añade una skill de GitHub, un `enum Step` de pedir la
+    URL, descargar, revisar cada archivo e instalar, con `AgentHost::fetch_skill` e
+    `install_skill` y `land_skills` en `pump`) y `views/skills.rs` (la sección «Skills» de Docs y
+    el diálogo, que muestra los archivos en texto plano, no como Markdown).
   - `center.rs` (`Center`: qué ocupa el centro, la conversación, «Agents» o el mapa) y
     `repo_map.rs` (el árbol de tamaños del mapa del repositorio, rehecho en `land_files` con los
     bytes que trae `ProjectFiles::sizes`, y `squarify`, el reparto en rectángulos casi cuadrados;

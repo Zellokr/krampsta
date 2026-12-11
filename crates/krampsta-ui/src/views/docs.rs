@@ -60,7 +60,13 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> El {
                 .min_h(0.0)
                 .child(state("No documents", "The project holds no Markdown files (.md) Git doesn't ignore."))
                 .child(c4(s, k)),
-            _ => col().w_full().grow(1.0).min_h(0.0).child(list(s, k)).child(c4(s, k)),
+            _ => col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(crate::views::skills::section(s, k))
+                .child(list(s, k))
+                .child(c4(s, k)),
         },
     }
 }

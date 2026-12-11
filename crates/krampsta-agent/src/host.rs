@@ -53,6 +53,8 @@ pub struct AgentHost {
     docs_rx: Receiver<docs::DocAnswer>,
     limits_tx: Sender<limits::LimitsAnswer>,
     limits_rx: Receiver<limits::LimitsAnswer>,
+    skills_tx: Sender<skills::SkillAnswer>,
+    skills_rx: Receiver<skills::SkillAnswer>,
     /// Calls waiting for the user to allow them, shared with every run's context.
     approvals: Approvals,
     /// What the user wrote to running runs, for their engines' next steps.
@@ -76,12 +78,14 @@ mod files;
 mod git;
 mod limits;
 mod modules;
+mod skills;
 mod titles;
 
 pub use docs::DocAnswer;
 pub use git::{GitAnswer, GitAsk, GitDone};
 pub use limits::LimitsAnswer;
 pub use modules::ModulesAnswer;
+pub use skills::SkillAnswer;
 pub use titles::TitleAnswer;
 
 /// The answer to [`AgentHost::restore_files`]: how many files of `session` went back, and why
@@ -156,6 +160,7 @@ impl AgentHost {
         let (modules_tx, modules_rx) = channel();
         let (docs_tx, docs_rx) = channel();
         let (limits_tx, limits_rx) = channel();
+        let (skills_tx, skills_rx) = channel();
         AgentHost {
             titles_tx,
             titles_rx,
@@ -165,6 +170,8 @@ impl AgentHost {
             docs_rx,
             limits_tx,
             limits_rx,
+            skills_tx,
+            skills_rx,
             writes_tx,
             writes_rx,
             restores_tx,

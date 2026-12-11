@@ -210,34 +210,7 @@ impl KrampstaApp {
 /// The `slash` scene: `/s` typed in a new session's composer in a project with two skills, its
 /// list open on the commands and skills that match.
 pub(crate) fn scene(s: &mut KrampstaApp) {
-    use std::sync::Arc;
-
-    use krampsta_agent::{Call, SkillRef, ToolOutput, ToolSpec, Toolbox};
-
-    /// A project that offers skills, and no tools.
-    struct Skills;
-    impl Toolbox for Skills {
-        fn specs(&self) -> Arc<[ToolSpec]> {
-            Arc::from([])
-        }
-        fn run(&self, _: &str, _: &str, _: &Call<'_>) -> Result<ToolOutput, String> {
-            Err("no tools".into())
-        }
-        fn skills(&self) -> Arc<[SkillRef]> {
-            let skill = |name: &str, description: &str| SkillRef {
-                name: name.into(),
-                description: description.into(),
-                path: format!(".agents/skills/{name}/SKILL.md"),
-            };
-            Arc::from([
-                skill("snapshots", "Regenerate the stills and review the ones that changed"),
-                skill("ship-release", "Tag a release and write its notes"),
-            ])
-        }
-    }
-    let tools: Arc<dyn Toolbox> = Arc::new(Skills);
-    s.tools = Some(tools.clone());
-    s.loose_tools = Some(tools);
+    crate::skills::sample_tools(s);
     let id = s.new_session();
     let view = s.view_mut(id);
     view.draft = TextEdit::new("/s");

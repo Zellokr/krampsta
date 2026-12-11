@@ -74,6 +74,7 @@ pub mod servers;
 pub mod session_view;
 pub mod shot_compare;
 pub mod side_usage;
+pub mod skills;
 pub mod slash;
 pub mod state;
 pub mod stats;

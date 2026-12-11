@@ -33,6 +33,7 @@ mod restricted;
 mod sandbox;
 mod search;
 mod secrets;
+pub mod skill_install;
 mod snapshot;
 
 use std::io::Write as _;
@@ -79,10 +80,11 @@ pub struct Workspace {
     /// Where Cargo builds when a command checks the pending edits (`pending: true`), kept
     /// between checks. None: in the throwaway copy.
     check_target: Option<PathBuf>,
-    /// The project's `AGENTS.md` and skill list, read at open (see [`guidance`]).
-    guidance: Option<Arc<str>>,
-    /// Its skills, by name (`Toolbox::skills`).
-    skills: Arc<[krampsta_agent::SkillRef]>,
+    /// The project's `AGENTS.md` and skills, read at open (see [`guidance`]) and again when a
+    /// skill is added.
+    guide: std::sync::RwLock<Guide>,
+    /// Where skills are fetched from (`Toolbox::fetch_skill`).
+    github: skill_install::GitHub,
     /// Commands' whole output, when the model's copy left the middle out (`command_output`).
     outputs: outputs::Outputs,
     /// Commands left running (`run_command` with `background`), stopped when this is dropped.
@@ -118,12 +120,7 @@ impl Workspace {
     /// Tools over `root` whose rules and log live in `config` (tests pass a temporary folder).
     pub fn open_with(root: impl AsRef<Path>, config: Option<PathBuf>) -> std::io::Result<Self> {
         let project = Project::open(root)?;
-        let (guidance, skills) = guidance::read_all(&project);
-        let guidance = guidance.map(Arc::from);
-        let skills = skills
-            .into_iter()
-            .map(|s| krampsta_agent::SkillRef { name: s.name, description: s.description, path: s.path })
-            .collect();
+        let guide = std::sync::RwLock::new(Guide::read(&project));
         Ok(Workspace {
             project,
             specs: specs(),
@@ -131,8 +128,8 @@ impl Workspace {
             places: sandbox::Places { config: config.clone(), ..sandbox::Places::default() },
             rules: Permissions::open_with(config),
             check_target: None,
-            guidance,
-            skills,
+            guide,
+            github: skill_install::GitHub::default(),
             outputs: outputs::Outputs::default(),
             background: background::Background::default(),
             searches: search::Searches::default(),
@@ -289,17 +286,45 @@ impl Workspace {
     }
 }
 
+/// The project's guidance for the model and its skills, as [`guidance::read_all`] finds them.
+struct Guide {
+    text: Option<Arc<str>>,
+    skills: Arc<[krampsta_agent::SkillRef]>,
+}
+
+impl Guide {
+    fn read(project: &Project) -> Self {
+        let (text, skills) = guidance::read_all(project);
+        let skills = skills
+            .into_iter()
+            .map(|s| krampsta_agent::SkillRef { name: s.name, description: s.description, path: s.path })
+            .collect();
+        Guide { text: text.map(Arc::from), skills }
+    }
+}
+
 impl Toolbox for Workspace {
     fn specs(&self) -> Arc<[ToolSpec]> {
         self.specs.clone()
     }
 
     fn guidance(&self) -> Option<Arc<str>> {
-        self.guidance.clone()
+        self.guide.read().unwrap_or_else(std::sync::PoisonError::into_inner).text.clone()
     }
 
     fn skills(&self) -> Arc<[krampsta_agent::SkillRef]> {
-        self.skills.clone()
+        self.guide.read().unwrap_or_else(std::sync::PoisonError::into_inner).skills.clone()
+    }
+
+    fn fetch_skill(&self, url: &str) -> Result<krampsta_agent::FetchedSkill, String> {
+        skill_install::fetch(url, &self.project, &self.github, &krampsta_agent::CancellationToken::new())
+    }
+
+    fn install_skill(&self, skill: &krampsta_agent::FetchedSkill) -> Result<(), String> {
+        skill_install::install(&self.project, skill)?;
+        // Read again, so the composer's `/` list and the next request name it.
+        *self.guide.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Guide::read(&self.project);
+        Ok(())
     }
 
     fn run(&self, name: &str, arguments: &str, call: &Call<'_>) -> Result<ToolOutput, String> {

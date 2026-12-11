@@ -169,6 +169,14 @@ impl Toolbox for ToolSet {
         self.local.as_ref().ok_or_else(no_folder)?.read_doc(path)
     }
 
+    fn fetch_skill(&self, url: &str) -> Result<krampsta_agent::FetchedSkill, String> {
+        self.local.as_ref().ok_or_else(no_folder)?.fetch_skill(url)
+    }
+
+    fn install_skill(&self, skill: &krampsta_agent::FetchedSkill) -> Result<(), String> {
+        self.local.as_ref().ok_or_else(no_folder)?.install_skill(skill)
+    }
+
     fn module_graph(&self) -> Result<krampsta_agent::ModuleGraph, String> {
         self.local.as_ref().ok_or_else(no_folder)?.module_graph()
     }
