@@ -1,0 +1,45 @@
+# The checks of AGENTS.md on the three systems Krampsta runs on, so each push and pull request is
+# built, linted and tested where it will run, and the commands' sandbox (Landlock on Linux,
+# sandbox-exec on macOS, a restricted token on Windows) is tried for real. The snapshots stay
+# local (`scripts/snapshots.sh`): they need a GPU, and the references are rendered on Windows.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A newer push to the same branch makes the older run moot.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # rustup reads rust-toolchain.toml: the pinned toolchain, with rustfmt and clippy.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo fmt --all -- --check
+
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libfontconfig1-dev pkg-config
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # `cargo check --all-targets` is what clippy runs first: one build serves both.
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
