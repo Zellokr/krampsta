@@ -3,7 +3,7 @@
 //!
 //! The Responses API is tested with a real ChatGPT turn (`fixtures/chatgpt_tool_*.sse`). The
 //! other streams follow the shapes the APIs document (Chat Completions' `delta.tool_calls`);
-//! a real llama.cpp tool-call stream is still to be recorded.
+//! llama.cpp's are tested with a real turn too (`fixtures/llamacpp_tool_*.sse`).
 
 // The fake server's helpers are test code too: a panic there is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -400,4 +400,45 @@ fn what_the_user_writes_meanwhile_goes_after_the_tool_results() {
     let messages = second["messages"].as_array().unwrap();
     assert_eq!(messages[messages.len() - 2]["role"], "tool");
     assert_eq!(messages.last().unwrap(), &json!({"role": "user", "content": "only the lib"}));
+}
+
+/// A real turn from llama.cpp (`Qwen4-35B-A3B-UD-Q2_K_XL`, build b13000, `--jinja`), recorded with
+/// `KRAMPSTA_RECORD_SSE` on 2026-12-11 for "ejecuta `echo héllo ñandú`": the first stream reasons,
+/// then calls `run_command`, its arguments in 12 deltas (accents split across them); the second
+/// answers with the output. Only the model's folder is cut from its path.
+const LLAMA_CPP_TOOL_CALL: &str = include_str!("fixtures/llamacpp_tool_call.sse");
+const LLAMA_CPP_TOOL_REPLY: &str = include_str!("fixtures/llamacpp_tool_reply.sse");
+
+#[test]
+fn a_recorded_llama_cpp_turn_calls_the_tool_and_answers_with_its_output() {
+    let (url, bodies) = serve(vec![LLAMA_CPP_TOOL_CALL.into(), LLAMA_CPP_TOOL_REPLY.into()]);
+    let config = OpenAiConfig { base_url: url, api_key: None, model: "Qwen4".into() };
+    let events = run(Arc::new(OpenAiEngine::new(config).unwrap()));
+
+    assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
+    let call_id = "sbmjyFPmfpeHZ1ta5g6h5d6SFkmjqcsK";
+    let arguments = r#"{"command":"echo héllo ñandú"}"#;
+    assert_eq!(results(&events), [(call_id.into(), format!("echo {arguments}"), false)], "accents intact");
+    let reasoning: String = events
+        .iter()
+        .filter_map(|e| if let AgentEvent::ReasoningDelta { text, .. } = e { Some(text.as_str()) } else { None })
+        .collect();
+    assert_eq!(reasoning, "Simple command execution.");
+    assert_eq!(text(&events), "Salida:\n\n```\nhéllo ñandú\n```\n\nExit code 0.");
+    let usage: Vec<Usage> = events
+        .iter()
+        .filter_map(|e| if let AgentEvent::Usage { usage, .. } = e { Some(*usage) } else { None })
+        .collect();
+    assert_eq!(usage, [Usage::new(652, 38).with_cached(648), Usage::new(710, 23).with_cached(648)]);
+
+    let _first = bodies.recv_timeout(Duration::from_secs(5)).unwrap();
+    let second = bodies.recv_timeout(Duration::from_secs(5)).unwrap();
+    let messages = second["messages"].as_array().unwrap();
+    let call = &messages[messages.len() - 2];
+    assert_eq!(call["tool_calls"][0]["id"], call_id);
+    assert_eq!(call["tool_calls"][0]["function"]["arguments"], arguments);
+    assert_eq!(
+        messages[messages.len() - 1],
+        json!({"role": "tool", "tool_call_id": call_id, "content": format!("echo {arguments}")})
+    );
 }
