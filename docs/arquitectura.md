@@ -210,6 +210,8 @@ lee aquí la sección de lo que vayas a tocar.
     secretos, hasta `MAX_DOC`, por `AgentHost::read_doc`; `from_doc` lee enlaces e imágenes desde la
     carpeta del documento; `views/docs.rs` lo pinta con el `Markdown` de rune-kit; escenas `docs` y
     `docs-open`),
+    `c4.rs` (el botón «Generate C4 architecture» de Docs: una sesión nueva con `prompt`, que nombra la
+    skill de C4 del proyecto o lleva detrás la de Krampsta, `c4_skill.md` por `include_str!`),
     `files.rs` (la vista «Files»: la lista sale de `Toolbox::files` por `AgentHost::list_files`,
     numerada, y llega por `pump`; caduca al cambiar de proyecto o escribir un cambio,
     `disk_changed`), `git.rs` (la vista «Git»: el diff de `Toolbox::repo_diff` por

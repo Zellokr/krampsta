@@ -4,7 +4,7 @@
 
 use rune::{El, ScrollSpec, Tx, col, text};
 use rune_kit::markdown::MarkdownStyle;
-use rune_kit::{IconButton, IconButtonVariant, Kit, Markdown, Tree, TreeItem};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Markdown, Tree, TreeItem};
 
 use crate::components::empty::Empty;
 use crate::components::icons;
@@ -54,10 +54,13 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> El {
             Listing::Stale | Listing::Loading if s.docs.model.is_empty() => {
                 state("Listing the documents…", "The project's Markdown files.")
             }
-            _ if s.docs.model.is_empty() => {
-                state("No documents", "The project holds no Markdown files (.md) Git doesn't ignore.")
-            }
-            _ => list(s, k),
+            _ if s.docs.model.is_empty() => col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(state("No documents", "The project holds no Markdown files (.md) Git doesn't ignore."))
+                .child(c4(s, k)),
+            _ => col().w_full().grow(1.0).min_h(0.0).child(list(s, k)).child(c4(s, k)),
         },
     }
 }
@@ -76,6 +79,31 @@ fn list(s: &KrampstaApp, k: &Kit) -> El {
         .grow(1.0)
         .min_h(0.0);
     col().w_full().grow(1.0).min_h(0.0).padding(8.0).child(tree)
+}
+
+/// Under the list: a button that opens a session where the agent writes the C4 architecture
+/// document (`c4.rs`), or updates it, and which skill it follows.
+fn c4(s: &KrampstaApp, k: &Kit) -> El {
+    let (label, help) = if s.has_c4() {
+        ("Update C4 architecture", "A new session where the agent brings the C4 document up to date with the code")
+    } else {
+        ("Generate C4 architecture", "A new session where the agent writes the C4 document from the code")
+    };
+    let button = Button::new(label)
+        .icon(&icons::DOCS)
+        .variant(ButtonVariant::Outline)
+        .control_size(ControlSize::Small)
+        .help(help)
+        .on_press(|s: &mut KrampstaApp| s.write_c4())
+        .build(k)
+        .key(keys::DOCS_C4);
+    let skill = match s.c4_skill() {
+        Some(skill) => format!("With the project's {} skill · {}", skill.name, crate::c4::DOC),
+        None => format!("With Krampsta's C4 skill · {}", crate::c4::DOC),
+    };
+    let note = text(skill).font(k.ty.small).color(k.c.text_faint).wrap().w_full().key(keys::DOCS_C4_SKILL);
+    let rule = rune::el().w_full().h(1.0).fill(k.c.border_weak);
+    col().w_full().child(rule).child(col().w_full().gap(6.0).padding(12.0).child(button).child(note))
 }
 
 fn document(s: &KrampstaApp, path: &str, md: &str, k: &Kit) -> El {

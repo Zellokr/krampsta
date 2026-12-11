@@ -20,6 +20,7 @@ pub mod attach;
 pub mod attention;
 pub mod branches;
 pub mod browser;
+pub mod c4;
 pub mod card_branch;
 pub mod center;
 pub mod changes;

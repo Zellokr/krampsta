@@ -175,17 +175,22 @@ impl KrampstaApp {
     }
 }
 
-/// An architecture document with a diagram, as the `docs-open` scene shows it.
-const SAMPLE: &str = "# Architecture
+/// An architecture document with a C4 diagram, as the `docs-open` scene shows it.
+const SAMPLE: &str = r#"# Architecture
 
 How a request moves through the service, from the client to storage and back.
 
 ```mermaid
-flowchart LR
-    client[Client] --> net[net::client]
-    net --> retry[retry::backoff]
-    net --> cache[storage::cache]
-    cache --> disk[(Disk)]
+C4Container
+    Person(user, "User")
+    System_Boundary(app, "Service") {
+        Container(api, "API", "Rust", "Answers requests and retries upstream calls")
+        ContainerDb(cache, "Cache", "SQLite", "Answers kept on disk")
+    }
+    System_Ext(upstream, "Upstream API")
+    Rel(user, api, "Requests", "HTTPS")
+    Rel(api, cache, "Reads and writes")
+    Rel(api, upstream, "Calls, with backoff")
 ```
 
 ## Modules
@@ -196,7 +201,7 @@ flowchart LR
 | `storage` | Keeps answers in a cache, written to disk |
 
 A failed request is retried at most five times; see [the retry policy](retry.md).
-";
+"#;
 
 /// The `docs` scene: the example project's documents, `docs` open.
 pub(crate) fn scene(s: &mut KrampstaApp) {

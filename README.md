@@ -125,6 +125,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   cambiaron, sus líneas `+/−`; el botón «Files map» de la vista «Agents» lo abre.
   **Docs** lista los documentos Markdown del proyecto en un árbol y dibuja el que abras, con sus
   diagramas Mermaid, tablas e imágenes; un enlace a otro `.md` lo abre ahí y la flecha vuelve a la lista.
+  Bajo la lista, **«Generate C4 architecture»** (o «Update», si ya existe) abre una sesión en la que
+  el agente escribe `docs/architecture-c4.md` con diagramas C4 de contexto, contenedores y
+  componentes: sigue la skill de C4 del proyecto si tiene una (su nombre dice «c4»), o la de Krampsta.
+  El documento llega como cualquier cambio propuesto, para revisarlo.
   **Browser** (líder + `U`) muestra en directo la página del navegador del agente, encajada en el
   panel, con su título en la cabecera; atrás, adelante, recargar y una barra de dirección para abrir
   tú una página (`localhost:3000` va por `http`, lo demás por `https`). Sólo se retransmite mientras

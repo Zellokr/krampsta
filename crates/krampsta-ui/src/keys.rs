@@ -343,6 +343,8 @@ pub const DOCS_REFRESH: &str = "krampsta-docs-refresh";
 pub const DOCS_BACK: &str = "krampsta-docs-back";
 pub const DOCS_TITLE: &str = "krampsta-docs-title";
 pub const DOCS_BODY: &str = "krampsta-docs-body";
+pub const DOCS_C4: &str = "krampsta-docs-c4";
+pub const DOCS_C4_SKILL: &str = "krampsta-docs-c4-skill";
 
 /// The open document `path`, so each one keeps its own scroll.
 pub fn doc(path: &str) -> String {
