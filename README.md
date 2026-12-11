@@ -33,10 +33,14 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   botón de la barra superior; elegir una sesión vuelve a su conversación): una tarjeta en vivo por cada sesión que ha
   trabajado desde que abriste Krampsta, con lo que hace ahora, lo que espera de ti (permitir o
   denegar ahí mismo), los archivos que ha tocado (con un punto los que esperan revisión) y su último
-  cambio como diff, que se sustituye con cada edición, y su contexto; «Open» lleva a su conversación y «Stop» la
-  para. Las que esperan algo salen primero. En el campo de cada tarjeta le escribes sin salir de la
-  vista: si trabaja, le llega al momento y lo lee antes de su siguiente paso (como `Ctrl+Enter` en
-  el composer); si ha terminado, es su siguiente mensaje.
+  cambio como diff, que se sustituye con cada edición, y su contexto; debajo del workspace dice la
+  **rama** en la que trabaja (o **worktree**, con su icono, si la carpeta es un worktree de
+  Krampsta). «Open» lleva a su conversación y «Stop» la para. Las que piden permiso salen primero;
+  las que han terminado y aún no has abierto muestran **Your turn**. **`Ctrl+Shift+J`**/`⇧⌘J` o líder
+  y `y` va al **siguiente agente que espera** (permiso o tu respuesta): en la vista baja a su tarjeta
+  y le pone el foco; desde una conversación abre la sesión siguiente en la lista. En el campo de
+  cada tarjeta le escribes sin salir de la vista: si trabaja, le llega al momento y lo lee antes de
+  su siguiente paso (como `Ctrl+Enter` en el composer); si ha terminado, es su siguiente mensaje.
 - **Mapa del repositorio** (`Ctrl+Shift+M`/`⇧⌘M`, líder y `m`, o su botón de la barra superior):
   en lugar de la conversación, todos los archivos del proyecto (los que lista «Files») como
   rectángulos cuya área es su tamaño, dentro del de su carpeta. «Activity» (por defecto) los colorea
@@ -54,6 +58,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   the map» en la línea de tiempo de una sesión): sus pasos uno tras otro, acelerados (1×, 2× o
   4×), con los archivos encendiéndose según los leyó y cambió, el del paso con borde, el contexto
   llenándose y el diff de cada cambio. Se pausa, se reanuda y se recorre con el deslizador.
+  Desde el paso que muestra, igual que desde cada paso de la línea de tiempo (sus botones salen
+  al pasar el ratón), la sesión se **bifurca** o **vuelve atrás**: desde un mensaje tuyo, antes de
+  él; desde cualquier otro paso, tras el turno en que pasó, porque los archivos se guardan por
+  turno.
   **Modules**, en su cabecera, dibuja en su lugar el grafo de dependencias: una flecha de cada
   archivo de código a los que usa (Rust: `mod`, `crate::`, `super::` y los demás crates del
   workspace; JavaScript y TypeScript: `import` y `require` relativos; Python: `import`), con los
@@ -130,8 +138,13 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   ejecuta queda en `commands.log`. El modelo recibe el principio y el final de la salida (8 KB y
   24 KB); si un comando imprime más, la salida entera (hasta 4 MB por comando y 16 MB en total, sólo
   en memoria) se guarda para la sesión que lo lanzó, y el agente lee el tramo omitido por líneas o
-  busca en él con `command_output` (por tandas: la respuesta dice cuántas coincidencias quedan y desde qué línea seguir), sin
-  volver a ejecutarlo. Para saber cómo está el repositorio no necesita un
+  busca en él con `command_output` (por tandas: la respuesta dice cuántas coincidencias quedan y desde
+  qué línea seguir), sin
+  volver a ejecutarlo. Un proceso largo, como el servidor de desarrollo del proyecto, lo deja
+  corriendo en **segundo plano** (`background: true`, con el mismo permiso que cualquier comando):
+  responde con lo primero que imprime y un número con el que `command_output` lee lo que lleva
+  impreso, por páginas, y `stop_command` lo para con todo lo que arrancó. Como mucho cuatro a la
+  vez; se paran solos al cerrar el proyecto o Krampsta. Para saber cómo está el repositorio no necesita un
   comando: `git_status` le da, sin pedir permiso, la rama, cuánto va por delante o por detrás de
   su upstream y los archivos del proyecto preparados, sin preparar, sin seguimiento o en conflicto,
   más los cambios que propuso y aún no están en disco. Sólo lee. Leer un archivo de secretos (`.env`, claves `*.pem`, `id_rsa`,
@@ -272,8 +285,12 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   sin ventana, que ejecuta JavaScript: el servidor de desarrollo del proyecto en `localhost`, una
   app, una página que se monta con scripts. Lee su texto y los elementos con los que puede actuar,
   numerados (`browser_read`), hace clic (`browser_click`), escribe en un campo (`browser_type`) y
-  saca una captura de 1280×800 (`browser_screenshot`), que le llega como imagen. Abrir una página,
-  hacer clic y escribir piden permiso; leer y capturar, no. «Always allow» guarda la regla con el
+  saca una captura de 1280×800 (`browser_screenshot`), que le llega como imagen. Con
+  `browser_console` lee lo que la página dijo por su cuenta: los mensajes de consola, las
+  excepciones (con dónde saltaron), los avisos y errores del navegador y las peticiones fallidas
+  (un estado HTTP de error o una carga que no llegó), numerados y por páginas de 16 KB, así que
+  puede pedir sólo lo nuevo desde su última lectura. Abrir una página,
+  hacer clic y escribir piden permiso; leer, la consola y capturar, no. «Always allow» guarda la regla con el
   nombre de la herramienta (`browser_open`, para cualquier página) y `deny` la prohíbe. El navegador
   usa un perfil nuevo y temporal (no tiene tus sesiones iniciadas), arranca la primera vez que se
   usa y se cierra con Krampsta. Busca Edge o Chrome donde se instalan; `KRAMPSTA_BROWSER` elige
@@ -350,7 +367,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   proyectos, la última usada primero, con su carpeta, el día que se usó por última vez y cuántos
   mensajes tiene. Si su carpeta está cerrada, la abre como workspace y luego muestra la sesión.
 - **Tecla líder y atajos propios**: `Ctrl+Space` (`⌥Space` en macOS, donde `⌘Space` es Spotlight) y después una tecla ejecuta un
-  comando sin soltar el teclado: `n` nueva sesión, `a` la vista «Agents», `t` reabrir lo cerrado, `g` Git, `e` Files, `p`
+  comando sin soltar el teclado: `n` nueva sesión, `a` la vista «Agents», `y` el siguiente agente
+  que espera, `t` reabrir lo cerrado, `g` Git, `e` Files, `p`
   la paleta… Al pulsarla aparece una tarjeta con las teclas posibles; Escape la cancela, y la tecla
   que sigue nunca se escribe en el composer. Los atajos se cambian en `keymap.json`, junto a
   `settings.json` (`%APPDATA%\krampsta` en Windows, `~/.config/krampsta` en Linux,

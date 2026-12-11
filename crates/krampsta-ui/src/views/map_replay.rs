@@ -6,10 +6,10 @@
 use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Progress, SegmentedControl, Slider};
 
-use crate::components::inline_diff;
 use crate::components::timeline::StepKind;
+use crate::components::{icons, inline_diff};
 use crate::keys;
-use crate::map_replay::{Play, Replay, SPEEDS};
+use crate::map_replay::{Beat, Play, Replay, SPEEDS};
 use crate::state::KrampstaApp;
 
 /// The most lines of a change's diff the bar shows.
@@ -75,6 +75,7 @@ pub fn bar(s: &KrampstaApp, k: &Kit) -> Option<El> {
         )
         .child(text(format!("{} / {}", r.at + 1, r.beats.len())).font(k.ty.small).color(k.c.text_muted))
         .child(speed(r, k))
+        .children(cut_buttons(s, r, beat, k))
         .child(
             Button::new("Close")
                 .variant(ButtonVariant::Ghost)
@@ -131,6 +132,23 @@ pub fn bar(s: &KrampstaApp, k: &Kit) -> Option<El> {
             .child(step)
             .children(diff.map(|d| col().w_full().child(inline_diff::view_lines(d, DIFF_LINES, k)))),
     )
+}
+
+/// Fork the session at the step on screen, or rewind it there (`cut.rs`).
+fn cut_buttons(s: &KrampstaApp, r: &Replay, beat: &Beat, k: &Kit) -> [El; 2] {
+    let (session, cut) = (r.session, beat.cut);
+    let running = s.session(session).is_some_and(|x| x.status.is_running());
+    let button = crate::components::timeline::cut_action;
+    [
+        button(&icons::BRANCH, cut.fork_label(), cut.fork_blocked(running))
+            .on_press(move |s: &mut KrampstaApp| s.fork_at(session, cut))
+            .build(k)
+            .key(keys::REPLAY_FORK),
+        button(&icons::UNDO, cut.rewind_label(), cut.rewind_blocked(running))
+            .on_press(move |s: &mut KrampstaApp| s.rewind_at(session, cut))
+            .build(k)
+            .key(keys::REPLAY_REWIND),
+    ]
 }
 
 fn speed(r: &Replay, k: &Kit) -> El {

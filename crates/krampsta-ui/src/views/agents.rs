@@ -9,6 +9,7 @@ use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Progress, ScrollBar, ScrollBarStyle, Spinner, TextInput};
 
 use crate::agents::{current_call, last_line, latest_change};
+use crate::card_branch::Checkout;
 use crate::components::empty::Empty;
 use crate::components::tool_card::summary;
 use crate::components::{icons, inline_diff};
@@ -33,7 +34,7 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
             .build(k);
         col().key(keys::AGENTS_EMPTY).w_full().items_center().pt(120.0).child(empty)
     } else {
-        let waiting = shown.iter().filter(|x| s.asking_in(x).is_some()).count();
+        let waiting = shown.iter().filter(|x| s.waits_for_you(x)).count();
         let working = shown.iter().filter(|x| x.status.is_running()).count();
         let mut line = format!("{working} at work");
         if waiting > 0 {
@@ -100,9 +101,19 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
         krampsta_core::AgentStatus::Running => "Working",
         krampsta_core::AgentStatus::Failed { .. } => "Failed",
         krampsta_core::AgentStatus::Cancelled => "Stopped",
+        _ if s.waits_for_you(x) => "Your turn",
         _ => "Done",
     };
     let place = x.project.as_deref().map_or_else(|| "No project".to_owned(), |root| s.workspace_name(root));
+    let mut line = row()
+        .w_full()
+        .gap(6.0)
+        .items_center()
+        .child(text(place).font(k.ty.small).color(k.c.text_muted).shrink().min_w(0.0).truncate());
+    if let Some(root) = x.project.as_deref() {
+        line = line.children(checkout(s, root, k).map(|c| c.key(keys::agent_branch(id))));
+    }
+    let line = line.child(text(format!("· {state}")).font(k.ty.small).color(k.c.text_muted));
     let head =
         col()
             .w_full()
@@ -110,7 +121,7 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
             .child(row().w_full().gap(8.0).items_center().child(mark).child(
                 text(x.title.clone()).font(k.ty.ui_medium).color(k.c.text_strong).shrink().min_w(0.0).truncate(),
             ))
-            .child(text(format!("{place} · {state}")).font(k.ty.small).color(k.c.text_muted).truncate());
+            .child(line);
 
     let mut body = col().w_full().gap(10.0).child(head);
 
@@ -252,7 +263,7 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
     body = body.child(actions);
 
     let border = if asking.is_some() { k.c.warning.border } else { k.c.border_base };
-    col()
+    let card = col()
         .key(keys::agent_card(id))
         .role("group")
         .label(x.title.clone())
@@ -261,7 +272,32 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
         .radius(k.radius.lg)
         .fill(k.c.layer_01)
         .border(1.0, border)
-        .child(body)
+        .child(body);
+    // Where the shortcut to the next waiting agent landed.
+    if s.agents.jumped == Some(id) { card.outline(2.0, 2.0, k.c.border_focus) } else { card }
+}
+
+/// What `root` has checked out, after its workspace's name: the branch, with the worktree icon
+/// in a worktree Krampsta made. Nothing until Git answered, or outside a repository.
+fn checkout(s: &KrampstaApp, root: &std::path::Path, k: &Kit) -> Option<El> {
+    let worktree = KrampstaApp::is_worktree_folder(root);
+    let (name, help) = match s.agents.checkouts.of(root)? {
+        Checkout::Branch(b) if worktree => (b.clone(), format!("In a worktree of its own, on the branch {b}")),
+        Checkout::Branch(b) => (b.clone(), format!("On the branch {b}")),
+        Checkout::Detached => ("detached".to_owned(), "On a commit, not a branch (detached HEAD)".to_owned()),
+    };
+    let glyph = if worktree { &icons::WORKTREE } else { &icons::BRANCH };
+    Some(
+        row()
+            .gap(4.0)
+            .items_center()
+            .shrink()
+            .min_w(0.0)
+            .label(help.clone())
+            .help(help)
+            .child(icon(glyph, 12.0).color(k.c.icon_muted))
+            .child(text(name).font(k.ty.small).color(k.c.text_base).shrink().min_w(0.0).truncate()),
+    )
 }
 
 /// The files an agent touched: each with the lines it added and removed, a dot on those still

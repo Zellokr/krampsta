@@ -58,7 +58,14 @@ lee aquí la sección de lo que vayas a tocar.
   o tamaño y fecha) avisa si cambió), `edit` (`edit_file`, que
   propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`; cada tubería pasa
   por `decode`, que la convierte a UTF-8 si empieza como UTF-16LE: marca de orden o ASCII con un nulo
-  tras cada carácter), `checks`
+  tras cada carácter),
+  `background` (`run_command` con `background: true`: el servidor de desarrollo o un watcher, con
+  las mismas reglas, sandbox y registro que un comando, sin tiempo límite; responde con su primera
+  salida, cuando calla tras imprimir o a los 10 s, y un id del mismo contador que `outputs`;
+  `command_output` lee lo que lleva impreso, las últimas 4 MiB con números de línea absolutos, y
+  `stop_command` lo para sin pedir permiso; sólo la sesión que lo arrancó lo lee o lo para; como
+  mucho 4 a la vez; arranca con el `process-wrap` de tokio, `KillOnDrop`, para que en Windows el
+  job muera aunque Krampsta caiga, y soltar el `Workspace` los para), `checks`
   (`run_checks`: pasos de comprobación como comandos, con las reglas, el sandbox y la copia de
   `run_command`; pregunta una vez por todos y «siempre» guarda una regla por comando; el informe
   lo escribe y lo lee `krampsta_agent::checks`, con el id en `outputs` de la salida de cada paso que
@@ -115,7 +122,13 @@ lee aquí la sección de lo que vayas a tocar.
   estado que se ve, actualizado por los eventos de la página, y la retransmisión
   `Page.startScreencast` mientras la ventana mira, un JPEG por cambio decodificado fuera de los
   hilos async; el siguiente llega al confirmar éste) y `Browser` (un `Toolbox` con
-  `browser_open`, `browser_read`, `browser_click`, `browser_type` y `browser_screenshot`; runtime
+  `browser_open`, `browser_read`, `browser_click`, `browser_type`, `browser_screenshot` y
+  `browser_console` (`console`: el escucha de `live` pasa cada evento de la página a `Console`,
+  que guarda los mensajes de `Runtime.consoleAPICalled`, `Runtime.exceptionThrown`, los avisos y
+  errores de `Log.entryAdded` salvo los de red, y las peticiones con estado ≥ 400 o
+  `Network.loadingFailed` no cancelado, numerados, las 500 más nuevas y 2 KB cada una; la lectura
+  va desde `after`, 16 KB como mucho, y nunca arranca el navegador; `Tab::enable_log` activa esos
+  dominios después de empezar a escuchar); runtime
   tokio propio; el navegador arranca en el primer uso, se rearranca si se cerró, y cada `Op` corre
   con el `Tab` bloqueado, de una en una; también implementa `BrowserView`, y lo que pide el panel
   no pregunta permiso).
@@ -220,6 +233,11 @@ lee aquí la sección de lo que vayas a tocar.
     asignar memoria; lo desplegado va en `SessionView::unfolded`; el botón en `components/message.rs`).
   - `fork.rs` («Fork from here» en el menú de un mensaje del usuario, y `/fork` en `slash.rs`): la
     sesión nueva va primera en la lista, con el mensaje (o lo escrito tras `/fork`) en su composer.
+  - `cut.rs` (bifurcar o volver atrás desde un paso de la línea de tiempo o de la repetición:
+    como los checkpoints van por turno, `cuts` da a cada mensaje su `Cut`: un prompt corta antes
+    de sí, `Cut::Before`, y lo demás tras su turno, antes del prompt siguiente, `Cut::After`.
+    `fork_at` va a `fork_into` y `rewind_at` a `ask_rewind`; una repetición de esa sesión se
+    cierra, `leave_replay_of`, porque mostraría pasos que ya no son suyos).
   - `search.rs` (buscar sesiones por título y mensajes desde la sidebar; las coincidencias se
     calculan al escribir y en momentos concretos, `sessions_changed`, nunca por frame; `groups`
     las filtra), `rename.rs` (renombrar una sesión en su fila, `SidebarRow::renaming`: Enter
@@ -300,12 +318,16 @@ lee aquí la sección de lo que vayas a tocar.
   - `agent_map.rs` (qué leyeron con `read_file` y cambiaron los agentes de este arranque en el
     workspace en pantalla, por ruta del árbol; se recalcula en `pump` sólo si cambia su sello, y
     `views/files.rs` lo pinta: ojo y `+/−` en archivos, ojo en carpetas).
+  - `card_branch.rs` (qué rama tiene cada workspace que sale en una tarjeta: Git por carpeta,
+    `GitAsk::Branches` y `land_card_branch`, aparte del diff de la vista Git en pantalla; al
+    abrir «Agents», al arrancar un agente y al cambiar de rama se vuelve a leer).
   - `agents.rs` (la vista «Agents»: las sesiones que han ejecutado algo en este arranque,
-    `Agents::ran` desde `start_run`, las que esperan primero; responder la llamada de una tarjeta,
-    `answer_in`, pararla, y `send_from_card`: lo escrito en ella va al agente con `steer_queued` si
-    trabaja o como su siguiente mensaje si no) y `views/agents.rs` (sus tarjetas, en una fila con `flex_wrap`, con los archivos de `Touched` y el
-    último diff de `card_diffs`, `latest_change`, por `inline_diff::view_lines`; con la
-    vista abierta el diálogo de permisos no sale: responde cada tarjeta).
+    `Agents::ran` desde `start_run`, las que piden permiso primero, las que esperan respuesta
+    (`unanswered` al acabar un run sin mirarlas) y las que trabajan; `jump_to_waiting` y
+    `next_waiting`, atajo `next_waiting` en `keymap.rs`) y `views/agents.rs` (sus tarjetas, en una
+    fila con `flex_wrap`: rama o worktree (`checkout`, `agent_branch`), «Your turn», borde en la
+    que saltó el atajo; `answer_in`, `send_from_card`; archivos de `Touched`, `latest_change`; con
+    la vista abierta el diálogo de permisos no sale: responde cada tarjeta).
   - `context.rs` (el anillo de contexto junto al composer: `replay::estimated_bytes` frente a
     `HISTORY_BUDGET`, calculado en `pump` y al seleccionar una sesión cuando cambian sus mensajes o
     su estado, en `SessionView::context`; pulsarlo abre su menú, `components/context_menu.rs`
@@ -315,7 +337,9 @@ lee aquí la sección de lo que vayas a tocar.
     usuario).
   - `components/timeline.rs` (la línea de tiempo junto al anillo: `steps` recorre los mensajes en
     `Popover` abierto en `SessionView::timeline_open`, sólo construido abierto; cada paso hace
-    `scroll_into_view` de su mensaje o tarjeta, `keys::message` y `keys::tool`).
+    `scroll_into_view` de su mensaje o tarjeta, `keys::message` y `keys::tool`; al pasar por
+    encima salen sus botones de bifurcar y volver atrás, `cut_action` con `hover_group`, que la
+    barra de la repetición reutiliza para el paso que muestra).
   - `comments.rs` (comentarios sobre los cambios en revisión: viven en `Changes::comments`, por
     workspace, anclados a ruta y línea con la cita tomada al escribirlos; `refresh_diff` los pone
     como anotaciones del `DiffView` y quita los que perdieron su línea; `send_comments` los manda
@@ -460,7 +484,7 @@ configuración del usuario):
   sitio) y `deny` gana. Una redirección a otro sitio se para y el modelo tiene que pedir esa URL,
   que pregunta por su cuenta.
 - Navegador: `browser_open`, `browser_click` y `browser_type` preguntan (enseñan la URL, el
-  elemento y el texto); `browser_read` y `browser_screenshot`, no. «siempre» guarda la regla con
+  elemento y el texto); `browser_read`, `browser_console` y `browser_screenshot`, no. «siempre» guarda la regla con
   el nombre de la herramienta, para cualquier página.
 - Secretos: `read_file` de un archivo de secretos (`secrets.rs`, por su nombre) pregunta;
   «siempre» guarda la regla `read_file:<ruta>`, sólo para ese archivo; `search` se los salta.

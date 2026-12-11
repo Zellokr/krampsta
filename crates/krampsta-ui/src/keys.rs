@@ -553,6 +553,11 @@ pub fn agent_doing(id: krampsta_core::SessionId) -> String {
     format!("krampsta-agent-doing-{id}")
 }
 
+/// The branch (or worktree) on an agent's card.
+pub fn agent_branch(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-agent-branch-{id}")
+}
+
 pub fn agent_allow(id: krampsta_core::SessionId) -> String {
     format!("krampsta-agent-allow-{id}")
 }
@@ -597,6 +602,15 @@ pub fn timeline_step(index: usize) -> String {
     format!("krampsta-timeline-step-{index}")
 }
 
+/// A step's buttons that fork the session there and rewind it (`cut.rs`).
+pub fn timeline_fork(index: usize) -> String {
+    format!("krampsta-timeline-fork-{index}")
+}
+
+pub fn timeline_rewind(index: usize) -> String {
+    format!("krampsta-timeline-rewind-{index}")
+}
+
 /// The repository map in the middle (`views/repo_map.rs`), the area its rectangles fill, and
 /// each file's or folder's rectangle by its path.
 pub const REPO_MAP: &str = "krampsta-repo-map";
@@ -633,3 +647,6 @@ pub const REPLAY_SPEED: &str = "krampsta-replay-speed";
 pub const REPLAY_CLOSE: &str = "krampsta-replay-close";
 pub const REPLAY_STEP: &str = "krampsta-replay-step";
 pub const REPLAY_FROM_TIMELINE: &str = "krampsta-replay-from-timeline";
+/// The bar's buttons that fork the replayed session at the step on screen and rewind it.
+pub const REPLAY_FORK: &str = "krampsta-replay-fork";
+pub const REPLAY_REWIND: &str = "krampsta-replay-rewind";

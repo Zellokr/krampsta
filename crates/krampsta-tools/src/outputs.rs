@@ -94,16 +94,34 @@ impl Outputs {
             out.push_str(&format!(" (only its first {} MB were kept)", KEEP_BYTES / (1024 * 1024)));
         }
         out.push_str(":\n");
-        match args.query.as_deref().filter(|q| !q.trim().is_empty()) {
-            Some(query) => search(&lines, query, args.offset.unwrap_or(1), args.limit.unwrap_or(MAX_MATCHES), &mut out),
-            None => page(&lines, args.offset.unwrap_or(1), args.limit.unwrap_or(PAGE_LINES), &mut out),
-        }
+        answer(&lines, 1, args, &mut out);
         Ok(out)
+    }
+
+    /// A new id, from the same count as the kept outputs (a background command's).
+    pub(crate) fn next_id(&self) -> u32 {
+        let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        inner.next += 1;
+        inner.next
     }
 }
 
-fn page(lines: &[&str], offset: usize, limit: usize, out: &mut String) {
-    let start = offset.max(1) - 1;
+/// Answers `args` from `lines`, the first of which is line number `first` (a command still
+/// running drops its oldest lines, but the others keep their numbers).
+pub(crate) fn answer(lines: &[&str], first: usize, args: &Args, out: &mut String) {
+    let offset = args.offset.unwrap_or(first).max(1);
+    if offset < first {
+        out.push_str(&format!("(lines before {first} are no longer kept: from line {first})\n"));
+    }
+    let offset = offset.max(first);
+    match args.query.as_deref().filter(|q| !q.trim().is_empty()) {
+        Some(query) => search(lines, first, query, offset, args.limit.unwrap_or(MAX_MATCHES), out),
+        None => page(lines, first, offset, args.limit.unwrap_or(PAGE_LINES), out),
+    }
+}
+
+fn page(lines: &[&str], first: usize, offset: usize, limit: usize, out: &mut String) {
+    let start = offset - first;
     if start >= lines.len() {
         out.push_str(&format!("(it has no line {offset})"));
         return;
@@ -111,23 +129,25 @@ fn page(lines: &[&str], offset: usize, limit: usize, out: &mut String) {
     let end = (start + limit.clamp(1, MAX_LINES)).min(lines.len());
     let budget = out.len() + ANSWER_BYTES;
     for (i, line) in lines.iter().enumerate().take(end).skip(start) {
+        let number = i + first;
         if out.len() + line.len() > budget {
-            out.push_str(&format!("(stopped at line {}: read on with offset {})\n", i + 1, i + 1));
+            out.push_str(&format!("(stopped at line {number}: read on with offset {number})\n"));
             return;
         }
-        out.push_str(&format!("{:>6}: {line}\n", i + 1));
+        out.push_str(&format!("{number:>6}: {line}\n"));
     }
     if end < lines.len() {
-        out.push_str(&format!("(more from line {}: read on with offset {})\n", end + 1, end + 1));
+        let next = end + first;
+        out.push_str(&format!("(more from line {next}: read on with offset {next})\n"));
     }
 }
 
 /// The lines holding `query` (any case) from line `offset`, at most `limit` of them, and where the
 /// next ones start: the same query with that offset reads on, with no line twice or skipped.
-fn search(lines: &[&str], query: &str, offset: usize, limit: usize, out: &mut String) {
+fn search(lines: &[&str], first: usize, query: &str, offset: usize, limit: usize, out: &mut String) {
     let wanted = query.to_lowercase();
     let holds = |line: &str| line.to_lowercase().contains(&wanted);
-    let start = offset.max(1) - 1;
+    let start = offset - first;
     if start >= lines.len() {
         out.push_str(&format!("(it has no line {offset})"));
         return;
@@ -140,14 +160,14 @@ fn search(lines: &[&str], query: &str, offset: usize, limit: usize, out: &mut St
     let (mut shown, mut next) = (0, None);
     for (i, line) in lines.iter().enumerate().skip(start).filter(|(_, line)| holds(line)) {
         if shown == limit || (shown > 0 && out.len() + line.len() > budget) {
-            next = Some(i + 1);
+            next = Some(i + first);
             break;
         }
         // A line longer than the whole answer still shows (its start), so reading on moves forward.
         let room = budget.saturating_sub(out.len()).max(80);
         let mut cut = String::new();
         crate::read::push_cut(&mut cut, line, room);
-        out.push_str(&format!("{:>6}: {cut}\n", i + 1));
+        out.push_str(&format!("{:>6}: {cut}\n", i + first));
         shown += 1;
     }
     let before = if start > 0 { format!(" from line {offset}") } else { String::new() };

@@ -12,6 +12,13 @@ impl KrampstaApp {
     /// Opens a fork of `session` before the user message `turn`, or of all of it with `None`;
     /// `draft` goes in its composer when forked whole.
     pub fn fork_session(&mut self, session: SessionId, turn: Option<MessageId>, draft: &str) {
+        let text = if turn.is_some() { None } else { Some(draft) };
+        self.fork_into(session, turn, text);
+    }
+
+    /// Opens a fork of `session` before `turn` (all of it with `None`), with `text` in its
+    /// composer, or the forked message with its images when `None`.
+    pub(crate) fn fork_into(&mut self, session: SessionId, turn: Option<MessageId>, text: Option<&str>) {
         self.menu = None;
         let id = SessionId(self.ids.next());
         let Some(forked) = self.session(session).map(|x| x.fork(id, turn)) else { return };
@@ -27,11 +34,12 @@ impl KrampstaApp {
         self.collapsed_groups.remove(&forked.session.project);
         self.sessions.insert(0, forked.session);
         self.select(id);
-        let text = if turn.is_some() { forked.text } else { draft.to_owned() };
+        let its_own = text.is_none();
+        let text = text.map_or(forked.text, str::to_owned);
         let view = self.view_mut(id);
         view.draft = TextEdit::new(&text);
         view.draft.set_caret(text.len());
-        if !forked.images.is_empty() {
+        if its_own && !forked.images.is_empty() {
             // The images stay in the conversation they were sent in: say so rather than drop them
             // quietly.
             self.notice = Some("The forked message's images aren't attached again: paste them to send them.".into());

@@ -40,6 +40,8 @@ pub enum Command {
     ShowBrowser,
     Split,
     Agents,
+    /// The next agent asking for permission or waiting for an answer.
+    NextWaiting,
     /// The project's files as rectangles by size, in the middle.
     RepoMap,
     CloseTab,
@@ -55,7 +57,7 @@ pub enum Command {
 
 impl Command {
     /// Every command, in the order the palette lists them.
-    pub const ALL: [Command; 24] = [
+    pub const ALL: [Command; 25] = [
         Command::NewSession,
         Command::OpenFolder,
         Command::Palette,
@@ -70,6 +72,7 @@ impl Command {
         Command::ShowBrowser,
         Command::Split,
         Command::Agents,
+        Command::NextWaiting,
         Command::RepoMap,
         Command::CloseTab,
         Command::Reopen,
@@ -99,6 +102,7 @@ impl Command {
             Command::ShowTerminal => "show_terminal",
             Command::Split => "split",
             Command::Agents => "agents",
+            Command::NextWaiting => "next_waiting",
             Command::RepoMap => "repo_map",
             Command::CloseTab => "close_tab",
             Command::Reopen => "reopen",
@@ -129,6 +133,7 @@ impl Command {
             Command::ShowTerminal => "Show the terminal",
             Command::Split => "Split the conversation",
             Command::Agents => "Show every agent at work",
+            Command::NextWaiting => "Go to the next agent waiting for you",
             Command::RepoMap => "Show the repository map",
             Command::CloseTab => "Close the tab",
             Command::Reopen => "Reopen the last closed tab or folder",
@@ -354,6 +359,7 @@ impl Default for Keymap {
             (Chord::ctrl('j'), C::TogglePanel),
             (Chord::ctrl('\\'), C::Split),
             (Chord::ctrl_shift('a'), C::Agents),
+            (Chord::ctrl_shift('j'), C::NextWaiting),
             (Chord::ctrl_shift('m'), C::RepoMap),
             (Chord::ctrl('w'), C::CloseTab),
             (Chord::ctrl_shift('t'), C::Reopen),
@@ -383,6 +389,7 @@ impl Default for Keymap {
             ('x', C::ShowTerminal),
             ('s', C::Split),
             ('a', C::Agents),
+            ('y', C::NextWaiting),
             ('m', C::RepoMap),
             ('w', C::CloseTab),
             ('t', C::Reopen),
@@ -515,6 +522,7 @@ impl KrampstaApp {
                 self.screen = Screen::Chat;
                 self.toggle_agents();
             }
+            Command::NextWaiting => self.jump_to_waiting(tx),
             Command::RepoMap => {
                 self.screen = Screen::Chat;
                 self.toggle_repo_map();

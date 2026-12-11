@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::cdp::{CLOSED, CLOSED_EVENT, Cdp, Event};
+use crate::console::{self, Console};
 use crate::launch::{self, HEIGHT, Launched, WIDTH};
 use crate::page::Tab;
 use crate::{Done, Op};
@@ -33,6 +34,8 @@ pub(crate) struct Shared {
     watching: AtomicBool,
     /// The page's DevTools session, for the screencast (without waiting for an op to end).
     page: Mutex<Option<(Weak<Cdp>, String)>>,
+    /// What the page logged since the browser started (`browser_console`).
+    console: Mutex<Console>,
 }
 
 impl Shared {
@@ -74,6 +77,8 @@ impl Shared {
             let cdp = Cdp::connect(&launched.socket).await?;
             let tab = Tab::open(cdp).await?;
             self.started(&tab);
+            // After `started` listens, so nothing the page says on enabling is missed.
+            tab.enable_log().await?;
             *guard = Some(Live { tab, _launched: launched });
         }
         let Some(live) = guard.as_ref() else { return Err(CLOSED.to_owned()) };
@@ -95,6 +100,15 @@ impl Shared {
         }
     }
 
+    /// What the page logged, as `args` asks (`browser_console`).
+    pub fn console(&self, args: &console::Args) -> String {
+        self.console.lock().unwrap_or_else(PoisonError::into_inner).read(args)
+    }
+
+    fn hear(&self, edit: impl FnOnce(&mut Console)) {
+        edit(&mut self.console.lock().unwrap_or_else(PoisonError::into_inner));
+    }
+
     /// The page's DevTools session, if the browser runs.
     pub fn page(&self) -> Option<(Arc<Cdp>, String)> {
         let page = self.page.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
@@ -112,6 +126,7 @@ impl Shared {
     fn started(self: &Arc<Self>, tab: &Tab) {
         *self.page.lock().unwrap_or_else(PoisonError::into_inner) =
             Some((Arc::downgrade(&tab.cdp), tab.session.clone()));
+        self.hear(|c| *c = Console::default());
         tokio::spawn(listen(Arc::downgrade(self), tab.cdp.events(), Arc::downgrade(&tab.cdp), tab.session.clone()));
         self.change(|s| s.running = true);
         if self.watching.load(Ordering::Acquire) {
@@ -164,6 +179,7 @@ async fn listen(
         if event.session.as_deref() != Some(session.as_str()) {
             continue;
         }
+        shared.hear(|c| c.hear(&event.method, &event.params));
         match event.method.as_str() {
             "Page.screencastFrame" => {
                 let Some(cdp) = cdp.upgrade() else { return };
@@ -180,6 +196,7 @@ async fn listen(
             }
             "Page.frameNavigated" if event.params["frame"].get("parentId").is_none() => {
                 let url = event.params["frame"]["url"].as_str().unwrap_or_default().to_owned();
+                shared.hear(|c| c.navigated(&url));
                 shared.change(|s| s.url = url);
             }
             "Page.frameStartedLoading" => shared.change(|s| s.loading = true),

@@ -14,6 +14,7 @@ use crate::agent_map::tree_path;
 use crate::center::Center;
 use crate::components::timeline::StepKind;
 use crate::components::tool_card::summary;
+use crate::cut::{Cut, cuts};
 use crate::files::Listing;
 use crate::repo_map::{Activity, Mark};
 use crate::state::KrampstaApp;
@@ -36,6 +37,8 @@ pub struct Beat {
     pub call: Option<ToolCallId>,
     /// How much of the context the conversation took once this step was in it.
     pub context: f32,
+    /// Where forking or rewinding at this step cuts.
+    pub cut: Cut,
 }
 
 /// Whether the replay moves.
@@ -68,7 +71,7 @@ pub fn beats(
     diff_of: impl Fn(&ToolCallId) -> Option<(usize, usize)>,
 ) -> Vec<Beat> {
     let mut out = Vec::new();
-    for (i, m) in x.messages.iter().enumerate() {
+    for ((i, m), cut) in x.messages.iter().enumerate().zip(cuts(&x.messages)) {
         let context = match m.role {
             MessageRole::User | MessageRole::Summary => context(&x.messages[..=i]),
             MessageRole::Assistant if !m.tool_calls.is_empty() => context(&x.messages[..=i]),
@@ -77,7 +80,7 @@ pub fn beats(
         match m.role {
             MessageRole::User => {
                 let label = m.content.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().to_owned();
-                out.push(Beat { kind: StepKind::Prompt, label, path: None, reads: false, call: None, context });
+                out.push(Beat { kind: StepKind::Prompt, label, path: None, reads: false, call: None, context, cut });
             }
             MessageRole::Summary => out.push(Beat {
                 kind: StepKind::Summary,
@@ -86,6 +89,7 @@ pub fn beats(
                 reads: false,
                 call: None,
                 context,
+                cut,
             }),
             _ => {
                 for c in &m.tool_calls {
@@ -101,7 +105,7 @@ pub fn beats(
                         .filter(|p| !p.is_empty() && p != ".");
                     let reads = c.name == "read_file";
                     let label = summary(&c.arguments).map_or_else(|| c.name.clone(), |s| format!("{} {s}", c.name));
-                    out.push(Beat { kind, label, path, reads, call: Some(c.id.clone()), context });
+                    out.push(Beat { kind, label, path, reads, call: Some(c.id.clone()), context, cut });
                 }
             }
         }

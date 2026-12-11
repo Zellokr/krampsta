@@ -119,6 +119,47 @@ fn a_card_lists_the_files_its_agent_touched_and_shows_its_last_change() {
 }
 
 #[test]
+fn each_card_names_its_branch_or_worktree() {
+    let rt = scene("agents");
+    let text_in = |key: &str| {
+        let [x, y, w, h] = rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).unwrap().visible;
+        rt.elements()
+            .iter()
+            .filter(|e| e.text.is_some() && e.visible[0] >= x && e.visible[1] >= y)
+            .filter(|e| e.visible[0] + e.visible[2] <= x + w + 0.5 && e.visible[1] + e.visible[3] <= y + h + 0.5)
+            .find_map(|e| e.text.clone())
+            .unwrap_or_default()
+    };
+    let names: Vec<String> = rt.state.agent_sessions().iter().map(|x| text_in(&keys::agent_branch(x.id))).collect();
+    assert!(names.contains(&"config-loading".to_owned()), "the worktree's branch: {names:?}");
+    assert!(names.contains(&"fade-scroll-bar".to_owned()) && names.contains(&"main".to_owned()), "{names:?}");
+}
+
+#[test]
+fn ctrl_shift_j_goes_from_one_waiting_agent_to_the_next() {
+    let mut rt = scene("agents");
+    let press = |rt: &mut Runtime<KrampstaApp>| {
+        let ev = KeyEvent { key: Key::Command('j'), mods: Mods { cmd: true, shift: true, ..Mods::default() } };
+        rt.update(|s, tx| {
+            app::on_key(s, &ev, tx);
+        });
+        settle(rt);
+    };
+    let shown: Vec<_> = rt.state.agent_sessions().iter().map(|x| x.id).collect();
+    let (asking, done) = (shown[0], *shown.last().unwrap());
+    press(&mut rt);
+    assert_eq!(rt.state.agents.jumped, Some(asking), "the one asking for permission first");
+    press(&mut rt);
+    assert_eq!(rt.state.agents.jumped, Some(done), "then the one whose turn it is, past those at work");
+    assert!(rt.state.agents_shown(), "card to card, in the view");
+    // From its conversation, the next one opens.
+    click(&mut rt, &keys::agent_open(done));
+    press(&mut rt);
+    assert_eq!(rt.state.selected, asking);
+    assert!(!rt.state.agents_shown());
+}
+
+#[test]
 fn files_map_opens_the_tree_beside_the_cards() {
     let mut rt = scene("agents");
     assert!(rt.find(keys::FILES_FILTER).is_none(), "the panel is folded");

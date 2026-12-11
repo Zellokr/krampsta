@@ -39,6 +39,9 @@ pub struct Args {
     timeout_ms: Option<u64>,
     #[serde(default)]
     pub pending: bool,
+    /// Left running once it has had its say (see `background`).
+    #[serde(default)]
+    pub background: bool,
 }
 
 impl Args {
@@ -48,7 +51,48 @@ impl Args {
             command: command.to_owned(),
             timeout_ms: Some(u64::try_from(MAX_TIMEOUT.as_millis()).unwrap_or(u64::MAX)),
             pending,
+            background: false,
         }
+    }
+}
+
+/// The tool's description and arguments, as sent to the provider.
+pub fn spec() -> krampsta_agent::ToolSpec {
+    let description = format!(
+        "Run a {SHELL} command in the project folder: build, test, git and the like. The user \
+         sees its output as it runs and must allow it unless one of their rules does. You get \
+         stdout and stderr together (the first 8 KB and the last 24 KB) and the exit code. It \
+         is stopped at its timeout, with everything it started. For a server or watcher that \
+         keeps running (the project's dev server), set background to true: it answers with the \
+         first output and an id, {output} with that id reads the rest as it comes, and \
+         {stop} stops it; stop it when you are done. Prefer read_file, list_files and search for \
+         looking at files, and never change files with a command (scripts, sed, Set-Content, \
+         `>`): use edit_file, which shows the user each change to review. Set pending to true to \
+         check proposed edits in a disposable copy instead of running against the project on disk.{sandbox}",
+        output = crate::outputs::TOOL,
+        stop = crate::background::STOP_TOOL,
+        sandbox = if cfg!(target_os = "linux") {
+            " Unless the user turned it off, it runs in a sandbox: it writes only in the project, \
+             temporary folders and tool caches (~/.cargo, ~/.cache, ~/.npm); writing anywhere else \
+             fails with \"Permission denied\", and sudo doesn't work. Say so instead of working \
+             around it."
+        } else {
+            ""
+        }
+    );
+    krampsta_agent::ToolSpec {
+        name: "run_command".into(),
+        description,
+        parameters: serde_json::json!({
+            "type": "object",
+            "properties": {
+                "command": {"type": "string", "description": format!("The {SHELL} command line.")},
+                "pending": {"type": "boolean", "description": "Default: false. Run against a temporary copy containing the pending edits. The copy excludes ignored files and the root target directory; this is not a sandbox."},
+                "background": {"type": "boolean", "description": "Default: false. Leave it running (no timeout) and answer once it has printed its first output and gone quiet, or after 10 s. At most 4 at once; they stop when the project closes. Not with pending."},
+                "timeout_ms": {"type": "integer", "minimum": 1000, "maximum": 600000, "description": "Default: 120000 (2 minutes). Ignored with background."}
+            },
+            "required": ["command"]
+        }),
     }
 }
 
@@ -164,7 +208,7 @@ pub const MODEL_KEYS: [&str; 12] = [
     "COHERE_API_KEY",
 ];
 
-fn hide_model_keys(cmd: &mut Command) {
+pub(crate) fn hide_model_keys(cmd: &mut Command) {
     for name in MODEL_KEYS {
         cmd.env_remove(name);
     }
@@ -191,7 +235,7 @@ fn spawn(project: &Project, command: &str, cargo_target: Option<&Path>) -> std::
 }
 
 #[cfg(windows)]
-fn shell(command: &str) -> Command {
+pub(crate) fn shell(command: &str) -> Command {
     let mut cmd = Command::new("powershell.exe");
     // UTF-8 everywhere, so accents survive: the output down the pipe (not the console's code
     // page), what is piped to programs, and the files cmdlets read and write — Windows
@@ -205,7 +249,7 @@ fn shell(command: &str) -> Command {
 }
 
 #[cfg(not(windows))]
-fn shell(command: &str) -> Command {
+pub(crate) fn shell(command: &str) -> Command {
     let mut cmd = Command::new("sh");
     cmd.args(["-c", command]);
     cmd
@@ -361,8 +405,14 @@ mod tests {
         let streamed = Mutex::new(String::new());
         let output = |text: &str| streamed.lock().unwrap().push_str(text);
         let call = Call { session: krampsta_core::SessionId(0), cancel, approval: &Approval::Once, output: &output };
-        let (output, outcome, _) =
-            run(&project, &Args { command: command.into(), timeout_ms, pending: false }, None, None, &call).unwrap();
+        let (output, outcome, _) = run(
+            &project,
+            &Args { command: command.into(), timeout_ms, pending: false, background: false },
+            None,
+            None,
+            &call,
+        )
+        .unwrap();
         let text = output.text(None);
         let streamed = streamed.into_inner().unwrap();
         (text, outcome, streamed)
@@ -394,7 +444,7 @@ mod tests {
             Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::Once, output: &|_| {} };
         let target = outside.path().join("escaped.txt");
         let command = format!("echo in > inside.txt && cat inside.txt && echo out > '{}'", target.display());
-        let args = Args { command, timeout_ms: None, pending: false };
+        let args = Args { command, timeout_ms: None, pending: false, background: false };
         let (text, outcome, confinement) = run(&project, &args, None, Some(&sandbox), &call).unwrap();
         if confinement == Confinement::Unavailable {
             eprintln!("Landlock is not available here; skipping");
@@ -417,8 +467,14 @@ mod tests {
         let call =
             Call { session: krampsta_core::SessionId(0), cancel: &cancel, approval: &Approval::Once, output: &|_| {} };
         let read = if cfg!(windows) { "Get-Content guía.md" } else { "cat guía.md" };
-        let (output, outcome, _) =
-            run(&project, &Args { command: read.into(), timeout_ms: None, pending: false }, None, None, &call).unwrap();
+        let (output, outcome, _) = run(
+            &project,
+            &Args { command: read.into(), timeout_ms: None, pending: false, background: false },
+            None,
+            None,
+            &call,
+        )
+        .unwrap();
         let text = output.text(None);
         assert_eq!(outcome, Outcome::Exited(Some(0)));
         assert!(text.contains("# Krampsta — guía, ñandú"), "{text}");

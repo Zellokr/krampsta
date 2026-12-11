@@ -6,6 +6,7 @@
 //! file can stall a run or flood the model's context.
 
 mod actions;
+mod background;
 mod branches;
 mod check_plans;
 mod checks;
@@ -81,6 +82,8 @@ pub struct Workspace {
     skills: Arc<[krampsta_agent::SkillRef]>,
     /// Commands' whole output, when the model's copy left the middle out (`command_output`).
     outputs: outputs::Outputs,
+    /// Commands left running (`run_command` with `background`), stopped when this is dropped.
+    background: background::Background,
     /// Searches with more than a page, for their cursors.
     searches: search::Searches,
     /// The steps each `run_checks` call was asked about, which it then runs.
@@ -123,6 +126,7 @@ impl Workspace {
             guidance,
             skills,
             outputs: outputs::Outputs::default(),
+            background: background::Background::default(),
             searches: search::Searches::default(),
             asked_checks: checks::Asked::default(),
         })
@@ -143,6 +147,9 @@ impl Workspace {
     }
 
     fn run_command(&self, args: &command::Args, call: &Call<'_>) -> Result<ToolOutput, String> {
+        if args.background {
+            return self.run_in_background(args, call);
+        }
         let snapshot = if args.pending {
             Some(snapshot::Snapshot::create(&self.project, &self.pending, call.cancel)?)
         } else {
@@ -163,13 +170,33 @@ impl Workspace {
         let sandbox = sandbox::Sandbox::for_command(project.root(), target.as_deref(), &self.rules.sandbox());
         let (mut output, outcome, confinement) =
             command::run(project, args, target.as_deref(), sandbox.as_ref(), call)?;
-        self.log(&args.command, args.pending, call.approval, &outcome, &confinement);
+        self.log(&args.command, args.pending, call.approval, &outcome.describe(), &confinement);
         let kept = output.whole.take().map(|(whole, cut)| self.outputs.keep(call.session, &args.command, whole, cut));
         let text = format!("{context}{}\n\n(Command {}.)", output.text(kept), outcome.describe());
         match outcome {
             command::Outcome::Exited(Some(0)) => Ok(text.into()),
             _ => Err(text),
         }
+    }
+
+    /// Starts `args.command` and leaves it running, on the project on disk, as output `id`.
+    fn run_in_background(&self, args: &command::Args, call: &Call<'_>) -> Result<ToolOutput, String> {
+        if args.pending {
+            return Err("a background command runs on the project on disk: pending can't be true".into());
+        }
+        let sandbox = sandbox::Sandbox::for_command(self.project.root(), None, &self.rules.sandbox());
+        let id = self.outputs.next_id();
+        let started = self.background.start(&self.project, sandbox.as_ref(), &args.command, id, call)?;
+        self.log(&args.command, false, call.approval, &started.outcome, &started.confinement);
+        if started.ok { Ok(started.answer.into()) } else { Err(started.answer) }
+    }
+
+    fn stop_command(&self, args: &background::StopArgs, call: &Call<'_>) -> Result<ToolOutput, String> {
+        let (said, stopped) = self.background.stop(call.session, args.id)?;
+        if let Some(command) = stopped {
+            self.log(&command, false, call.approval, "stopped by the agent", &sandbox::Confinement::Off);
+        }
+        Ok(said.into())
     }
 
     /// The files of secrets a `read_file` call opens, as the project names them (`.env`, not
@@ -223,7 +250,7 @@ impl Workspace {
         command: &str,
         pending: bool,
         approval: &Approval,
-        outcome: &command::Outcome,
+        outcome: &str,
         confinement: &sandbox::Confinement,
     ) {
         let Some(config) = self.rules.config() else { return };
@@ -234,7 +261,7 @@ impl Workspace {
             "command": command,
             "pending": pending,
             "allowed_by": command::approval_text(approval),
-            "outcome": outcome.describe(),
+            "outcome": outcome,
             "sandbox": confinement.describe(),
         });
         let written = std::fs::create_dir_all(config).and_then(|()| {
@@ -276,7 +303,12 @@ impl Toolbox for Workspace {
             "edit_file" => edit::run(project, pending, parse(arguments)?),
             "run_command" => self.run_command(&parse(arguments)?, call),
             checks::TOOL => self.run_checks(&parse(arguments)?, arguments, call),
-            outputs::TOOL => self.outputs.read(call.session, &parse(arguments)?).map(ToolOutput::from),
+            outputs::TOOL => {
+                let args = parse(arguments)?;
+                let read = self.background.read(call.session, &args);
+                read.unwrap_or_else(|| self.outputs.read(call.session, &args)).map(ToolOutput::from)
+            }
+            background::STOP_TOOL => self.stop_command(&parse(arguments)?, call),
             git_status::TOOL => {
                 git_status::run(&self.project, self.pending.snapshot().into_keys().collect()).map(ToolOutput::from)
             }
@@ -293,6 +325,9 @@ impl Toolbox for Workspace {
             return match parse::<command::Args>(arguments) {
                 Ok(args) => match self.rules.check_command(&args.command) {
                     Access::Ask { what } if args.pending => Access::Ask { what: format!("{what} (pending edits)") },
+                    Access::Ask { what } if args.background => {
+                        Access::Ask { what: format!("{what} (left running in the background)") }
+                    }
                     access => access,
                 },
                 // Bad arguments fail in `run`, before anything runs.
@@ -421,37 +456,6 @@ fn spec(name: &str, description: &str, parameters: serde_json::Value) -> ToolSpe
 
 /// The tools' descriptions and argument schemas, as sent to the provider (built once).
 fn specs() -> Arc<[ToolSpec]> {
-    let run_command = spec(
-        "run_command",
-        &format!(
-            "Run a {shell} command in the project folder: build, test, git and the like. The user \
-             sees its output as it runs and must allow it unless one of their rules does. You get \
-             stdout and stderr together (the first 8 KB and the last 24 KB) and the exit code. It \
-             is stopped at its timeout, with everything it started, so never start servers or \
-             watchers that don't exit. Prefer read_file, list_files and search for looking at files, \
-             and never change files with a command (scripts, sed, Set-Content, `>`): use edit_file, \
-             which shows the user each change to review. Set pending to true to check proposed \
-             edits in a disposable copy instead of running against the project on disk.{sandbox}",
-            shell = command::SHELL,
-            sandbox = if cfg!(target_os = "linux") {
-                " Unless the user turned it off, it runs in a sandbox: it writes only in the project, \
-                 temporary folders and tool caches (~/.cargo, ~/.cache, ~/.npm); writing anywhere else \
-                 fails with \"Permission denied\", and sudo doesn't work. Say so instead of working \
-                 around it."
-            } else {
-                ""
-            }
-        ),
-        json!({
-            "type": "object",
-            "properties": {
-                "command": {"type": "string", "description": format!("The {} command line.", command::SHELL)},
-                "pending": {"type": "boolean", "description": "Default: false. Run against a temporary copy containing the pending edits. The copy excludes ignored files and the root target directory; this is not a sandbox."},
-                "timeout_ms": {"type": "integer", "minimum": 1000, "maximum": 600000, "description": "Default: 120000 (2 minutes)."}
-            },
-            "required": ["command"]
-        }),
-    );
     Arc::from([
         spec(
             "list_files",
@@ -531,14 +535,15 @@ fn specs() -> Arc<[ToolSpec]> {
                 }
             }),
         ),
-        run_command,
+        command::spec(),
         checks::spec(),
         spec(
             outputs::TOOL,
-            "Read the whole output of a command run in this session whose middle was left out, or of \
-             a run_checks step: by lines (offset and limit) or the lines holding a text (query, from line offset, at most limit \
-             of them; the answer says how many are left and the offset to read on from). The note that says what was left out, or \
-             the step's `output` in the run_checks answer, gives its id. Only recent outputs are kept, and only in memory.",
+            "Read the whole output of a command run in this session whose middle was left out, of \
+             a run_checks step, or of a command running in the background (what it printed so far, and \
+             whether it still runs): by lines (offset and limit) or the lines holding a text (query, from line offset, at most limit \
+             of them; the answer says how many are left and the offset to read on from). The note that says what was left out, \
+             the step's `output` in the run_checks answer, or the background start, gives its id. Only recent outputs are kept, and only in memory.",
             json!({
                 "type": "object",
                 "properties": {
@@ -547,6 +552,16 @@ fn specs() -> Arc<[ToolSpec]> {
                     "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Lines to read (default 200), or with query the most matching lines to list (default and most 200)."},
                     "query": {"type": "string", "description": "Only the lines holding this text, any case, with their numbers."}
                 },
+                "required": ["id"]
+            }),
+        ),
+        spec(
+            background::STOP_TOOL,
+            "Stop a command run_command left running in the background, with everything it started. \
+             Its output stays readable with command_output.",
+            json!({
+                "type": "object",
+                "properties": {"id": {"type": "integer", "minimum": 1, "description": "The id its start gave."}},
                 "required": ["id"]
             }),
         ),
@@ -652,6 +667,7 @@ mod tests {
                 "run_command",
                 "run_checks",
                 "command_output",
+                "stop_command",
                 "fetch_url",
                 "git_status",
                 "update_plan"
