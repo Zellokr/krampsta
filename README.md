@@ -142,10 +142,15 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   al acabar, pero Cargo compila en una carpeta propia de la caché del usuario
   (`krampsta/check-target`), así que la siguiente comprobación no recompila las dependencias.
   Para comprobar un cambio, el agente usa `run_checks`: ejecuta los pasos uno tras otro (por
-  defecto, los que dicen los archivos del proyecto: `cargo fmt`, `clippy` y `test`, o los scripts
-  `lint`, `typecheck` y `test` de npm; o los que él pase) con un solo permiso para todos, y la
+  defecto, el plan que el proyecto declara en `.krampsta/checks.json`; sin él, los que dicen sus
+  archivos: `cargo fmt`, `clippy` y `test`, o los scripts `lint`, `typecheck` y `test` de npm; o
+  los que él pase) con un solo permiso para todos, y la
   tarjeta muestra cada paso con su estado, su duración y, si falló, las líneas que dicen por qué.
   Un paso que falla salta los siguientes, salvo con `keep_going`; también admite `pending: true`.
+  En `.krampsta/checks.json` el proyecto nombra sus planes y cuál va por defecto (Krampsta trae
+  `quick` y `full`, el de AGENTS.md); el agente elige otro con `plan`, y el informe y la tarjeta dicen
+  de dónde salieron los pasos, así que un «todo pasó» de la detección no se confunde con el plan
+  completo. Un plan sólo propone comandos: los permisos siguen decidiendo.
   Se aplican los mismos permisos, y el diálogo que pregunta dice que el comando corre en esa copia
   (no en la carpeta) y no ofrece aplicar antes los cambios. La copia temporal cambia la carpeta de
   trabajo del comando, pero no lo aísla del sistema: eso lo hace el sandbox. **En Linux, los comandos corren en un

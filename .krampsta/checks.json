@@ -1,0 +1,16 @@
+{
+  "default": "full",
+  "plans": {
+    "quick": [
+      {"name": "fmt", "command": "cargo fmt --all -- --check"},
+      {"name": "check", "command": "cargo check --workspace --all-targets"}
+    ],
+    "full": [
+      {"name": "fmt", "command": "cargo fmt --all -- --check"},
+      {"name": "check", "command": "cargo check --workspace --all-targets"},
+      {"name": "clippy", "command": "cargo clippy --workspace --all-targets -- -D warnings"},
+      {"name": "test", "command": "cargo test --workspace"},
+      {"name": "snapshots", "command": "bash scripts/snapshots.sh"}
+    ]
+  }
+}

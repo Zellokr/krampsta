@@ -209,6 +209,11 @@ pub fn checks(call: &krampsta_core::ToolCallId) -> String {
     format!("krampsta-checks-{call}")
 }
 
+/// Where a `run_checks` card's steps came from (its plan, or detection).
+pub fn checks_plan(call: &krampsta_core::ToolCallId) -> String {
+    format!("krampsta-checks-plan-{call}")
+}
+
 /// Step `index` of a `run_checks` card, with its diagnostics.
 pub fn check_step(call: &krampsta_core::ToolCallId, index: usize) -> String {
     format!("krampsta-checks-{call}-{index}")

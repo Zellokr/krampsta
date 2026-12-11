@@ -50,6 +50,7 @@ fn each_step_shows_how_it_ended_and_a_failure_says_why() {
     assert!(texts_under(&rt, &keys::check_step(&call, 2)).contains(&"skipped".to_owned()));
     let all: Vec<String> = rt.elements().iter().filter_map(|e| e.text.clone()).collect();
     assert!(all.contains(&"1 of 3 passed".to_owned()), "{all:?}");
+    assert!(all.contains(&"· full, from .krampsta/checks.json (also: quick)".to_owned()), "where the steps came from");
 
     // Opening the card adds the raw output under the steps.
     let (x, y) = rt.find(&keys::tool(&call)).unwrap();

@@ -57,6 +57,19 @@ pub fn view(call: &ToolCall, report: &Report, header: El, k: &Kit) -> El {
                 .color(if report.passed() { k.c.text_muted } else { k.c.danger.icon }),
         )
         .child(text(checks::duration(report.millis())).font(k.ty.small).color(k.c.text_faint));
+    // Where the steps came from: a plan the project declares, or only what detection guessed.
+    let summary = match report.plan.as_str() {
+        "" => summary,
+        plan => summary.child(
+            text(format!("· {plan}"))
+                .key(keys::checks_plan(&call.id))
+                .font(k.ty.small)
+                .color(k.c.text_faint)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        ),
+    };
     let steps = col()
         .key(keys::checks(&call.id))
         .w_full()

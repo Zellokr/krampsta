@@ -346,6 +346,7 @@ pub fn checks(s: &mut KrampstaApp) {
         diagnostics: diagnostics.iter().map(|d| (*d).to_owned()).collect(),
     };
     let report = Report {
+        plan: "full, from .krampsta/checks.json (also: quick)".into(),
         steps: vec![
             step("fmt", "cargo fmt --all -- --check", Status::Passed, 420, &[]),
             step(

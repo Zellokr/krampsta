@@ -7,6 +7,7 @@
 
 mod actions;
 mod branches;
+mod check_plans;
 mod checks;
 mod command;
 mod commit;
@@ -79,6 +80,8 @@ pub struct Workspace {
     skills: Arc<[krampsta_agent::SkillRef]>,
     /// Commands' whole output, when the model's copy left the middle out (`command_output`).
     outputs: outputs::Outputs,
+    /// The steps each `run_checks` call was asked about, which it then runs.
+    asked_checks: checks::Asked,
 }
 
 impl Workspace {
@@ -117,6 +120,7 @@ impl Workspace {
             guidance,
             skills,
             outputs: outputs::Outputs::default(),
+            asked_checks: checks::Asked::default(),
         })
     }
 
@@ -266,7 +270,7 @@ impl Toolbox for Workspace {
             "search" => search::run(project, pending, parse(arguments)?, cancel).map(ToolOutput::from),
             "edit_file" => edit::run(project, pending, parse(arguments)?),
             "run_command" => self.run_command(&parse(arguments)?, call),
-            checks::TOOL => self.run_checks(&parse(arguments)?, call),
+            checks::TOOL => self.run_checks(&parse(arguments)?, arguments, call),
             outputs::TOOL => self.outputs.read(call.session, &parse(arguments)?).map(ToolOutput::from),
             git_status::TOOL => {
                 git_status::run(&self.project, self.pending.snapshot().into_keys().collect()).map(ToolOutput::from)
@@ -293,7 +297,7 @@ impl Toolbox for Workspace {
         if name == checks::TOOL {
             // Bad arguments fail in `run`, before anything runs.
             return parse::<checks::Args>(arguments)
-                .map_or(Access::Allow(Approval::NotNeeded), |a| self.check_checks(&a));
+                .map_or(Access::Allow(Approval::NotNeeded), |a| self.check_checks(&a, arguments));
         }
         if name == "read_file" {
             return self.check_secrets(arguments);
@@ -313,7 +317,7 @@ impl Toolbox for Workspace {
             return self.rules.allow_command(&args.command);
         }
         if name == checks::TOOL {
-            return parse::<checks::Args>(arguments).map_or(Ok(()), |a| self.remember_checks(&a));
+            return parse::<checks::Args>(arguments).map_or(Ok(()), |a| self.remember_checks(&a, arguments));
         }
         if name == "read_file" {
             // "Always" for a secret file: a rule for that file, not for every read.

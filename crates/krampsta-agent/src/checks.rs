@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! Checks: 1 passed, 1 failed, 1 skipped (8.5 s)
+//! Plan: full, from .krampsta/checks.json
 //! ✓ fmt: passed in 0.4 s: `cargo fmt --all -- --check`
 //! ✗ clippy: failed in 8.1 s (exit code 101): `cargo clippy -- -D warnings`
 //!     error: unused variable: `x`
@@ -39,6 +40,8 @@ pub struct Step {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
+    /// Where the steps came from, in words (`full, from .krampsta/checks.json`); empty when unsaid.
+    pub plan: String,
     pub steps: Vec<Step>,
 }
 
@@ -46,6 +49,7 @@ const PASSED: char = '✓';
 const FAILED: char = '✗';
 const SKIPPED: char = '–';
 const DIAGNOSTIC_INDENT: &str = "    ";
+const PLAN: &str = "Plan: ";
 
 /// `1234` ms as `1.2 s`, under a minute; `2 min 5 s` past it.
 pub fn duration(millis: u64) -> String {
@@ -78,6 +82,9 @@ impl Report {
             self.count(|s| *s == Status::Skipped),
             duration(self.millis()),
         );
+        if !self.plan.is_empty() {
+            let _ = write!(out, "\n{PLAN}{}", self.plan);
+        }
         for step in &self.steps {
             let (mark, how) = match &step.status {
                 Status::Passed => (PASSED, format!("passed in {}", duration(step.millis))),
@@ -96,8 +103,11 @@ impl Report {
     /// A report [`render`](Self::render) wrote; `None` for any other text (a failure before the
     /// steps ran, say).
     pub fn parse(text: &str) -> Option<Report> {
-        let mut lines = text.lines();
-        lines.next().filter(|l| l.starts_with("Checks: "))?;
+        // A note may come first (the copy it ran in).
+        let mut lines = text.lines().skip_while(|l| !l.starts_with("Checks: "));
+        lines.next()?;
+        let mut lines = lines.peekable();
+        let plan = lines.next_if(|l| l.starts_with(PLAN)).map_or_else(String::new, |l| l[PLAN.len()..].to_owned());
         let mut steps: Vec<Step> = Vec::new();
         for line in lines {
             if let Some(diagnostic) = line.strip_prefix(DIAGNOSTIC_INDENT) {
@@ -108,7 +118,7 @@ impl Report {
             let Some(step) = parse_step(line) else { break };
             steps.push(step);
         }
-        (!steps.is_empty()).then_some(Report { steps })
+        (!steps.is_empty()).then_some(Report { plan, steps })
     }
 }
 
@@ -148,6 +158,7 @@ mod tests {
 
     fn sample() -> Report {
         Report {
+            plan: "full, from .krampsta/checks.json".into(),
             steps: vec![
                 Step {
                     name: "fmt".into(),
@@ -181,6 +192,10 @@ mod tests {
         assert!(text.starts_with("Checks: 1 passed, 1 failed, 1 skipped (2 min 5 s)"), "{text}");
         assert!(text.contains("\n✗ clippy: failed in 2 min 5 s (exit code 101): `cargo clippy -- -D warnings: all`\n"));
         assert_eq!(Report::parse(&text), Some(report));
+        let copy = format!("Running on a temporary copy with 2 pending file(s), not the project on disk.\n{text}");
+        assert_eq!(Report::parse(&copy), Some(sample()), "a note before the report");
+        let unsaid = Report { plan: String::new(), ..sample() };
+        assert_eq!(Report::parse(&unsaid.render()), Some(unsaid));
         assert!(!sample().passed());
     }
 

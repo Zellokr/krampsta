@@ -35,6 +35,9 @@ cargo test --workspace
 bash scripts/snapshots.sh   # lista las capturas que cambiaron: míralas, compilar no basta
 ```
 
+Los mismos pasos son el plan `full` de `.krampsta/checks.json`, que usa `run_checks`: si cambias
+esta lista, cámbialo también (un test los compara).
+
 ## Rune y la UI
 
 - La API de Rune evoluciona: **no inventes métodos**. Consulta el código en el commit fijado

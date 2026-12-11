@@ -58,7 +58,11 @@ lee aquí la sección de lo que vayas a tocar.
   (`run_checks`: pasos de comprobación como comandos, con las reglas, el sandbox y la copia de
   `run_command`; pregunta una vez por todos y «siempre» guarda una regla por comando; el informe
   lo escribe y lo lee `krampsta_agent::checks`, que la tarjeta `components/checks_card.rs` pinta
-  paso a paso, escena `checks`), `git_status` (resumen de Git de sólo lectura: `git status --porcelain=v2 --branch`
+  paso a paso, escena `checks`; los pasos salen de los dados, del plan que declara
+  `.krampsta/checks.json` (`check_plans`: leído del disco, nunca de una edición propuesta, y
+  validado) o de la detección, y el informe lleva su línea `Plan:`; `Asked` guarda los pasos por los
+  que preguntó `check`, que son los que ejecuta la llamada aunque el archivo cambie entre medias),
+  `git_status` (resumen de Git de sólo lectura: `git status --porcelain=v2 --branch`
   en la carpeta del proyecto, rutas desde ella, y las propuestas de `Pending`; sin permiso),
   `outputs`
   (`command_output`: la salida guardada en memoria por sesión, que `Call::session` identifica, con
