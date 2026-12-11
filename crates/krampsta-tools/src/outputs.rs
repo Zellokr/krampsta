@@ -133,6 +133,8 @@ fn search(lines: &[&str], query: &str, offset: usize, limit: usize, out: &mut St
         return;
     }
     let total = lines.iter().filter(|line| holds(line)).count();
+    // From the offset on: what is left to read, whichever batch this is.
+    let from_here = lines.iter().skip(start).filter(|line| holds(line)).count();
     let limit = limit.clamp(1, MAX_MATCHES);
     let budget = out.len() + ANSWER_BYTES;
     let (mut shown, mut next) = (0, None);
@@ -149,11 +151,13 @@ fn search(lines: &[&str], query: &str, offset: usize, limit: usize, out: &mut St
         shown += 1;
     }
     let before = if start > 0 { format!(" from line {offset}") } else { String::new() };
+    let here = if start > 0 { format!(", {from_here} from line {offset}") } else { String::new() };
     match (total, shown, next) {
         (0, _, _) => out.push_str(&format!("(no line holds `{query}`)")),
         (_, 0, _) => out.push_str(&format!("(no line holds `{query}`{before}; {total} before it)")),
         (_, _, Some(next)) => out.push_str(&format!(
-            "({total} lines hold it in all; {shown} shown{before}. Read on with this query and offset {next})\n"
+            "({total} lines hold it in all{here}; {shown} shown, {} left. Read on with this query and offset {next})\n",
+            from_here - shown
         )),
         (_, _, None) if shown < total => out.push_str(&format!("({total} lines hold it in all; none after these)\n")),
         _ => {}
@@ -186,7 +190,18 @@ mod tests {
             |offset: Option<usize>| outputs.read(SessionId(1), &args(id, offset, Some(6), Some("kept"))).unwrap();
 
         let first = search(None);
-        assert!(first.contains("(19 lines hold it in all; 6 shown. Read on with this query and offset 49)"), "{first}");
+        assert!(
+            first.contains("(19 lines hold it in all; 6 shown, 13 left. Read on with this query and offset 49)"),
+            "{first}"
+        );
+        // From line 49: 49, 56, … 133 hold it (13); six shown, seven left.
+        let middle = search(Some(49));
+        assert!(
+            middle.contains(
+                "(19 lines hold it in all, 13 from line 49; 6 shown, 7 left. Read on with this query and offset 91)"
+            ),
+            "{middle}"
+        );
         let (mut seen, mut next) = listed(&first);
         assert_eq!(seen, [7, 14, 21, 28, 35, 42], "six, as asked");
         while let Some(offset) = next {

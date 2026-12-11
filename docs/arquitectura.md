@@ -72,7 +72,7 @@ lee aquí la sección de lo que vayas a tocar.
   `outputs`
   (`command_output`: la salida guardada en memoria por sesión, que `Call::session` identifica, con
   topes por comando y en total; se lee por líneas o se busca desde `offset`, como mucho `limit`
-  coincidencias, y la respuesta da el `offset` para seguir), `policy` y `permissions` (reglas
+  coincidencias, y la respuesta dice cuántas quedan y da el `offset` para seguir), `policy` y `permissions` (reglas
   de permisos: comandos y herramientas), `secrets` (qué archivos guardan secretos, por su nombre),
   `snapshot` (copia desechable con las ediciones pendientes para `run_command` con `pending: true`;
   Cargo compila en la caché del usuario, `check-target`; no es un sandbox), `sandbox` (en Linux,
