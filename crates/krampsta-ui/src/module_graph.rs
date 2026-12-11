@@ -241,18 +241,21 @@ impl KrampstaApp {
     }
 
     /// The files the session on show went through, in order: the replay's up to its step, else
-    /// the selected session's.
-    pub fn graph_order(&self) -> Vec<String> {
-        let paths: Vec<String> = match &self.repo_map.replay {
-            Some(r) => r.beats.iter().take(r.at + 1).filter_map(|b| b.path.clone()).collect(),
+    /// the selected session's; with the files a narrow search found. And how many searches found
+    /// too many files to draw.
+    pub fn graph_order(&self) -> (Vec<String>, usize) {
+        let beats: Vec<crate::map_replay::Beat> = match &self.repo_map.replay {
+            Some(r) => r.beats.iter().take(r.at + 1).cloned().collect(),
             None => {
                 let root = self.project.as_ref().map(|p| p.root.as_path());
-                let Some(x) = self.current() else { return Vec::new() };
-                crate::map_replay::beats(x, root, |_| None).into_iter().filter_map(|b| b.path).collect()
+                let Some(x) = self.current() else { return (Vec::new(), 0) };
+                crate::map_replay::beats(x, root, |_| None)
             }
         };
+        let wide = beats.iter().filter(|b| b.wide).count();
         let mut seen = HashSet::new();
-        paths.into_iter().filter(|p| seen.insert(p.clone())).collect()
+        let paths = beats.into_iter().flat_map(|b| b.path.into_iter().chain(b.found));
+        (paths.filter(|p| seen.insert(p.clone())).collect(), wide)
     }
 }
 

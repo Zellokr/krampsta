@@ -315,7 +315,8 @@ lee aquí la sección de lo que vayas a tocar.
     `rune_kit::mermaid` en un `Canvas`, guardando la disposición por fuente: es cara; sin nada en el
     recorrido, su línea dice por qué, en una repetición o con una sesión; escena `module-graph-no-path`).
   - `map_replay.rs` (repetir una sesión en el mapa: `beats` saca sus pasos de los mensajes, con
-    el archivo de cada llamada y el contexto hasta ella, `replay::estimated_bytes`; `poll` avanza
+    el archivo de cada llamada, los que encontró un `search` (hasta `SEARCH_FILES`, leídos de su
+    respuesta; uno más amplio queda en `wide`) y el contexto hasta ella, `replay::estimated_bytes`; `poll` avanza
     con el reloj, `step_replay`, y pide el siguiente despertar; mientras dura, `map_marks` da sus
     marcas en lugar de las de ahora. La barra va en `views/map_replay.rs`).
   - `agent_map.rs` (qué leyeron con `read_file` y cambiaron los agentes de este arranque en el

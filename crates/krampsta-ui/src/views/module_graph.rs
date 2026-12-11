@@ -10,6 +10,7 @@ use rune_kit::{Canvas, Kit, Spinner};
 
 use crate::files::Listing;
 use crate::keys;
+use crate::map_replay::SEARCH_FILES;
 use crate::module_graph::{Drawn, Palette, source};
 use crate::repo_map::Activity;
 use crate::state::KrampstaApp;
@@ -43,7 +44,7 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> (El, Option<String>) {
         }
         Listing::Ready => {
             let marks = s.map_marks();
-            let order = s.graph_order();
+            let (order, wide) = s.graph_order();
             let order: Vec<&str> = order.iter().map(String::as_str).collect();
             let palette = Palette {
                 surface: k.c.bg_base,
@@ -60,7 +61,7 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> (El, Option<String>) {
             } else {
                 Showing::Nothing
             };
-            let line = summary(&drawn, modules.graph.truncated, showing);
+            let line = summary(&drawn, modules.graph.truncated, showing, wide);
             (canvas(s, &drawn, k), Some(line))
         }
     }
@@ -85,7 +86,8 @@ enum Showing {
     Nothing,
 }
 
-fn summary(drawn: &Drawn, truncated: bool, showing: Showing) -> String {
+/// `wide`: searches on the path that found too many files to draw.
+fn summary(drawn: &Drawn, truncated: bool, showing: Showing, wide: usize) -> String {
     let mut line = if drawn.shown < drawn.total {
         format!("{} of {} linked files, around what the agents touched", drawn.shown, drawn.total)
     } else {
@@ -98,6 +100,11 @@ fn summary(drawn: &Drawn, truncated: bool, showing: Showing) -> String {
         (0, Showing::Session) => line.push_str(" · the session read or changed no source file shown here"),
         (0, Showing::Nothing) => {}
         (n, _) => line.push_str(&format!(" · {n} on the session's path")),
+    }
+    match wide {
+        0 => {}
+        1 => line.push_str(&format!(" · a search that found over {SEARCH_FILES} files isn't drawn")),
+        n => line.push_str(&format!(" · {n} searches that found over {SEARCH_FILES} files aren't drawn")),
     }
     if truncated {
         line.push_str(" · not every source was read");
@@ -150,16 +157,20 @@ mod tests {
         let around = "48 of 207 linked files, around what the agents touched";
         // What the user saw: a session that only ran commands, its graph grey and unexplained.
         assert_eq!(
-            summary(&drawn(0), false, Showing::Session),
+            summary(&drawn(0), false, Showing::Session, 0),
             format!("{around} · the session read or changed no source file shown here")
         );
         assert_eq!(
-            summary(&drawn(0), false, Showing::Replay),
+            summary(&drawn(0), false, Showing::Replay, 0),
             format!("{around} · no source file on the session's path yet")
         );
-        assert_eq!(summary(&drawn(0), false, Showing::Nothing), around);
+        assert_eq!(summary(&drawn(0), false, Showing::Nothing, 0), around);
         assert_eq!(
-            summary(&drawn(3), true, Showing::Session),
+            summary(&drawn(2), false, Showing::Replay, 1),
+            format!("{around} · 2 on the session's path · a search that found over 5 files isn't drawn")
+        );
+        assert_eq!(
+            summary(&drawn(3), true, Showing::Session, 0),
             format!("{around} · 3 on the session's path · not every source was read")
         );
     }

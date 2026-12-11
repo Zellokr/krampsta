@@ -23,6 +23,8 @@ use crate::state::KrampstaApp;
 const STEP_SECS: f64 = 0.6;
 /// The speeds offered, in steps per [`STEP_SECS`].
 pub const SPEEDS: [u8; 3] = [1, 2, 4];
+/// The most files one `search` lights on the path; past it, none.
+pub const SEARCH_FILES: usize = 5;
 
 /// One step of the replay.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,6 +35,11 @@ pub struct Beat {
     pub path: Option<String>,
     /// It read `path` (else, if `path`, it changed it or tried to).
     pub reads: bool,
+    /// The files a `search` found, read as if opened: only for one that found at most
+    /// [`SEARCH_FILES`], so a wide search doesn't light half the project.
+    pub found: Vec<String>,
+    /// A search that found more files than that, none of them drawn.
+    pub wide: bool,
     /// The call, for its diff.
     pub call: Option<ToolCallId>,
     /// How much of the context the conversation took once this step was in it.
@@ -80,13 +87,25 @@ pub fn beats(
         match m.role {
             MessageRole::User => {
                 let label = m.content.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().to_owned();
-                out.push(Beat { kind: StepKind::Prompt, label, path: None, reads: false, call: None, context, cut });
+                out.push(Beat {
+                    kind: StepKind::Prompt,
+                    label,
+                    path: None,
+                    reads: false,
+                    found: Vec::new(),
+                    wide: false,
+                    call: None,
+                    context,
+                    cut,
+                });
             }
             MessageRole::Summary => out.push(Beat {
                 kind: StepKind::Summary,
                 label: "Summed up the conversation".to_owned(),
                 path: None,
                 reads: false,
+                found: Vec::new(),
+                wide: false,
                 call: None,
                 context,
                 cut,
@@ -104,13 +123,42 @@ pub fn beats(
                         .and_then(|v| v.get("path").and_then(|p| p.as_str()).map(|p| tree_path(p, root)))
                         .filter(|p| !p.is_empty() && p != ".");
                     let reads = c.name == "read_file";
+                    let (found, wide) = match m.result_for(c) {
+                        Some(r) if c.name == "search" && !r.is_error => searched(&r.output, root),
+                        _ => (Vec::new(), false),
+                    };
                     let label = summary(&c.arguments).map_or_else(|| c.name.clone(), |s| format!("{} {s}", c.name));
-                    out.push(Beat { kind, label, path, reads, call: Some(c.id.clone()), context, cut });
+                    let call = Some(c.id.clone());
+                    out.push(Beat { kind, label, path, reads, found, wide, call, context, cut });
                 }
             }
         }
     }
     out
+}
+
+/// The files a `search` answer lists, in its order (a path heads its matching lines, or stands
+/// alone with `paths_only`), and whether there were more than [`SEARCH_FILES`]: then none.
+fn searched(output: &str, root: Option<&std::path::Path>) -> (Vec<String>, bool) {
+    let is_line = |l: &str| {
+        let digits = l.trim_start().split(|c: char| !c.is_ascii_digit()).next().unwrap_or("");
+        !digits.is_empty() && l.trim_start()[digits.len()..].starts_with([':', '-'])
+    };
+    let mut files: Vec<String> = Vec::new();
+    for line in output.lines() {
+        let skip = line.is_empty()
+            || line.starts_with([' ', '('])
+            || line == "--"
+            || line.starts_with("No matches for")
+            || is_line(line);
+        if !skip {
+            let path = tree_path(line, root);
+            if !files.contains(&path) {
+                files.push(path);
+            }
+        }
+    }
+    if files.len() > SEARCH_FILES { (Vec::new(), true) } else { (files, false) }
 }
 
 /// The share of the context `history` takes.
@@ -126,6 +174,10 @@ impl Replay {
     pub fn marks(&self) -> HashMap<&str, Mark> {
         let mut marks: HashMap<&str, Mark> = HashMap::new();
         for (i, beat) in self.beats.iter().enumerate().take(self.at + 1) {
+            // What a search found reads as opened, never over a change.
+            for path in &beat.found {
+                marks.entry(path).or_insert(Mark { activity: Activity::Read, now: false }).now |= i == self.at;
+            }
             let Some(path) = beat.path.as_deref() else { continue };
             let activity = match beat.kind {
                 StepKind::Change { .. } => Activity::Changed,
@@ -350,5 +402,57 @@ mod tests {
         assert_eq!(app.repo_map.replay.as_ref().unwrap().play, Play::Paused);
         app.toggle_replay();
         assert_eq!(at(&app), 0, "played at its end, it starts over");
+    }
+
+    #[test]
+    fn a_search_answer_gives_its_files_in_order_and_a_wide_one_none() {
+        // As `search` writes it: a note, files heading their lines (context, a gap), the page line.
+        let answer = "(1 of the 2 files with matches changed since this search ran: …)\n\n\
+                      src/net/client.rs\n    12: fn retry() {\n    13- let n = 0;\n--\n    40: retry(n)\n\
+                      src\\net\\retry.rs\n     3: pub fn retry() {}\n123456: a line far down\n\n\
+                      (Page 1 of 2: matching lines 1–200 of 230; read on with page: 2 and cursor: 1.)";
+        assert_eq!(
+            searched(answer, None),
+            (vec!["src/net/client.rs".to_owned(), "src/net/retry.rs".to_owned()], false)
+        );
+        assert_eq!(searched("a.rs\nb.rs\n", None).0, ["a.rs", "b.rs"], "paths_only: one path a line");
+        assert_eq!(searched("No matches for `retry`.", None), (Vec::new(), false));
+        let wide: String = (0..=SEARCH_FILES).map(|n| format!("f{n}.rs\n     1: hit\n")).collect();
+        assert_eq!(searched(&wide, None), (Vec::new(), true), "over {SEARCH_FILES} files: none drawn");
+    }
+
+    #[test]
+    fn a_narrow_search_lights_its_files_on_the_path_and_a_wide_one_is_counted() {
+        let (mut app, id) = app_with_session();
+        let x = app.session_mut(id).unwrap();
+        let search = |id: &str, output: String| {
+            let call = ToolCall {
+                id: ToolCallId(id.into()),
+                name: "search".into(),
+                arguments: r#"{"pattern": "retry"}"#.into(),
+            };
+            (call.clone(), ToolResult { call_id: call.id, output, is_error: false, image: None })
+        };
+        let wide: String = (0..=SEARCH_FILES).map(|n| format!("src/f{n}.rs\n     1: retry\n")).collect();
+        for (call, result) in [
+            search("s1", "src/net/client.rs\n    12: retry()\nsrc/net/retry.rs\n     3: fn retry()\n".into()),
+            search("s2", wide),
+        ] {
+            x.apply(&AgentEvent::ToolCallStarted { run: RunId(1), call });
+            x.apply(&AgentEvent::ToolCallFinished { run: RunId(1), result });
+        }
+        assert!(app.replay_on_map(id));
+        // The prompt, two reads, the change, then the narrow search.
+        app.seek_replay(4);
+        let marks = app.repo_map.replay.as_ref().unwrap().marks();
+        assert_eq!(marks.get("src/net/client.rs"), Some(&Mark { activity: Activity::Read, now: true }));
+        // Read at step 2 already (the fixture's edit has no diff, so no change): found again, and now.
+        assert_eq!(marks.get("src/net/retry.rs"), Some(&Mark { activity: Activity::Read, now: true }));
+        let (order, wide) = app.graph_order();
+        assert_eq!(order, ["src/lib.rs", "src/net/retry.rs", "src/net/client.rs"]);
+        assert_eq!(wide, 0);
+        app.seek_replay(5);
+        let (order, wide) = app.graph_order();
+        assert_eq!((order.len(), wide), (3, 1), "the wide search lights nothing, and is counted");
     }
 }

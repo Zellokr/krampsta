@@ -67,8 +67,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   workspace; JavaScript y TypeScript: `import` y `require` relativos; Python: `import`), con los
   colores de actividad del mapa y el recorrido de la sesión numerado y con sus enlaces en violeta;
   también durante una repetición. Un grafo grande muestra lo que tocaron los agentes y sus vecinos.
-  El recorrido sale de las llamadas que nombran un archivo (`read_file`, `edit_file`…): si la sesión
-  sólo ejecutó comandos, la línea bajo el título lo dice en vez de dejar el grafo gris sin más.
+  El recorrido sale de las llamadas que nombran un archivo (`read_file`, `edit_file`…) y de los
+  archivos que encontró una búsqueda, si fueron cinco o menos (una más amplia no se pinta, y la línea
+  lo cuenta); si la sesión sólo ejecutó comandos, la línea bajo el título lo dice en vez de dejar el
+  grafo gris sin más.
 - **Varios proyectos a la vez**: abrir otra carpeta la añade como workspace sin cerrar las
   demás, y sus agentes siguen trabajando. Cada sesión usa las herramientas de su carpeta, y lo
   que propone espera en el panel de cambios de su workspace. Elegir una sesión pone su workspace
