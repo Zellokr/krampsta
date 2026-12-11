@@ -482,6 +482,7 @@ impl KrampstaApp {
             self.open_tab(id);
             self.swap_if_other(id);
             self.selected = id;
+            self.agents.opened(id);
             self.screen = Screen::Chat;
             // Chosen from the sidebar or a tab: its conversation, not the "Agents" view.
             self.center = crate::center::Center::Conversation;
@@ -564,6 +565,10 @@ impl KrampstaApp {
         }
         if started.is_ok() {
             self.agents.ran(id);
+            // Its card may work in a folder the others don't.
+            if self.agents_shown() {
+                self.read_card_branches();
+            }
         }
         self.persist(id);
         started.map_err(SendError::from)
@@ -676,6 +681,7 @@ impl KrampstaApp {
                     if applied && event.is_terminal() {
                         // Behind, the window calls the person back.
                         self.needs_attention(e.session);
+                        self.agent_ended(e.session);
                         // What the run wrote may match the search now.
                         self.sessions_changed();
                     }

@@ -33,10 +33,14 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   botón de la barra superior; elegir una sesión vuelve a su conversación): una tarjeta en vivo por cada sesión que ha
   trabajado desde que abriste Krampsta, con lo que hace ahora, lo que espera de ti (permitir o
   denegar ahí mismo), los archivos que ha tocado (con un punto los que esperan revisión) y su último
-  cambio como diff, que se sustituye con cada edición, y su contexto; «Open» lleva a su conversación y «Stop» la
-  para. Las que esperan algo salen primero. En el campo de cada tarjeta le escribes sin salir de la
-  vista: si trabaja, le llega al momento y lo lee antes de su siguiente paso (como `Ctrl+Enter` en
-  el composer); si ha terminado, es su siguiente mensaje.
+  cambio como diff, que se sustituye con cada edición, y su contexto; debajo del workspace dice la
+  **rama** en la que trabaja (o **worktree**, con su icono, si la carpeta es un worktree de
+  Krampsta). «Open» lleva a su conversación y «Stop» la para. Las que piden permiso salen primero;
+  las que han terminado y aún no has abierto muestran **Your turn**. **`Ctrl+Shift+J`**/`⇧⌘J` o líder
+  y `y` va al **siguiente agente que espera** (permiso o tu respuesta): en la vista baja a su tarjeta
+  y le pone el foco; desde una conversación abre la sesión siguiente en la lista. En el campo de
+  cada tarjeta le escribes sin salir de la vista: si trabaja, le llega al momento y lo lee antes de
+  su siguiente paso (como `Ctrl+Enter` en el composer); si ha terminado, es su siguiente mensaje.
 - **Mapa del repositorio** (`Ctrl+Shift+M`/`⇧⌘M`, líder y `m`, o su botón de la barra superior):
   en lugar de la conversación, todos los archivos del proyecto (los que lista «Files») como
   rectángulos cuya área es su tamaño, dentro del de su carpeta. «Activity» (por defecto) los colorea
@@ -359,7 +363,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   proyectos, la última usada primero, con su carpeta, el día que se usó por última vez y cuántos
   mensajes tiene. Si su carpeta está cerrada, la abre como workspace y luego muestra la sesión.
 - **Tecla líder y atajos propios**: `Ctrl+Space` (`⌥Space` en macOS, donde `⌘Space` es Spotlight) y después una tecla ejecuta un
-  comando sin soltar el teclado: `n` nueva sesión, `a` la vista «Agents», `t` reabrir lo cerrado, `g` Git, `e` Files, `p`
+  comando sin soltar el teclado: `n` nueva sesión, `a` la vista «Agents», `y` el siguiente agente
+  que espera, `t` reabrir lo cerrado, `g` Git, `e` Files, `p`
   la paleta… Al pulsarla aparece una tarjeta con las teclas posibles; Escape la cancela, y la tecla
   que sigue nunca se escribe en el composer. Los atajos se cambian en `keymap.json`, junto a
   `settings.json` (`%APPDATA%\krampsta` en Windows, `~/.config/krampsta` en Linux,

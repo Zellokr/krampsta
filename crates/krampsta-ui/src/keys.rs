@@ -553,6 +553,11 @@ pub fn agent_doing(id: krampsta_core::SessionId) -> String {
     format!("krampsta-agent-doing-{id}")
 }
 
+/// The branch (or worktree) on an agent's card.
+pub fn agent_branch(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-agent-branch-{id}")
+}
+
 pub fn agent_allow(id: krampsta_core::SessionId) -> String {
     format!("krampsta-agent-allow-{id}")
 }

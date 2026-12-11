@@ -159,6 +159,10 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
         x.apply(&AgentEvent::ToolCallStarted { run, call: read("client", "src/net/client.rs") });
     }
     crate::files::scene(s);
+    // The reader may work in another open workspace (a worktree): the map is of that folder.
+    if let Some(root) = reader.and_then(|(id, _)| s.session(id).and_then(|x| x.project.clone())) {
+        s.show_workspace(&root);
+    }
     // Another row chosen, so the one read now shows its lit eye.
     s.files.model.select("README.md");
     if !s.changes.is_open() {

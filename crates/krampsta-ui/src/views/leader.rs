@@ -2,11 +2,14 @@
 //! which-key does): above the composer, or under the settings' Back button. `keymap.rs` does
 //! the rest.
 
-use rune::{Align, El, Side, col, row, text};
+use rune::{Align, El, ScrollSpec, Side, col, row, text};
 use rune_kit::Kit;
 
 use crate::keys;
 use crate::state::{KrampstaApp, Screen};
+
+/// How tall the key list may grow before it scrolls (the narrow window test size is 560 pt).
+const LIST_MAX_H: f32 = 220.0;
 
 pub fn hint(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
     if !s.leader_pending() {
@@ -40,7 +43,15 @@ pub fn hint(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
         .fill(k.c.layer_01)
         .border(1.0, k.c.border_base)
         .child(text(title).font(k.ty.small_medium).color(k.c.text_faint).mb(4.0))
-        .children(lines);
+        .child(
+            col()
+                .w_full()
+                .max_h(LIST_MAX_H)
+                .min_h(0.0)
+                .shrink()
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(col().w_full().gap(2.0).children(lines)),
+        );
     let card = k.elevate(card, &k.elevation.md);
     let card = match s.screen {
         Screen::Chat => card.anchored(keys::COMPOSER, Side::Top, Align::End, 12.0),

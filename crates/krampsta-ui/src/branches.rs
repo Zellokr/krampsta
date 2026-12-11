@@ -120,7 +120,7 @@ impl KrampstaApp {
     pub(crate) fn land_git(&mut self, answers: Vec<GitAnswer>) -> bool {
         let mut changed = false;
         for GitAnswer { ask, result } in answers {
-            if self.land_versions(ask, &result) {
+            if self.land_versions(ask, &result) || self.land_card_branch(ask, &result) {
                 changed = true;
                 continue;
             }
@@ -172,6 +172,9 @@ impl KrampstaApp {
                     // Other files now: the tree, the diff and the list read again.
                     self.disk_changed();
                     self.refresh_branches();
+                    if self.agents_shown() {
+                        self.read_card_branches();
+                    }
                 }
                 Ok(
                     GitDone::Worktree(_)

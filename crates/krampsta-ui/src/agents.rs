@@ -1,20 +1,31 @@
 //! The "Agents" view: every session that ran an agent since the app opened, at once, as live
 //! cards (`views/agents.rs`), so many agents can be watched and steered without switching
-//! between them. Here, which sessions it shows and what its buttons do.
+//! between them. Here, which sessions it shows and what its buttons do, and the shortcut to the
+//! next agent that waits for the person.
+
+use std::collections::HashSet;
 
 use krampsta_agent::Decision;
 use krampsta_core::{Session, SessionId, ToolCall};
 
 use crate::approvals::Asking;
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 
-use crate::state::{KrampstaApp, Source};
+use crate::center::Center;
+use crate::state::{KrampstaApp, Screen, Source};
 
 /// The view's state: the sessions that ran this launch (whether it is up is `KrampstaApp::center`).
 #[derive(Debug, Default)]
 pub struct Agents {
     /// The sessions that started a run since the app opened, the latest first.
     ran: Vec<SessionId>,
+    /// The sessions whose run ended on its own or failed and that the person hasn't opened
+    /// since: they wait for an answer.
+    unanswered: HashSet<SessionId>,
+    /// The card the last jump to a waiting agent went to, with the view up.
+    pub jumped: Option<SessionId>,
+    /// What each card's workspace has checked out (`card_branch.rs`).
+    pub checkouts: crate::card_branch::CardBranches,
     /// Why the last message written on a card couldn't go, and whose card it was.
     pub problem: Option<(SessionId, String)>,
 }
@@ -24,35 +35,94 @@ impl Agents {
     pub(crate) fn ran(&mut self, session: SessionId) {
         self.ran.retain(|id| *id != session);
         self.ran.insert(0, session);
+        self.unanswered.remove(&session);
+    }
+
+    /// `select`: the person opened `session`, so it no longer waits for them to look.
+    pub(crate) fn opened(&mut self, session: SessionId) {
+        self.unanswered.remove(&session);
     }
 }
 
 impl KrampstaApp {
     pub fn toggle_agents(&mut self) {
-        self.toggle_center(crate::center::Center::Agents);
+        self.toggle_center(Center::Agents);
+        if self.agents_shown() {
+            self.read_card_branches();
+        }
     }
 
     /// Shows the view, from Settings too.
     pub fn show_agents(&mut self) {
-        self.screen = crate::state::Screen::Chat;
-        self.center = crate::center::Center::Agents;
+        self.screen = Screen::Chat;
+        self.center = Center::Agents;
+        self.read_card_branches();
+    }
+
+    /// `pump`: `session`'s run ended. Unless the person stopped it or is looking at it, it waits
+    /// for their answer.
+    pub(crate) fn agent_ended(&mut self, session: SessionId) {
+        let stopped = self.session(session).is_some_and(|x| matches!(x.status, krampsta_core::AgentStatus::Cancelled));
+        let watching = self.attention.focused
+            && self.screen == Screen::Chat
+            && self.center == Center::Conversation
+            && self.selected == session;
+        if !stopped && !watching {
+            self.agents.unanswered.insert(session);
+        }
+    }
+
+    /// Whether `x` waits for the person: to allow a call, or to answer what it said.
+    pub fn waits_for_you(&self, x: &Session) -> bool {
+        self.asking_in(x).is_some() || (!x.status.is_running() && self.agents.unanswered.contains(&x.id))
+    }
+
+    /// The next agent that waits for the person, in the cards' order: after the card last
+    /// jumped to with the view up, else after the session on screen; round to the first.
+    pub fn next_waiting(&self) -> Option<SessionId> {
+        let shown = self.agent_sessions();
+        let current = if self.agents_shown() { self.agents.jumped } else { Some(self.selected) };
+        let from = current.and_then(|c| shown.iter().position(|x| x.id == c)).map_or(0, |i| i + 1);
+        (0..shown.len()).map(|n| shown[(from + n) % shown.len()]).find(|x| self.waits_for_you(x)).map(|x| x.id)
+    }
+
+    /// The shortcut: to the next agent that waits for the person: its card with the view up
+    /// (answered there), else its conversation.
+    pub fn jump_to_waiting(&mut self, tx: &mut Tx) {
+        let Some(id) = self.next_waiting() else {
+            self.notice = Some("No agent is waiting for you.".into());
+            return;
+        };
+        if self.screen == Screen::Chat && self.agents_shown() {
+            self.agents.jumped = Some(id);
+            tx.scroll_into_view(crate::keys::agent_card(id));
+        } else {
+            self.open_agent(id);
+        }
     }
 
     /// Leaves the view for `session`'s conversation.
     pub fn open_agent(&mut self, session: SessionId) {
         self.select(session);
-        self.center = crate::center::Center::Conversation;
+        self.center = Center::Conversation;
     }
 
     /// The sessions the view shows: those that ran this launch and still exist, the ones that
-    /// wait for the person first, then those at work, then the rest; the latest first within each.
+    /// ask for permission first, then those at work, those waiting for an answer, then the rest;
+    /// the latest first within each.
     pub fn agent_sessions(&self) -> Vec<&Session> {
         let mut shown: Vec<&Session> = self.agents.ran.iter().filter_map(|id| self.session(*id)).collect();
         // Stable: the latest first stays within each kind.
-        shown.sort_by_key(|x| match (self.asking_in(x).is_some(), x.status.is_running()) {
-            (true, _) => 0,
-            (false, true) => 1,
-            (false, false) => 2,
+        shown.sort_by_key(|x| {
+            if self.asking_in(x).is_some() {
+                0
+            } else if x.status.is_running() {
+                1
+            } else if self.agents.unanswered.contains(&x.id) {
+                2
+            } else {
+                3
+            }
         });
         shown
     }
@@ -132,6 +202,7 @@ pub fn last_line(x: &Session) -> Option<&str> {
 pub(crate) fn scene(s: &mut KrampstaApp) {
     use krampsta_core::{AgentEvent, RunId, ToolCallId};
 
+    s.project = Some(crate::sample::project());
     let rune = std::path::PathBuf::from("/Users/you/code/rune");
     let stage =
         |s: &mut KrampstaApp, run: u64, prompt: &str, said: &str, call: Option<(&str, &str)>, elsewhere: bool| {
@@ -189,6 +260,8 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
     if let Some(x) = s.session_mut(done) {
         x.apply(&AgentEvent::Completed { run });
     }
+    // Finished while the person looked elsewhere: its turn to be answered.
+    s.agents.unanswered.insert(done);
     s.refresh_touched();
     stage(
         s,
@@ -208,6 +281,24 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
     );
     // Told something from its card, not read yet.
     s.view_mut(asked).steering.push("Only the user's settings, not the defaults".into());
+    // It works in a worktree of its own; the others on their repository's branch.
+    let home = s.session(done).and_then(|x| x.project.clone());
+    let worktree = std::path::PathBuf::from("/Users/you/code/krampsta.worktrees/config-loading");
+    if let Some(x) = s.session_mut(asked) {
+        x.project = Some(worktree.clone());
+    }
+    if !s.is_open(&worktree) {
+        s.parked.push(crate::workspaces::Workspace {
+            project: Some(crate::projects::ProjectInfo { root: worktree.clone(), name: "config-loading".into() }),
+            ..Default::default()
+        });
+    }
+    let checkouts = &mut s.agents.checkouts;
+    checkouts.set(worktree, crate::card_branch::Checkout::Branch("config-loading".into()));
+    checkouts.set("/Users/you/code/rune".into(), crate::card_branch::Checkout::Branch("fade-scroll-bar".into()));
+    if let Some(home) = home {
+        checkouts.set(home, crate::card_branch::Checkout::Branch("main".into()));
+    }
     let (_, run) = stage(
         s,
         44,
@@ -364,6 +455,67 @@ mod tests {
         app.view_mut(id).card_draft = TextEdit::new("   ");
         app.send_from_card(id);
         assert!(app.session(id).unwrap().messages.is_empty());
+    }
+
+    #[test]
+    fn a_run_that_ends_unseen_waits_for_an_answer_until_opened() {
+        let mut app = app();
+        let id = running(&mut app, 1);
+        let other = running(&mut app, 2);
+        app.select(other);
+        app.session_mut(id).unwrap().apply(&krampsta_core::AgentEvent::Completed { run: RunId(1) });
+        app.agent_ended(id);
+        assert!(app.waits_for_you(app.session(id).unwrap()));
+        app.select(id);
+        assert!(!app.waits_for_you(app.session(id).unwrap()), "opened");
+
+        // Looked at as it ends, or stopped by the person: nothing waits.
+        app.session_mut(id).unwrap().status = krampsta_core::AgentStatus::Completed;
+        app.agent_ended(id);
+        assert!(!app.waits_for_you(app.session(id).unwrap()), "on screen");
+        app.select(other);
+        app.session_mut(id).unwrap().status = krampsta_core::AgentStatus::Cancelled;
+        app.agent_ended(id);
+        assert!(!app.waits_for_you(app.session(id).unwrap()), "stopped");
+    }
+
+    #[test]
+    fn the_jump_goes_round_the_waiting_agents_in_the_cards_order() {
+        let mut app = app();
+        let idle = app.selected;
+        let asking = running(&mut app, 1);
+        let done = running(&mut app, 2);
+        let working = running(&mut app, 3);
+        app.approvals.push_back(Asking {
+            copy: false,
+            run: RunId(1),
+            call: ToolCallId("c1".into()),
+            tool: "run_command".into(),
+            what: "cargo test".into(),
+        });
+        app.session_mut(done).unwrap().status = krampsta_core::AgentStatus::Completed;
+        app.agent_ended(done);
+        let shown: Vec<SessionId> = app.agent_sessions().iter().map(|x| x.id).collect();
+        assert_eq!(shown, [asking, working, done], "asking, at work, then waiting for an answer");
+
+        let mut tx = Tx::default();
+        app.select(idle);
+        app.jump_to_waiting(&mut tx);
+        assert_eq!(app.selected, asking, "from a conversation: the first, opened");
+        app.jump_to_waiting(&mut tx);
+        assert_eq!(app.selected, done, "past the one at work");
+
+        // With the view up, the jump goes from card to card and opens none.
+        app.show_agents();
+        app.jump_to_waiting(&mut tx);
+        assert_eq!(app.agents.jumped, Some(asking), "done was opened: only the one asking waits");
+        app.jump_to_waiting(&mut tx);
+        assert_eq!(app.agents.jumped, Some(asking), "round to it again");
+        assert!(app.agents_shown());
+
+        app.approvals.clear();
+        app.jump_to_waiting(&mut tx);
+        assert_eq!(app.notice.as_deref(), Some("No agent is waiting for you."));
     }
 
     #[test]

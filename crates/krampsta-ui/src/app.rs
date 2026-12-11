@@ -419,6 +419,14 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("image", crate::images::scene),
     // Two sessions side by side: a finished conversation (active) and the welcome beside it.
     ("agents", crate::agents::scene),
+    // The shortcut to the next waiting agent pressed twice: past the one asking for permission,
+    // on the one whose turn it is to be answered.
+    ("agents-jump", |s| {
+        crate::agents::scene(s);
+        for _ in 0..2 {
+            s.agents.jumped = s.next_waiting();
+        }
+    }),
     ("agents-empty", |s| s.center = crate::center::Center::Agents),
     ("agents-map", crate::agent_map::scene),
     ("repo-map", crate::repo_map::scene),

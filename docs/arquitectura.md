@@ -316,12 +316,16 @@ lee aquí la sección de lo que vayas a tocar.
   - `agent_map.rs` (qué leyeron con `read_file` y cambiaron los agentes de este arranque en el
     workspace en pantalla, por ruta del árbol; se recalcula en `pump` sólo si cambia su sello, y
     `views/files.rs` lo pinta: ojo y `+/−` en archivos, ojo en carpetas).
+  - `card_branch.rs` (qué rama tiene cada workspace que sale en una tarjeta: Git por carpeta,
+    `GitAsk::Branches` y `land_card_branch`, aparte del diff de la vista Git en pantalla; al
+    abrir «Agents», al arrancar un agente y al cambiar de rama se vuelve a leer).
   - `agents.rs` (la vista «Agents»: las sesiones que han ejecutado algo en este arranque,
-    `Agents::ran` desde `start_run`, las que esperan primero; responder la llamada de una tarjeta,
-    `answer_in`, pararla, y `send_from_card`: lo escrito en ella va al agente con `steer_queued` si
-    trabaja o como su siguiente mensaje si no) y `views/agents.rs` (sus tarjetas, en una fila con `flex_wrap`, con los archivos de `Touched` y el
-    último diff de `card_diffs`, `latest_change`, por `inline_diff::view_lines`; con la
-    vista abierta el diálogo de permisos no sale: responde cada tarjeta).
+    `Agents::ran` desde `start_run`, las que piden permiso primero, las que esperan respuesta
+    (`unanswered` al acabar un run sin mirarlas) y las que trabajan; `jump_to_waiting` y
+    `next_waiting`, atajo `next_waiting` en `keymap.rs`) y `views/agents.rs` (sus tarjetas, en una
+    fila con `flex_wrap`: rama o worktree (`checkout`, `agent_branch`), «Your turn», borde en la
+    que saltó el atajo; `answer_in`, `send_from_card`; archivos de `Touched`, `latest_change`; con
+    la vista abierta el diálogo de permisos no sale: responde cada tarjeta).
   - `context.rs` (el anillo de contexto junto al composer: `replay::estimated_bytes` frente a
     `HISTORY_BUDGET`, calculado en `pump` y al seleccionar una sesión cuando cambian sus mensajes o
     su estado, en `SessionView::context`; pulsarlo abre su menú, `components/context_menu.rs`
