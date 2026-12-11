@@ -21,7 +21,8 @@ lee aquí la sección de lo que vayas a tocar.
   notificador, cambio de motor, listas de modelos, archivos y diff del repo en segundo plano; no
   guarda herramientas: `start`, `write_file`, `list_files`, `diff_repo` y `restore_files` reciben
   las del proyecto que toca, y así corren a la vez ejecuciones en carpetas distintas),
-  `EngineCatalog` (qué proveedores y modelos hay, cómo construir un motor), `MockAgent`,
+  `EngineCatalog` (qué proveedores y modelos hay, cómo construir un motor), `MockAgent`, `checks`
+  (el informe de `run_checks`: `Report::render` para el modelo, `Report::parse` para la tarjeta),
   `MockCatalog`, `Toolbox` (las herramientas como las ve un motor: `specs`, `check`, `run`,
   `files`, `repo_diff`, `restore`…; `AgentHost::restore_files` devuelve los archivos de un rewind
   en orden, en un hilo bloqueante, y responde con un `Restored`), `ToolServers` (cómo ve la UI los servidores MCP: estado por servidor y
@@ -53,7 +54,11 @@ lee aquí la sección de lo que vayas a tocar.
   descarga y de salida, redirecciones sólo dentro del mismo sitio), `search` (crates de ripgrep: `ignore`, `grep-searcher`; reúne hasta `MAX_FOUND`
   coincidencias, las ordena por ruta y da páginas de `MAX_MATCHES` con un `snapshot`, un hash de lo
   encontrado, que en la página siguiente avisa si los archivos cambiaron), `edit` (`edit_file`, que
-  propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`), `git_status` (resumen de Git de sólo lectura: `git status --porcelain=v2 --branch`
+  propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`), `checks`
+  (`run_checks`: pasos de comprobación como comandos, con las reglas, el sandbox y la copia de
+  `run_command`; pregunta una vez por todos y «siempre» guarda una regla por comando; el informe
+  lo escribe y lo lee `krampsta_agent::checks`, que la tarjeta `components/checks_card.rs` pinta
+  paso a paso, escena `checks`), `git_status` (resumen de Git de sólo lectura: `git status --porcelain=v2 --branch`
   en la carpeta del proyecto, rutas desde ella, y las propuestas de `Pending`; sin permiso),
   `outputs`
   (`command_output`: la salida guardada en memoria por sesión, que `Call::session` identifica, con

@@ -324,6 +324,7 @@ const SCENES: &[Scene] = &[
     // The agent proposed edits to two files and a new one: each file and each block can be
     // accepted or rejected.
     ("changes", stage_changes),
+    ("checks", crate::scenes::checks),
     ("command", |s| {
         scene_command(s);
     }),
@@ -347,6 +348,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     }),
     ("approval-applying", scene_approval_applying),
     ("approval-copy", scene_approval_copy),
+    ("approval-checks", crate::scenes::approval_checks),
     ("streaming", scene_streaming),
     ("change-failed", |s| {
         stage_changes(s);

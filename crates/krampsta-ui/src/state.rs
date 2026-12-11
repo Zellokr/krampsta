@@ -635,14 +635,14 @@ impl KrampstaApp {
                     changed = true;
                 }
                 AgentEvent::ApprovalRequested { run, call, tool, what } => {
-                    let copy = tool == "run_command"
+                    let copy = crate::approvals::runs_commands(&tool)
                         && self.session(e.session).is_some_and(|x| crate::approvals::runs_in_copy(x, &call));
                     self.ask_from(e.session, Asking { run, call, tool, what, copy });
                     changed = true;
                 }
                 event => {
                     if let AgentEvent::ToolCallStarted { run, call } = &event
-                        && call.name == "run_command"
+                        && crate::approvals::runs_commands(&call.name)
                         && self.has_proposals(self.root_of(e.session).as_deref())
                     {
                         self.commands_with_pending_changes.insert((*run, call.id.clone()));

@@ -141,6 +141,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   los archivos locales no ignorados y excluye `.git` y el `target` de la raíz. La copia se descarta
   al acabar, pero Cargo compila en una carpeta propia de la caché del usuario
   (`krampsta/check-target`), así que la siguiente comprobación no recompila las dependencias.
+  Para comprobar un cambio, el agente usa `run_checks`: ejecuta los pasos uno tras otro (por
+  defecto, los que dicen los archivos del proyecto: `cargo fmt`, `clippy` y `test`, o los scripts
+  `lint`, `typecheck` y `test` de npm; o los que él pase) con un solo permiso para todos, y la
+  tarjeta muestra cada paso con su estado, su duración y, si falló, las líneas que dicen por qué.
+  Un paso que falla salta los siguientes, salvo con `keep_going`; también admite `pending: true`.
   Se aplican los mismos permisos, y el diálogo que pregunta dice que el comando corre en esa copia
   (no en la carpeta) y no ofrece aplicar antes los cambios. La copia temporal cambia la carpeta de
   trabajo del comando, pero no lo aísla del sistema: eso lo hace el sandbox. **En Linux, los comandos corren en un

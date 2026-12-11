@@ -327,3 +327,67 @@ pub fn diagram(s: &mut KrampstaApp) {
     apply(s, &[AgentEvent::TextDelta { run, text: reply }, AgentEvent::Completed { run }]);
     s.open_diagram(WIDE_DIAGRAM);
 }
+
+/// The agent checked its change step by step: the format passed, the lint failed with the lines
+/// that say why, the tests were skipped.
+pub fn checks(s: &mut KrampstaApp) {
+    use krampsta_agent::checks::{Report, Status, Step};
+    let run = staged(s, "Add jitter to the retry backoff, then check it");
+    let id = ToolCallId("scene-checks".into());
+    let call = ToolCall { id: id.clone(), name: krampsta_agent::checks::TOOL.into(), arguments: "{}".into() };
+    let step = |name: &str, command: &str, status, millis, diagnostics: &[&str]| Step {
+        name: name.into(),
+        command: command.into(),
+        status,
+        millis,
+        diagnostics: diagnostics.iter().map(|d| (*d).to_owned()).collect(),
+    };
+    let report = Report {
+        steps: vec![
+            step("fmt", "cargo fmt --all -- --check", Status::Passed, 420, &[]),
+            step(
+                "clippy",
+                "cargo clippy --workspace --all-targets -- -D warnings",
+                Status::Failed("exit code 101".into()),
+                38_600,
+                &[
+                    "error: unused variable: `spread`",
+                    "  --> crates/net/src/backoff.rs:41:13",
+                    "error: casting `f32` to `u64` may lose the sign of the value",
+                    "  --> crates/net/src/backoff.rs:44:20",
+                    "error: could not compile `net` (lib) due to 2 previous errors",
+                ],
+            ),
+            step("test", "cargo test --workspace", Status::Skipped, 0, &[]),
+        ],
+    };
+    let result = ToolResult { call_id: id, output: report.render(), is_error: true, image: None };
+    apply(
+        s,
+        &[
+            AgentEvent::ToolCallStarted { run, call },
+            AgentEvent::ToolCallFinished { run, result },
+            AgentEvent::TextDelta {
+                run,
+                text: "Clippy found an unused variable and a sign-losing cast in `backoff.rs`; I'll fix both \
+                       and check again."
+                    .into(),
+            },
+            AgentEvent::Completed { run },
+        ],
+    );
+}
+
+/// `run_checks` asks once for all its commands, worded as commands in the project folder.
+pub fn approval_checks(s: &mut KrampstaApp) {
+    let run = staged(s, "Check the change");
+    let call = ToolCall {
+        id: ToolCallId("scene-approval-checks".into()),
+        name: krampsta_agent::checks::TOOL.into(),
+        arguments: "{}".into(),
+    };
+    apply(s, &[AgentEvent::ToolCallStarted { run, call: call.clone() }]);
+    let what = "run the checks:\n`cargo fmt --all -- --check`\n`cargo clippy --workspace --all-targets -- -D warnings`\n\
+                `cargo test --workspace`";
+    s.ask(crate::approvals::Asking { copy: false, run, call: call.id, tool: call.name, what: what.into() });
+}

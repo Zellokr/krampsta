@@ -155,7 +155,7 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
                 .radius(k.radius.sm)
                 .fill(k.c.warning.bg)
                 .child(
-                    text(if a.tool == "run_command" { "Wants to run" } else { "Wants to use a tool" })
+                    text(if crate::approvals::runs_commands(&a.tool) { "Wants to run" } else { "Wants to use a tool" })
                         .font(k.ty.small)
                         .color(k.c.text_muted),
                 )

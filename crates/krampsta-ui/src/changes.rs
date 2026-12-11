@@ -172,7 +172,9 @@ impl KrampstaApp {
     }
 
     pub(crate) fn apply_and_validate(&mut self) {
-        let Some(asking) = self.approvals.front().filter(|a| a.tool == "run_command").cloned() else { return };
+        let Some(asking) = self.approvals.front().filter(|a| crate::approvals::runs_commands(&a.tool)).cloned() else {
+            return;
+        };
         if !self.can_apply_and_validate() {
             return;
         }

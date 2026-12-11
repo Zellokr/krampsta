@@ -204,6 +204,16 @@ pub fn plan(call: &krampsta_core::ToolCallId) -> String {
     format!("krampsta-plan-{call}")
 }
 
+/// The steps of a `run_checks` card.
+pub fn checks(call: &krampsta_core::ToolCallId) -> String {
+    format!("krampsta-checks-{call}")
+}
+
+/// Step `index` of a `run_checks` card, with its diagnostics.
+pub fn check_step(call: &krampsta_core::ToolCallId, index: usize) -> String {
+    format!("krampsta-checks-{call}-{index}")
+}
+
 /// The header of a summary of earlier messages, which opens it.
 pub fn summary(id: krampsta_core::MessageId) -> String {
     format!("krampsta-summary-{id}")

@@ -23,6 +23,11 @@ pub struct Asking {
 }
 
 /// Whether call `id` of `x` is a command run in a copy with the proposed changes.
+/// Whether `tool` runs shell commands in the project (or its copy): `run_command`, `run_checks`.
+pub(crate) fn runs_commands(tool: &str) -> bool {
+    tool == "run_command" || tool == krampsta_agent::checks::TOOL
+}
+
 pub(crate) fn runs_in_copy(x: &krampsta_core::Session, id: &ToolCallId) -> bool {
     let call = x.messages.iter().rev().flat_map(|m| &m.tool_calls).find(|c| &c.id == id);
     call.and_then(|c| serde_json::from_str::<serde_json::Value>(&c.arguments).ok())
@@ -60,7 +65,7 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
     // The "Agents" view answers each call on its card instead.
     let Some(a) = s.approvals.front().filter(|_| !s.agents_shown()) else { return };
     // Commands run in the project folder; any other tool that asks (an MCP server's) is a call.
-    let command = a.tool == "run_command";
+    let command = runs_commands(&a.tool);
     let button = |label: &str, variant, decision, key: &str| {
         Button::new(label)
             .variant(variant)

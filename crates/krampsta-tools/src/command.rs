@@ -41,6 +41,17 @@ pub struct Args {
     pub pending: bool,
 }
 
+impl Args {
+    /// `command`, with the longest time a command may take: a check (a whole test suite) is slow.
+    pub fn long(command: &str, pending: bool) -> Args {
+        Args {
+            command: command.to_owned(),
+            timeout_ms: Some(u64::try_from(MAX_TIMEOUT.as_millis()).unwrap_or(u64::MAX)),
+            pending,
+        }
+    }
+}
+
 /// How a command ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {

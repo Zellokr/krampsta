@@ -15,6 +15,7 @@
 
 mod browser;
 mod catalog;
+pub mod checks;
 pub mod command;
 pub mod commit;
 pub mod compact;

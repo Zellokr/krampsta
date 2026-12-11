@@ -1,6 +1,7 @@
 //! Small reusable pieces of Krampsta's interface.
 
 pub mod alert;
+pub mod checks_card;
 pub mod code_copy;
 pub mod composer;
 pub mod context_menu;

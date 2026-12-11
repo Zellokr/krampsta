@@ -7,6 +7,7 @@
 
 mod actions;
 mod branches;
+mod checks;
 mod command;
 mod commit;
 mod edit;
@@ -265,6 +266,7 @@ impl Toolbox for Workspace {
             "search" => search::run(project, pending, parse(arguments)?, cancel).map(ToolOutput::from),
             "edit_file" => edit::run(project, pending, parse(arguments)?),
             "run_command" => self.run_command(&parse(arguments)?, call),
+            checks::TOOL => self.run_checks(&parse(arguments)?, call),
             outputs::TOOL => self.outputs.read(call.session, &parse(arguments)?).map(ToolOutput::from),
             git_status::TOOL => {
                 git_status::run(&self.project, self.pending.snapshot().into_keys().collect()).map(ToolOutput::from)
@@ -288,6 +290,11 @@ impl Toolbox for Workspace {
                 Err(_) => Access::Allow(Approval::NotNeeded),
             };
         }
+        if name == checks::TOOL {
+            // Bad arguments fail in `run`, before anything runs.
+            return parse::<checks::Args>(arguments)
+                .map_or(Access::Allow(Approval::NotNeeded), |a| self.check_checks(&a));
+        }
         if name == "read_file" {
             return self.check_secrets(arguments);
         }
@@ -304,6 +311,9 @@ impl Toolbox for Workspace {
         if name == "run_command" {
             let Ok(args) = parse::<command::Args>(arguments) else { return Ok(()) };
             return self.rules.allow_command(&args.command);
+        }
+        if name == checks::TOOL {
+            return parse::<checks::Args>(arguments).map_or(Ok(()), |a| self.remember_checks(&a));
         }
         if name == "read_file" {
             // "Always" for a secret file: a rule for that file, not for every read.
@@ -514,6 +524,7 @@ fn specs() -> Arc<[ToolSpec]> {
             }),
         ),
         run_command,
+        checks::spec(),
         spec(
             outputs::TOOL,
             "Read the whole output of a command run in this session whose middle was left out: by \
@@ -630,6 +641,7 @@ mod tests {
                 "edit_file",
                 "search",
                 "run_command",
+                "run_checks",
                 "command_output",
                 "fetch_url",
                 "git_status",

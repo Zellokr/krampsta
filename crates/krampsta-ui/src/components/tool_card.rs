@@ -62,6 +62,13 @@ pub fn view(
     {
         return plan_card(call, &plan, outcome, k);
     }
+    // Checks show each step: how it ended, how long it took and what is wrong.
+    if call.name == krampsta_agent::checks::TOOL
+        && let Some(report) = result.and_then(|r| crate::components::checks_card::report(call, r))
+    {
+        let card = crate::components::checks_card::view(call, &report, header(call, outcome, open, k), k);
+        return if open { card.child(body(call, result, k)) } else { card };
+    }
     let border = if outcome == Outcome::Failed { k.c.danger.icon } else { k.c.border_weak };
     let mut card =
         col().w_full().radius(k.radius.md).fill(k.c.layer_01).border(1.0, border).child(header(call, outcome, open, k));
