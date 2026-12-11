@@ -58,7 +58,8 @@ lee aquí la sección de lo que vayas a tocar.
   o tamaño y fecha) avisa si cambió), `edit` (`edit_file`, que
   propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`; cada tubería pasa
   por `decode`, que la convierte a UTF-8 si empieza como UTF-16LE: marca de orden o ASCII con un nulo
-  tras cada carácter),
+  tras cada carácter; decide con los dos primeros bytes, o cuatro si el segundo es nulo, para no
+  retener una línea corta),
   `background` (`run_command` con `background: true`: el servidor de desarrollo o un watcher, con
   las mismas reglas, sandbox y registro que un comando, sin tiempo límite; responde con su primera
   salida, cuando calla tras imprimir o a los 10 s, y un id del mismo contador que `outputs`;

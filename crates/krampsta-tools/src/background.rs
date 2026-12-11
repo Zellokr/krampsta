@@ -537,6 +537,22 @@ mod tests {
     }
 
     #[test]
+    fn a_server_that_prints_one_short_line_and_waits_shows_it_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = Project::open(dir.path()).unwrap();
+        let background = Background::default();
+        let cancel = CancellationToken::new();
+        let call = call(1, &cancel, &|_| {});
+        // What Krampsta's agent ran: the line went unseen, held by the UTF-16 check.
+        let waits = if cfg!(windows) { "Write-Output A; Start-Sleep -Seconds 60" } else { "echo A; sleep 60" };
+        let started = background.start(&project, None, waits, 1, &call).unwrap();
+        assert!(started.answer.contains("Its output so far:\nA\n"), "{}", started.answer);
+        let read = background.read(SessionId(1), &read_args(1, None, None)).unwrap().unwrap();
+        assert!(read.contains("1 lines so far") && read.contains("     1: A\n"), "{read}");
+        background.stop(SessionId(1), 1).unwrap();
+    }
+
+    #[test]
     fn one_that_ends_at_once_says_how_and_a_full_project_refuses_more() {
         let dir = tempfile::tempdir().unwrap();
         let project = Project::open(dir.path()).unwrap();
