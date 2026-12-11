@@ -361,12 +361,17 @@ fn first_answer(process: &Process) -> String {
     let lines = lock(&process.lines);
     let mut out = match process.state {
         State::Running => format!("Started `{}` in the background with id {id}.", process.command),
-        State::Stopped => format!("`{}` was stopped as it started.", process.command),
-        state => format!("`{}` {} as it started.", process.command, state.describe(process.started)),
+        // Ended already: its id still reads what it printed, so the answer gives it too.
+        State::Stopped => format!("`{}` was stopped as it started (id {id}).", process.command),
+        state => format!("`{}` {} as it started (id {id}).", process.command, state.describe(process.started)),
     };
     let total = lines.end() - 1;
     if total == 0 {
-        out.push_str(" It printed nothing yet.\n");
+        out.push_str(if process.state == State::Running {
+            " It printed nothing yet.\n"
+        } else {
+            " It printed nothing.\n"
+        });
     } else {
         out.push_str(" Its output so far:\n");
         let mut shown = 0;
@@ -385,6 +390,9 @@ fn first_answer(process: &Process) -> String {
                 outputs::TOOL
             ));
         }
+    }
+    if process.state != State::Running && total > 0 {
+        out.push_str(&format!("\n(`{}` with id {id} reads its output again.)", outputs::TOOL));
     }
     if process.state == State::Running {
         out.push_str(&format!(
@@ -565,10 +573,14 @@ mod tests {
         let failed = background.start(&project, None, fail, 1, &call).unwrap();
         assert!(!failed.ok);
         assert!(
-            failed.answer.contains("ended with exit code 3 as it started") && failed.answer.contains("no such script"),
+            failed.answer.contains("ended with exit code 3 as it started (id 1).")
+                && failed.answer.contains("no such script")
+                && failed.answer.ends_with("(`command_output` with id 1 reads its output again.)"),
             "{}",
             failed.answer
         );
+        let again = background.read(SessionId(1), &read_args(1, None, None)).unwrap().unwrap();
+        assert!(again.contains("ended with exit code 3") && again.contains("     1: no such script"), "{again}");
 
         for id in 10..10 + MAX_RUNNING as u32 {
             assert!(background.start(&project, None, &ticking(5000), id, &call).unwrap().ok);
