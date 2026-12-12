@@ -23,6 +23,7 @@ pub use event::ToolCall;
 pub use event::ToolImage;
 pub use event::ToolResult;
 pub use event::Usage;
+pub use event::WritingCall;
 pub use fork::Forked;
 pub use ids::IdGen;
 pub use ids::MessageId;

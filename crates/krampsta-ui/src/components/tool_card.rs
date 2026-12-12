@@ -4,7 +4,7 @@
 use krampsta_agent::ask::{self, Question};
 use krampsta_agent::command::{self, Confinement, Ended};
 use krampsta_agent::plan::{self, Plan, StepStatus};
-use krampsta_core::{ToolCall, ToolResult};
+use krampsta_core::{MessageId, ToolCall, ToolResult, WritingCall};
 use rune::{El, col, el, icon, row, text};
 use rune_kit::diff::FileDiff;
 use rune_kit::{Kit, Spinner, glyphs};
@@ -121,6 +121,56 @@ pub fn view(
     card
 }
 
+/// A call the model is still writing in `message`: the tool, what it is about once known, and how
+/// much has arrived, so a long one (a whole file) is seen to move. Nothing to open yet.
+pub fn writing(message: MessageId, call: &WritingCall, k: &Kit) -> El {
+    let mut title = title(&call.name, k);
+    if let Some(about) = &call.about {
+        title = title.child(subject(about.clone(), k));
+    }
+    let progress = if call.bytes == 0 {
+        "Writing…".to_owned()
+    } else {
+        format!("Writing… {}", crate::repo_map::size_text(call.bytes as u64))
+    };
+    let status = row()
+        .gap(12.0)
+        .items_center()
+        .child(text(progress).font(k.ty.small).color(k.c.text_faint))
+        .child(Spinner::new().size(12.0).color(theme::accent(k.dark)).build(k));
+    row()
+        .key(keys::tool_writing(message))
+        .role("group")
+        .label(format!("Writing a call to {}", call.name))
+        .w_full()
+        .h(40.0)
+        .px(12.0)
+        .gap(12.0)
+        .items_center()
+        .justify_between()
+        .radius(k.radius.md)
+        .fill(k.c.layer_01)
+        .border(1.0, k.c.border_weak)
+        .child(title)
+        .child(status)
+}
+
+/// A card's tool, ready for its [`subject`].
+fn title(name: &str, k: &Kit) -> El {
+    row()
+        .gap(8.0)
+        .items_center()
+        .shrink()
+        .min_w(0.0)
+        .child(icon(&icons::TOOL, 14.0).color(k.c.icon_muted))
+        .child(text(name.to_owned()).font(k.ty.ui_medium).color(k.c.text_base))
+}
+
+/// What a card's call is about, cut to the room there is.
+fn subject(about: String, k: &Kit) -> El {
+    text(about).font(k.ty.mono).color(k.c.text_muted).truncate().shrink().min_w(0.0)
+}
+
 /// The agent's plan: how far along it is, then each step with where it stands.
 fn plan_card(call: &ToolCall, plan: &Plan, outcome: Outcome, k: &Kit) -> El {
     let (done, total) = (plan.completed(), plan.steps.len());
@@ -227,15 +277,9 @@ fn header(call: &ToolCall, ended: Option<&Ended<'_>>, outcome: Outcome, open: bo
         None => mark,
     };
     let id = call.id.clone();
-    let mut title = row()
-        .gap(8.0)
-        .items_center()
-        .shrink()
-        .min_w(0.0)
-        .child(icon(&icons::TOOL, 14.0).color(k.c.icon_muted))
-        .child(text(call.name.clone()).font(k.ty.ui_medium).color(k.c.text_base));
+    let mut title = title(&call.name, k);
     if let Some(s) = summary(&call.arguments) {
-        title = title.child(text(s).font(k.ty.mono).color(k.c.text_muted).truncate().shrink().min_w(0.0));
+        title = title.child(subject(s, k));
     }
     row()
         .key(keys::tool(&call.id))

@@ -1,7 +1,7 @@
 //! Headless scenes for the newer states (`--scene NAME`); the table and the rest are in
 //! `app.rs`. Each assigns the state it shows.
 
-use krampsta_core::{AgentEvent, FileWrite, MessageRole, ToolCall, ToolCallId, ToolResult};
+use krampsta_core::{AgentEvent, FileWrite, MessageRole, ToolCall, ToolCallId, ToolResult, WritingCall};
 
 use crate::app::{SCENE_RUN, apply, scene_completed, staged};
 use crate::menus::{Confirm, MenuTarget};
@@ -30,6 +30,15 @@ pub fn plan(s: &mut KrampstaApp) {
             AgentEvent::TextDelta { run, text: text.into() },
         ],
     );
+    s.catch_up();
+}
+
+/// The agent writing a whole file: the card of a call whose arguments are still arriving.
+pub fn tool_writing(s: &mut KrampstaApp) {
+    let run = staged(s, "Make a short intro page with an eclipse");
+    let text = "I'll make it a single HTML file, with the animation and the sound inside.";
+    let call = WritingCall { name: "edit_file".into(), about: Some("intro/eclipse.html".into()), bytes: 6103 };
+    apply(s, &[AgentEvent::TextDelta { run, text: text.into() }, AgentEvent::ToolCallWriting { run, call }]);
     s.catch_up();
 }
 

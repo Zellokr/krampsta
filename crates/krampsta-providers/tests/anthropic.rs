@@ -163,6 +163,10 @@ fn a_turn_thinks_calls_a_tool_sends_the_blocks_back_and_answers() {
     assert_eq!(text, "Let me check.\n\nAll good.");
     let thought = collect(&events, |e| if let AgentEvent::ReasoningDelta { text, .. } = e { Some(text) } else { None });
     assert_eq!(thought, "I should echo it.");
+    let at = |wanted: fn(&AgentEvent) -> bool| events.iter().position(wanted);
+    let writing = at(|e| matches!(e, AgentEvent::ToolCallWriting { call, .. } if call.name == "echo"));
+    assert!(writing.is_some(), "the call shows while it is written");
+    assert!(writing < at(|e| matches!(e, AgentEvent::ToolCallStarted { .. })));
     let finished: Vec<_> = events
         .iter()
         .filter_map(|e| if let AgentEvent::ToolCallFinished { result, .. } = e { Some(result) } else { None })

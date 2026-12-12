@@ -550,6 +550,15 @@ prepara una respuesta a medias llama a `catch_up` para mostrarla. Para ver cómo
 fotogramas: `krampsta --scene streaming --frames 16 --start 0.05 --out DIR --strip tira.png --crop
 280,140,470,200 --every 1 --cols 2`; una captura suelta no enseña animaciones.
 `KRAMPSTA_TRACE_PACE=1` registra métricas de ritmo por fotograma en stderr, sin contenido.
+La última palabra espera por si llega el resto, pero sólo 0,3 s (`LAST_WORD`) y nunca si la sigue
+una llamada (`Message::text_ended`): la tarjeta de detrás espera a ese texto y no saldría.
+
+Una llamada se ve mientras el modelo la escribe: los tres formatos pasan sus argumentos según
+llegan por `providers/writing.rs` (`Writing`), que emite `AgentEvent::ToolCallWriting` con el nombre
+de la herramienta, de qué trata (la ruta, en cuanto llega entera) y cuántos bytes lleva, como mucho
+una vez cada 256. Queda en `Message::writing`, que no se guarda en disco, hasta que
+`ToolCallStarted` la trae entera, llega más texto o termina la ejecución; la pinta
+`tool_card::writing` (escena `tool-writing`).
 
 La conversación es una lista virtual (`virtual_rows` en `views/chat.rs`): sólo se construyen los
 mensajes cerca de la pantalla, cada fila con la clave de su mensaje (`keys::message`), medida al

@@ -6,7 +6,9 @@ use std::pin::Pin;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use krampsta_core::{AgentEvent, Message, RunEvent, RunId, SessionId, ToolCall, ToolCallId, ToolResult, Usage};
+use krampsta_core::{
+    AgentEvent, Message, RunEvent, RunId, SessionId, ToolCall, ToolCallId, ToolResult, Usage, WritingCall,
+};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -377,6 +379,11 @@ impl RunContext {
         if !usage.is_empty() {
             self.emit(AgentEvent::Usage { run: self.run, usage });
         }
+    }
+
+    /// The model is writing a call (its arguments are arriving), as far as it has got.
+    pub fn tool_writing(&self, call: WritingCall) {
+        self.emit(AgentEvent::ToolCallWriting { run: self.run, call });
     }
 
     pub fn tool_started(&self, call: ToolCall) {

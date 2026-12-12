@@ -22,6 +22,7 @@ mod responses;
 pub mod secrets;
 pub mod sse;
 mod steps;
+mod writing;
 
 pub use accounts::Hosts;
 pub use anthropic::{ANTHROPIC_URL, AnthropicEngine};

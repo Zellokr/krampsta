@@ -13,6 +13,7 @@ use crate::context::{self, Fill};
 use crate::http::{self, Flow, HttpError};
 use crate::sse::SseEvent;
 use crate::steps::{self, HISTORY_BUDGET, MAX_STEPS, Paragraphs};
+use crate::writing::Writing;
 
 mod fit;
 
@@ -250,6 +251,8 @@ impl OpenAiEngine {
 struct Step {
     text: String,
     calls: Vec<PartialCall>,
+    /// The last of `calls` to grow, by its place, as the UI is told of it.
+    writing: Option<(usize, Writing)>,
     counted: Counted,
 }
 
@@ -264,7 +267,7 @@ struct PartialCall {
 impl Step {
     /// Adds a streamed piece of a call. Pieces name their call by `index`; a server that sends
     /// none (or reuses one for a call with a new id) starts a new call.
-    fn add(&mut self, piece: DeltaCall) {
+    fn add(&mut self, ctx: &RunContext, piece: DeltaCall) {
         let fresh =
             |id: &Option<String>, existing: &PartialCall| matches!((id, &existing.id), (Some(a), Some(b)) if a != b);
         let at = match piece.index {
@@ -283,8 +286,15 @@ impl Step {
             if let Some(name) = f.name {
                 call.name.push_str(&name);
             }
+            // Told once it has a name: an unnamed fragment never becomes a call.
+            if !call.name.is_empty() && self.writing.as_ref().is_none_or(|(of, _)| *of != at) {
+                self.writing = Some((at, Writing::start(ctx, &call.name)));
+            }
             if let Some(arguments) = f.arguments {
                 call.arguments.push_str(&arguments);
+                if let Some((_, writing)) = &mut self.writing {
+                    writing.push(ctx, &arguments);
+                }
             }
         }
     }
@@ -359,7 +369,7 @@ fn on_event(
             step.text.push_str(&text);
         }
         for piece in tool_calls.into_iter().flatten() {
-            step.add(piece);
+            step.add(ctx, piece);
         }
     }
     Ok(Flow::Continue)

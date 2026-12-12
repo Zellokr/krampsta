@@ -12,6 +12,7 @@ use crate::access::Access;
 use crate::http::{self, Flow};
 use crate::sse::SseEvent;
 use crate::steps::{self, MAX_STEPS, Paragraphs};
+use crate::writing::Writing;
 
 /// Krampsta's standing instructions to the model.
 pub const INSTRUCTIONS: &str = "You are Krampsta, a coding assistant in a desktop app. Answer the user's \
@@ -156,6 +157,8 @@ impl AgentEngine for ResponsesEngine {
 struct Step {
     items: Vec<Value>,
     calls: Vec<WireCall>,
+    /// The call whose arguments are arriving.
+    writing: Option<Writing>,
 }
 
 /// A `function_call` output item.
@@ -377,6 +380,19 @@ fn on_event(
         "response.output_text.delta" => {
             if let Some(text) = v["delta"].as_str().filter(|t| !t.is_empty()) {
                 paragraphs.text(ctx, text);
+            }
+            Ok(Flow::Continue)
+        }
+        "response.output_item.added" => {
+            let item = &v["item"];
+            if item["type"] == "function_call" {
+                step.writing = Some(Writing::start(ctx, item["name"].as_str().unwrap_or_default()));
+            }
+            Ok(Flow::Continue)
+        }
+        "response.function_call_arguments.delta" => {
+            if let (Some(writing), Some(piece)) = (&mut step.writing, v["delta"].as_str()) {
+                writing.push(ctx, piece);
             }
             Ok(Flow::Continue)
         }

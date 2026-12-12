@@ -25,6 +25,8 @@ const CORRECT: f64 = 0.6;
 const MIN_RATE: f64 = 60.0;
 /// The longest a backlog takes to come out once the reply has fully arrived, in seconds.
 const DRAIN: f64 = 0.35;
+/// How long a word at the very end waits for the rest of it before it shows as it is.
+const LAST_WORD: f64 = 0.3;
 /// A frame step longer than this (the window was hidden, a stall) counts as this long.
 const MAX_STEP: f64 = 0.1;
 /// A message already this long when pacing starts (the user switched to a session mid-reply)
@@ -42,13 +44,15 @@ pub struct Pacer {
     /// The arrival rate, in bytes per second.
     rate: f64,
     clock: f64,
+    /// How long nothing has arrived, in seconds.
+    quiet: f64,
 }
 
 impl Pacer {
     pub fn new(start: usize, clock: f64) -> Self {
         #[expect(clippy::cast_precision_loss, reason = "a text length, far below 2^52")]
         let pos = start as f64;
-        Pacer { pos, seen: start, rate: 0.0, clock }
+        Pacer { pos, seen: start, rate: 0.0, clock, quiet: 0.0 }
     }
 
     /// Moves to `clock`, with `arrived` bytes of text so far, still `arriving` or not. Returns
@@ -64,6 +68,7 @@ impl Pacer {
         self.clock = clock;
         let new = arrived.saturating_sub(self.seen) as f64;
         self.seen = arrived;
+        self.quiet = if new > 0.0 { 0.0 } else { self.quiet + dt };
         // The first text sets the rate as if it came over one reserve; then a moving average.
         if self.rate == 0.0 && new > 0.0 {
             self.rate = new / RESERVE;
@@ -169,7 +174,10 @@ impl KrampstaApp {
             view.pace = None; // Arrived and shown: done.
             return true;
         }
-        let shown = words_up_to(text, at, arriving).max(pace.shown);
+        // The last word may not be whole yet, unless a call follows it or nothing has come for a
+        // while: a tool call can take a minute to write, and its card waits for this text.
+        let growing = arriving && !message.text_ended() && pace.pacer.quiet < LAST_WORD;
+        let shown = words_up_to(text, at, growing).max(pace.shown);
         trace(clock, text.len(), at, shown, pace.pacer.rate, arriving);
         tx.wake_after(Duration::ZERO);
         let grew = shown != pace.shown;
@@ -188,11 +196,11 @@ fn trace(clock: f64, arrived: usize, at: usize, shown: usize, rate: f64, arrivin
 }
 
 /// How much of `text` shows with the pace at `at`: up to the end of the last whole word before
-/// it, on a character boundary. While the text still arrives, a word at its very end waits for
+/// it, on a character boundary. While the text is `growing`, a word at its very end waits for
 /// what follows it (it may not be whole yet).
-fn words_up_to(text: &str, at: usize, arriving: bool) -> usize {
+fn words_up_to(text: &str, at: usize, growing: bool) -> usize {
     if at >= text.len() {
-        return if arriving { text.trim_end_matches(|c: char| !c.is_whitespace()).len() } else { text.len() };
+        return if growing { text.trim_end_matches(|c: char| !c.is_whitespace()).len() } else { text.len() };
     }
     let mut end = at;
     while !text.is_char_boundary(end) {
@@ -207,7 +215,7 @@ mod tests {
     use std::sync::Arc;
 
     use krampsta_agent::MockCatalog;
-    use krampsta_core::{AgentEvent, RunId};
+    use krampsta_core::{AgentEvent, RunId, ToolCall, ToolCallId, WritingCall};
 
     use super::*;
 
@@ -309,6 +317,32 @@ mod tests {
         let mut clock = 0.0;
         let (_, len) = reply(&app);
         assert_eq!(frames(&mut app, &mut clock, 1), [len], "caught up mid-reply: no replay");
+    }
+
+    #[test]
+    fn the_last_word_shows_when_nothing_follows_it_for_a_moment() {
+        let mut app = app();
+        let mut clock = 0.0;
+        arrive(&mut app, AgentEvent::TextDelta { run: RUN, text: "in this session.".into() });
+        let shown = frames(&mut app, &mut clock, 60);
+        assert_eq!(shown[15], "in this ".len(), "a quarter of a second in, it may still grow");
+        assert_eq!(shown[59], reply(&app).1, "a second later it shows, the run still going");
+    }
+
+    #[test]
+    fn the_last_word_shows_at_once_when_a_call_follows_it() {
+        let writing = AgentEvent::ToolCallWriting { run: RUN, call: WritingCall::default() };
+        let id = ToolCallId("a".into());
+        let call = ToolCall { id, name: "run_command".into(), arguments: "{}".into() };
+        for follows in [writing, AgentEvent::ToolCallStarted { run: RUN, call }] {
+            let mut app = app();
+            let mut clock = 0.0;
+            arrive(&mut app, AgentEvent::TextDelta { run: RUN, text: "All set.".into() });
+            frames(&mut app, &mut clock, 10);
+            arrive(&mut app, follows);
+            let shown = frames(&mut app, &mut clock, 8);
+            assert_eq!(shown[7], "All set.".len(), "before the quiet that shows it anyway");
+        }
     }
 
     #[test]

@@ -282,6 +282,7 @@ fn a_recorded_chatgpt_turn_calls_the_tool_and_answers_with_its_output() {
     let call_id = "call_593fdadfb8b549da8dd1bcbed0770f0d";
     let arguments = r#"{"command":"echo héllo ñandú"}"#;
     assert_eq!(results(&events), [(call_id.into(), format!("echo {arguments}"), false)], "accents intact");
+    assert_told_while_written(&events);
     assert_eq!(
         text(&events),
         "El comando terminó con código `0` e imprimió cada palabra en una línea:\n\n```text\nhéllo\nñandú\n```"
@@ -306,6 +307,19 @@ fn a_recorded_chatgpt_turn_calls_the_tool_and_answers_with_its_output() {
         input[input.len() - 1],
         json!({"type": "function_call_output", "call_id": call_id, "output": format!("echo {arguments}")})
     );
+}
+
+/// The one call was told before it arrived whole: first its tool, then the command too.
+fn assert_told_while_written(events: &[AgentEvent]) {
+    let started = events.iter().position(|e| matches!(e, AgentEvent::ToolCallStarted { .. })).unwrap();
+    let told = |e: &AgentEvent| match e {
+        AgentEvent::ToolCallWriting { call, .. } => Some((call.name.clone(), call.about.clone())),
+        _ => None,
+    };
+    let before: Vec<_> = events[..started].iter().filter_map(told).collect();
+    let name = || "run_command".to_owned();
+    assert_eq!(before, [(name(), None), (name(), Some("echo héllo ñandú".into()))]);
+    assert_eq!(events[started..].iter().filter_map(told).count(), 0);
 }
 
 /// The engines' `steps::MAX_STEPS`: requests one run may make.
@@ -419,6 +433,7 @@ fn a_recorded_llama_cpp_turn_calls_the_tool_and_answers_with_its_output() {
     let call_id = "sbmjyFPmfpeHZ1ta5g6h5d6SFkmjqcsK";
     let arguments = r#"{"command":"echo héllo ñandú"}"#;
     assert_eq!(results(&events), [(call_id.into(), format!("echo {arguments}"), false)], "accents intact");
+    assert_told_while_written(&events);
     let reasoning: String = events
         .iter()
         .filter_map(|e| if let AgentEvent::ReasoningDelta { text, .. } = e { Some(text.as_str()) } else { None })

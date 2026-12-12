@@ -139,16 +139,21 @@ fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, 
     }
     // While it streams, the text comes out at a steady pace (`pace.rs`), not as it arrives; a
     // card waits for the text written before it.
-    let parts = m.parts(s.shown_len(session, m.id, m.content.len()));
+    let shown = s.shown_len(session, m.id, m.content.len());
+    let parts = m.parts(shown);
+    // So does the card of the call it is writing now.
+    let writing = m.writing.as_ref().filter(|_| streaming && shown >= m.content.len());
+    let writing = writing.map(|call| tool_card::writing(m.id, call, k));
     if !parts.iter().any(|p| matches!(p, Part::Text(_))) && streaming && m.reasoning.is_empty() {
         // Still waiting for words (with reasoning streaming, its "Thinking" header says so).
         // Cards come first, as they did before any text.
         out = out.children(parts.iter().map(|p| part(s, session, m, p, 0, false, k)));
-        return out.child(working(k));
+        return out.child(writing.unwrap_or_else(|| working(k)));
     }
     let last = parts.len().saturating_sub(1);
     // Only the text that is still arriving streams: earlier stretches are whole.
     out.children(parts.iter().enumerate().map(|(i, p)| part(s, session, m, p, i, streaming && i == last, k)))
+        .children(writing)
 }
 
 /// One stretch of the reply: its text as Markdown, or the cards of calls made together.

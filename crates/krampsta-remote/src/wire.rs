@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use krampsta_core::{
     AgentEvent, AgentStatus, Day, DayUsage, FileChange, Message, MessageId, MessageRole, ModelUsage, RunId, Session,
-    SessionId, ToolCall, ToolCallId, ToolImage, ToolResult, Usage,
+    SessionId, ToolCall, ToolCallId, ToolImage, ToolResult, Usage, WritingCall,
 };
 use serde::{Deserialize, Serialize};
 
@@ -88,6 +88,27 @@ impl From<WireCall> for ToolCall {
     }
 }
 
+/// [`WritingCall`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireWriting {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    pub bytes: usize,
+}
+
+impl From<&WritingCall> for WireWriting {
+    fn from(c: &WritingCall) -> Self {
+        WireWriting { name: c.name.clone(), about: c.about.clone(), bytes: c.bytes }
+    }
+}
+
+impl From<WireWriting> for WritingCall {
+    fn from(c: WireWriting) -> Self {
+        WritingCall { name: c.name, about: c.about, bytes: c.bytes }
+    }
+}
+
 /// [`ToolImage`]: its media type and its bytes as base64.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireImage {
@@ -157,6 +178,7 @@ pub enum WireEvent {
     Started { run: u64 },
     TextDelta { run: u64, text: String },
     ReasoningDelta { run: u64, text: String },
+    ToolCallWriting { run: u64, call: WireWriting },
     ToolCallStarted { run: u64, call: WireCall },
     ToolCallFinished { run: u64, result: WireResult },
     ToolOutputDelta { run: u64, call: String, text: String },
@@ -179,6 +201,7 @@ impl From<&AgentEvent> for WireEvent {
             AgentEvent::Started { run } => WireEvent::Started { run: id(run) },
             AgentEvent::TextDelta { run, text } => WireEvent::TextDelta { run: id(run), text: text.clone() },
             AgentEvent::ReasoningDelta { run, text } => WireEvent::ReasoningDelta { run: id(run), text: text.clone() },
+            AgentEvent::ToolCallWriting { run, call } => WireEvent::ToolCallWriting { run: id(run), call: call.into() },
             AgentEvent::ToolCallStarted { run, call } => WireEvent::ToolCallStarted { run: id(run), call: call.into() },
             AgentEvent::ToolCallFinished { run, result } => {
                 WireEvent::ToolCallFinished { run: id(run), result: result.into() }
@@ -230,6 +253,7 @@ impl WireEvent {
             WireEvent::Started { run } => AgentEvent::Started { run: id(run) },
             WireEvent::TextDelta { run, text } => AgentEvent::TextDelta { run: id(run), text },
             WireEvent::ReasoningDelta { run, text } => AgentEvent::ReasoningDelta { run: id(run), text },
+            WireEvent::ToolCallWriting { run, call } => AgentEvent::ToolCallWriting { run: id(run), call: call.into() },
             WireEvent::ToolCallStarted { run, call } => AgentEvent::ToolCallStarted { run: id(run), call: call.into() },
             WireEvent::ToolCallFinished { run, result } => {
                 AgentEvent::ToolCallFinished { run: id(run), result: result.into() }
@@ -315,6 +339,9 @@ pub struct WireMessage {
     /// Calls still running, and what they have shown so far.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub live_output: Vec<(String, String)>,
+    /// The call being written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writing: Option<WireWriting>,
 }
 
 impl From<&Message> for WireMessage {
@@ -330,6 +357,7 @@ impl From<&Message> for WireMessage {
             tool_text_at: m.tool_text_at.clone(),
             tool_results: m.tool_results.iter().map(WireResult::from).collect(),
             live_output: m.live_output.iter().map(|(id, text)| (id.0.clone(), text.clone())).collect(),
+            writing: m.writing.as_ref().map(WireWriting::from),
         }
     }
 }
@@ -355,6 +383,7 @@ impl WireMessage {
             tool_text_at: m.tool_text_at,
             tool_results: m.tool_results.into_iter().map(ToolResult::from).collect(),
             live_output: m.live_output.into_iter().map(|(id, text)| (ToolCallId(id), text)).collect(),
+            writing: m.writing.map(WritingCall::from),
         }
     }
 }

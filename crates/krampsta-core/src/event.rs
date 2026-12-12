@@ -45,6 +45,18 @@ pub struct ToolCall {
     pub arguments: String,
 }
 
+/// A call the model is still writing: its arguments arrive in pieces, and a whole file to write
+/// takes a while. What can be said of it before [`AgentEvent::ToolCallStarted`] brings it whole.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WritingCall {
+    /// The tool's name.
+    pub name: String,
+    /// What it is about (a path, a command's first line), once that argument has arrived.
+    pub about: Option<String>,
+    /// How much of its arguments has arrived, in bytes.
+    pub bytes: usize,
+}
+
 /// What a tool returned.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolResult {
@@ -148,6 +160,11 @@ pub enum AgentEvent {
         run: RunId,
         text: String,
     },
+    /// The model is writing a call, as far as it has got. Each replaces the one before.
+    ToolCallWriting {
+        run: RunId,
+        call: WritingCall,
+    },
     ToolCallStarted {
         run: RunId,
         call: ToolCall,
@@ -228,6 +245,7 @@ impl AgentEvent {
             AgentEvent::Started { run }
             | AgentEvent::TextDelta { run, .. }
             | AgentEvent::ReasoningDelta { run, .. }
+            | AgentEvent::ToolCallWriting { run, .. }
             | AgentEvent::ToolCallStarted { run, .. }
             | AgentEvent::ToolCallFinished { run, .. }
             | AgentEvent::Usage { run, .. }

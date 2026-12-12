@@ -89,6 +89,11 @@ pub fn tool_diff(id: &krampsta_core::ToolCallId) -> String {
     format!("krampsta-tool-diff-{id}")
 }
 
+/// The card of the call a message's run is still writing.
+pub fn tool_writing(id: krampsta_core::MessageId) -> String {
+    format!("krampsta-tool-writing-{id}")
+}
+
 pub fn tool_live(id: &krampsta_core::ToolCallId) -> String {
     format!("krampsta-tool-live-{id}")
 }

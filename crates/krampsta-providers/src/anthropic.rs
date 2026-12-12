@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::http::{self, Flow, HttpError};
 use crate::sse::SseEvent;
 use crate::steps::{self, MAX_STEPS, Paragraphs};
+use crate::writing::Writing;
 
 pub const ANTHROPIC_URL: &str = "https://api.anthropic.com/v1";
 pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
@@ -336,6 +337,8 @@ struct Step {
     blocks: Vec<Value>,
     /// The block being streamed, and the raw input of a `tool_use` one.
     open: Option<(Value, String)>,
+    /// That `tool_use` block, as the UI is told of it.
+    writing: Option<Writing>,
     stop_reason: Option<String>,
     refusal: Option<String>,
     usage: Usage,
@@ -420,6 +423,8 @@ fn on_event(
             if block["type"] == "thinking" && step.blocks.iter().any(|b| b["type"] == "thinking") {
                 ctx.reasoning("\n\n");
             }
+            step.writing =
+                (block["type"] == "tool_use").then(|| Writing::start(ctx, block["name"].as_str().unwrap_or_default()));
             step.open = Some((block, String::new()));
         }
         "content_block_delta" => {
@@ -441,7 +446,13 @@ fn on_event(
                     }
                 }
                 Some("signature_delta") => append(&mut block["signature"], delta["signature"].as_str().unwrap_or("")),
-                Some("input_json_delta") => input.push_str(delta["partial_json"].as_str().unwrap_or_default()),
+                Some("input_json_delta") => {
+                    let piece = delta["partial_json"].as_str().unwrap_or_default();
+                    input.push_str(piece);
+                    if let Some(writing) = &mut step.writing {
+                        writing.push(ctx, piece);
+                    }
+                }
                 _ => {}
             }
         }

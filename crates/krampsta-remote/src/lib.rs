@@ -25,7 +25,7 @@ pub use wire::{
 
 /// The protocol's version: bumped when a side of an older one couldn't read a message.
 /// Adding an optional field or a message the other side may ignore doesn't bump it.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// The longest line read: a session's snapshot carries its images inline.
 pub const MAX_LINE: usize = 64 * 1024 * 1024;
@@ -89,7 +89,7 @@ mod tests {
 
     use krampsta_core::{
         AgentEvent, FileChange, MessageId, RunId, Session, SessionId, ToolCall, ToolCallId, ToolImage, ToolResult,
-        Usage,
+        Usage, WritingCall,
     };
 
     use super::*;
@@ -100,6 +100,10 @@ mod tests {
             AgentEvent::Started { run },
             AgentEvent::ReasoningDelta { run, text: "Looking at the tests.".into() },
             AgentEvent::TextDelta { run, text: "Running them.\n".into() },
+            AgentEvent::ToolCallWriting {
+                run,
+                call: WritingCall { name: "run_command".into(), about: Some("cargo test".into()), bytes: 24 },
+            },
             AgentEvent::ToolCallStarted {
                 run,
                 call: ToolCall {
@@ -161,7 +165,7 @@ mod tests {
         let mut s = Session::new(SessionId(7));
         s.project = Some("/home/ana/code/app".into());
         s.submit_with_images("Fix the tests", vec![Arc::from("iVBORw0KGgo=")], run).unwrap();
-        for event in every_event(run).into_iter().take(6) {
+        for event in every_event(run).into_iter().take(7) {
             s.apply(&event);
         }
         s.apply(&AgentEvent::Usage { run, usage: Usage::new(500, 20) });

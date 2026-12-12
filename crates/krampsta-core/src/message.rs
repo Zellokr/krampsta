@@ -1,6 +1,6 @@
 //! Messages in a conversation.
 
-use crate::{MessageId, RunId, ToolCall, ToolCallId, ToolResult};
+use crate::{MessageId, RunId, ToolCall, ToolCallId, ToolResult, WritingCall};
 
 /// Who wrote a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -53,6 +53,8 @@ pub struct Message {
     /// Output of calls still running (a command's), shown until their result replaces it. Only
     /// its last [`LIVE_OUTPUT_MAX`] bytes are kept.
     pub live_output: Vec<(ToolCallId, String)>,
+    /// The call the model is writing now, after the text so far. Gone once it has arrived whole.
+    pub writing: Option<WritingCall>,
 }
 
 /// The most live output kept per call: its tail is what shows a command's progress.
@@ -71,7 +73,14 @@ impl Message {
             tool_text_at: Vec::new(),
             tool_results: Vec::new(),
             live_output: Vec::new(),
+            writing: None,
         }
+    }
+
+    /// Whether the text so far is whole: a call came (or is coming) right after it, so no more
+    /// of its last word will.
+    pub fn text_ended(&self) -> bool {
+        self.writing.is_some() || self.tool_text_at.last() == Some(&self.content.len())
     }
 
     /// The output a running call has shown so far.

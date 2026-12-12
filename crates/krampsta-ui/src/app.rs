@@ -247,6 +247,7 @@ const SCENES: &[Scene] = &[
     ("summary", crate::scenes::summary),
     ("not-summarized", crate::scenes::not_summarized),
     ("plan", crate::scenes::plan),
+    ("tool-writing", crate::scenes::tool_writing),
     ("question", crate::scenes::question),
     ("question-answered", crate::scenes::question_answered),
     ("long", crate::scenes::long),

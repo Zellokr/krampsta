@@ -226,10 +226,16 @@ impl Session {
                 self.status = AgentStatus::Running;
                 self.assistant_message(run);
             }
-            AgentEvent::TextDelta { text, .. } => self.assistant_message(run).content.push_str(text),
+            AgentEvent::TextDelta { text, .. } => {
+                let message = self.assistant_message(run);
+                message.writing = None;
+                message.content.push_str(text);
+            }
             AgentEvent::ReasoningDelta { text, .. } => self.assistant_message(run).reasoning.push_str(text),
+            AgentEvent::ToolCallWriting { call, .. } => self.assistant_message(run).writing = Some(call.clone()),
             AgentEvent::ToolCallStarted { call, .. } => {
                 let message = self.assistant_message(run);
+                message.writing = None;
                 // After the text written so far: the conversation shows it there.
                 message.tool_text_at.push(message.content.len());
                 message.tool_calls.push(call.clone());
@@ -271,6 +277,10 @@ impl Session {
         self.active_run = None;
         self.billed = None;
         self.run_day = None;
+        // What it was still writing never arrived.
+        for m in &mut self.messages {
+            m.writing = None;
+        }
         // A run that ended before writing (or thinking) anything leaves no empty bubble behind.
         self.messages.retain(|m| {
             !(m.role == MessageRole::Assistant
@@ -312,7 +322,7 @@ pub fn title_from(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ToolCall, ToolCallId, ToolResult};
+    use crate::{ToolCall, ToolCallId, ToolResult, WritingCall};
 
     fn session() -> Session {
         Session::new(SessionId(1))
@@ -363,6 +373,38 @@ mod tests {
         );
         let unknown = AgentEvent::Compacted { run, summary: "x".into(), before: MessageId(99) };
         assert!(!s.apply(&unknown), "no such message: nothing changes");
+    }
+
+    #[test]
+    fn a_call_being_written_gives_way_to_the_call_to_more_text_and_to_the_end() {
+        let run = RunId(1);
+        let writing = |bytes| AgentEvent::ToolCallWriting {
+            run,
+            call: WritingCall { name: "edit_file".into(), about: Some("a.html".into()), bytes },
+        };
+        let mut s = session();
+        s.submit("Write it", run).unwrap();
+        s.apply(&AgentEvent::Started { run });
+        s.apply(&AgentEvent::TextDelta { run, text: "On it.".into() });
+        assert!(!s.messages[1].text_ended());
+        s.apply(&writing(10));
+        s.apply(&writing(900));
+        assert_eq!(s.messages[1].writing.as_ref().map(|w| w.bytes), Some(900), "the latest replaces the others");
+        assert!(s.messages[1].text_ended());
+
+        let call = ToolCall { id: ToolCallId("a".into()), name: "edit_file".into(), arguments: "{}".into() };
+        s.apply(&AgentEvent::ToolCallStarted { run, call });
+        assert_eq!(s.messages[1].writing, None);
+        assert!(s.messages[1].text_ended(), "the call came right after the text");
+
+        s.apply(&writing(5));
+        s.apply(&AgentEvent::TextDelta { run, text: "Done".into() });
+        assert_eq!(s.messages[1].writing, None);
+        assert!(!s.messages[1].text_ended());
+
+        s.apply(&writing(5));
+        s.apply(&AgentEvent::Cancelled { run });
+        assert_eq!(s.messages[1].writing, None, "it never arrived");
     }
 
     #[test]
