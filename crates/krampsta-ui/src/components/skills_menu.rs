@@ -1,6 +1,6 @@
 //! The chip beside the composer with how many skills the session's agent read, and the menu it
 //! opens: each one, how much of its guide the model still gets (`loaded_skills.rs`) and when it was
-//! read. A press goes to that read in the conversation; its buttons open the guide, and ask
+//! read. A press goes to that read in the conversation and unfolds it; its buttons open the guide, and ask
 //! for it again once the model no longer has it whole.
 
 use krampsta_core::SessionId;
@@ -18,9 +18,9 @@ const LIST_MAX_H: f32 = 320.0;
 /// A state's word, its colour and what it means.
 fn reach(reach: Reach, k: &Kit) -> (&'static str, Color, &'static str) {
     match reach {
-        Reach::Whole => ("In context", k.c.success.icon, "The model still gets the whole guide"),
-        Reach::Part => ("In part", k.c.warning.icon, "The model gets only part of the guide"),
-        Reach::Gone => ("Out of context", k.c.text_faint, "The model no longer gets the guide"),
+        Reach::Whole => ("In context", k.c.success.icon, "The whole guide reaches the model"),
+        Reach::Part => ("In part", k.c.warning.icon, "Only part of the guide still reaches the model"),
+        Reach::Gone => ("Out of context", k.c.text_faint, "The guide no longer reaches the model"),
     }
 }
 
@@ -83,12 +83,14 @@ fn line(session: SessionId, index: usize, skill: &LoadedSkill, k: &Kit) -> El {
         1 => format!("Prompt {}", skill.prompt),
         n => format!("Prompt {} · read {n} times", skill.prompt),
     };
-    let target = format!("{}/{}", keys::message(skill.at.0), keys::tool(&skill.at.1));
+    // Short of whole, the row says what that means: the word alone doesn't.
+    let why = (skill.reach != Reach::Whole).then(|| text(meaning).font(k.ty.small).color(k.c.text_muted).truncate());
+    let at = skill.at.clone();
     let about = row()
         .key(keys::loaded_skill(index))
         .role("button")
         .label(format!("{}: {word}. {when}", skill.name))
-        .help(format!("{meaning}. Press to go to where it was read."))
+        .help(format!("{meaning}. Press to see where it was read."))
         .grow(1.0)
         .min_w(0.0)
         .gap(10.0)
@@ -98,8 +100,7 @@ fn line(session: SessionId, index: usize, skill: &LoadedSkill, k: &Kit) -> El {
         .radius(k.radius.sm)
         .hover(k.c.hover)
         .on_press(move |s: &mut KrampstaApp, tx: &mut Tx| {
-            s.view_mut(session).skills.open = false;
-            tx.scroll_into_view(target.clone());
+            s.show_skill_read(session, &at, tx);
         })
         .child(
             col()
@@ -107,7 +108,8 @@ fn line(session: SessionId, index: usize, skill: &LoadedSkill, k: &Kit) -> El {
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text(skill.name.clone()).font(k.ty.small_medium).color(k.c.text_strong).truncate())
-                .child(text(when).font(k.ty.small).color(k.c.text_faint).truncate()),
+                .child(text(when).font(k.ty.small).color(k.c.text_faint).truncate())
+                .children(why),
         )
         .child(text(word).font(k.ty.small).color(ink));
     let button = |glyph: &'static Icon, label: String| {

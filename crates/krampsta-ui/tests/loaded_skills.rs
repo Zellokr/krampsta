@@ -63,6 +63,16 @@ fn a_skill_goes_to_where_it_was_read_and_closes_the_menu() {
 }
 
 #[test]
+fn a_skill_read_in_sight_unfolds_where_it_is() {
+    let mut rt = scene("loaded-skills");
+    let last = rt.state.loaded_skills(rt.state.selected)[0].at.clone();
+    assert!(in_view(&rt, &keys::tool(&last.1)), "its card shows already");
+    click(&mut rt, &keys::loaded_skill(0));
+    assert!(rt.state.open_tools.contains(&last.1), "what was read shows");
+    assert!(in_view(&rt, &keys::tool(&last.1)), "its header stays in sight");
+}
+
+#[test]
 fn a_guide_opens_in_docs() {
     let mut rt = scene("loaded-skills");
     click(&mut rt, &keys::loaded_skill_guide(0));

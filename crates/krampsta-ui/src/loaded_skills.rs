@@ -13,7 +13,7 @@ use std::borrow::Cow;
 
 use krampsta_agent::replay;
 use krampsta_core::{Message, MessageId, MessageRole, Session, SessionId, ToolCall, ToolCallId};
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 
 use crate::state::KrampstaApp;
 
@@ -205,6 +205,15 @@ impl KrampstaApp {
     /// The skills `session`'s agent read, as last worked out.
     pub fn loaded_skills(&self, session: SessionId) -> &[LoadedSkill] {
         self.views.get(&session).map_or(&[], |v| &v.skills.skills)
+    }
+
+    /// Goes to where a skill was read and unfolds its card, so a press shows something even with
+    /// the card already in sight. Centred: at the end of the conversation, the scroll would
+    /// follow the card's growth and push its header out.
+    pub fn show_skill_read(&mut self, session: SessionId, at: &(MessageId, ToolCallId), tx: &mut Tx) {
+        self.view_mut(session).skills.open = false;
+        self.open_tools.insert(at.1.clone());
+        tx.scroll_center(format!("{}/{}", crate::keys::message(at.0), crate::keys::tool(&at.1)));
     }
 
     /// Opens a loaded skill's guide in the Docs view, in `session`'s project.

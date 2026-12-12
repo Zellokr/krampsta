@@ -270,7 +270,7 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   y esa lectura sale en el chat como «Skill loaded» con su nombre. Junto al anillo de contexto, un
   número dice cuántas cargó la sesión; pulsarlo las lista con lo que el modelo aún recibe de su
   guía: «In context» (entera), «In part» (recortada, o leída a medias) u «Out of context» (ya no
-  le llega: quedó vieja o dentro de un resumen). Pulsar una lleva a donde la leyó; sus botones
+  le llega: quedó vieja o dentro de un resumen). Pulsar una lleva a donde la leyó, con la tarjeta desplegada; sus botones
   abren la guía en «Docs» y, si ya no la tiene entera, empiezan el mensaje que le pide releerla.
   Una guía leída con un comando (`cat`) no cuenta.
 - **Contexto usado**: junto al interruptor «Yolo», un anillo con el porcentaje del contexto que ocupa
