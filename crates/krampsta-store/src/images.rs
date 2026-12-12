@@ -49,15 +49,17 @@ fn write_image(dir: &Path, file: &mut String, png: &str) -> Result<(), StoreErro
     loop {
         match fs::read(&path) {
             Ok(existing) if existing == bytes => break,
-            Ok(_) => {
-                version += 1;
-                path = folder.join(format!("{stem}-v{version}.png"));
-            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 write_png(&folder, &path, &bytes).map_err(|source| StoreError::ImageWrite { path, source })?;
                 break;
             }
-            Err(source) => return Err(StoreError::ImageRead { path, source }),
+            Err(source) if !matches!(path.try_exists(), Ok(true)) => {
+                return Err(StoreError::ImageRead { path, source });
+            }
+            _ => {
+                version += 1;
+                path = folder.join(format!("{stem}-v{version}.png"));
+            }
         }
     }
     if version != 0 {
@@ -108,4 +110,22 @@ pub fn delete(dir: &Path, session: SessionId) -> Result<(), StoreError> {
         }
     }
     Ok(())
+}
+
+#[test]
+fn unreadable_retained_image_uses_an_alternate_name() {
+    use krampsta_agent::SessionStore;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = Session::new(SessionId(1));
+    let png = STANDARD.encode(b"replacement");
+    let id = session.submit_with_images("new", vec![png.clone().into()], krampsta_core::RunId(1)).unwrap();
+    let occupied = folder(dir.path()).join(name(session.id, id, 0));
+    fs::create_dir_all(&occupied).unwrap();
+    crate::FileStore::open(dir.path()).unwrap().save(session);
+    assert!(occupied.is_dir());
+    assert_eq!(fs::read(folder(dir.path()).join("ses1-msg1-v1.png")).unwrap(), b"replacement");
+    let loaded = crate::load(dir.path());
+    assert!(loaded.failures.is_empty());
+    assert_eq!(&*loaded.sessions[0].messages[0].images[0], png);
 }
