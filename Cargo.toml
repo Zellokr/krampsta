@@ -1,9 +1,12 @@
 [workspace]
 resolver = "3"
+# The bench tasks' projects are data: each is copied elsewhere and built there on its own.
+exclude = ["bench"]
 members = [
     "crates/krampsta-app",
     "crates/krampsta-core",
     "crates/krampsta-agent",
+    "crates/krampsta-bench",
     "crates/krampsta-browser",
     "crates/krampsta-mcp",
     "crates/krampsta-providers",

@@ -23,12 +23,15 @@ usa.
 - `krampsta-remote` — el protocolo con un `krampsta-server` en otra máquina (JSON por líneas;
   `docs/remote.md`). `krampsta-server` — ese servidor: un binario sin ventana que corre los
   agentes de una máquina para Krampsta en otra.
+- `krampsta-bench` — tareas con respuesta conocida para medir al agente sin ventana
+  (`bench/README.md`): no forma parte de la app.
 - `krampsta-store` — historial en disco. `krampsta-ui` — estado y vistas. `krampsta-app` — el binario.
 - Dependencias permitidas: `app → ui → agent → core`, `ui → core`, `app → providers → agent`,
   `providers → core`, `app → tools → agent`, `app → store → agent`, `store → core`,
   `app → mcp → agent`, `app → browser → agent`, `browser → core`, `app → terminal → agent`,
   `app → remote → agent`, `remote → core`, `server → remote`, `server → providers`,
   `server → tools`, `server → store`, `server → agent`, `server → core` (sin Rune),
+  `bench → providers`, `bench → tools`, `bench → agent`, `bench → core` (sin Rune),
   `tools → sandbox-windows` (sólo en Windows; no depende de ningún otro crate de Krampsta). Sin
   ciclos. Sólo `ui` y `app` dependen de Rune; la UI nunca depende de `providers`, `tools`, `store`,
   `mcp`, `browser`, `terminal` ni `remote` (los conoce por los contratos de `agent`).

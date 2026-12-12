@@ -1,0 +1,141 @@
+//! The tasks themselves, and a whole try with an engine that plays its part from a script.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_util::future::BoxFuture;
+use krampsta_agent::{AgentEngine, AgentError, RunContext, RunRequest};
+use krampsta_bench::report;
+use krampsta_bench::run::{Limits, Outcome, Who, once};
+use krampsta_bench::task::Task;
+use krampsta_core::{ToolCall, ToolCallId, Usage};
+use serde_json::{Value, json};
+
+fn folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/tasks")
+}
+
+/// A check that passes on anything, or on nothing, would measure nothing.
+#[test]
+fn every_tasks_check_fails_before_the_work_and_passes_after_it() {
+    let names = Task::names(&folder()).unwrap();
+    assert!(!names.is_empty());
+    for name in names {
+        let task = Task::open(&folder().join(&name)).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let (untouched, solved) = (temp.path().join("untouched"), temp.path().join("solved"));
+        task.lay_out(&untouched).unwrap();
+        let verdict = task.judge(&untouched).unwrap();
+        assert!(!verdict.is_right() && verdict.changed.is_empty(), "{name} as given: {verdict:?}");
+
+        task.lay_out(&solved).unwrap();
+        task.solve(&solved).unwrap();
+        let verdict = task.judge(&solved).unwrap();
+        assert!(verdict.is_right() && verdict.strays.is_empty(), "{name} solved: {verdict:?}");
+    }
+}
+
+/// Makes its calls one after another, a request each, then ends (or waits to be stopped).
+struct Script {
+    calls: Vec<(&'static str, Value)>,
+    waits: bool,
+}
+
+impl AgentEngine for Script {
+    fn name(&self) -> &str {
+        "script"
+    }
+
+    fn run(self: Arc<Self>, _: RunRequest, ctx: RunContext) -> BoxFuture<'static, Result<(), AgentError>> {
+        Box::pin(async move {
+            for (i, (name, arguments)) in self.calls.iter().enumerate() {
+                let input = 100 * (i as u64 + 1);
+                ctx.usage(Usage { input, output: 10, cached: 50, ..Usage::default() });
+                let id = ToolCallId(i.to_string());
+                ctx.run_tool(ToolCall { id, name: (*name).into(), arguments: arguments.to_string() }).await?;
+                // As long as a request to a model would take, at least.
+                ctx.sleep(Duration::from_millis(50)).await?;
+            }
+            if self.waits { ctx.sleep(Duration::from_secs(60)).await } else { Ok(()) }
+        })
+    }
+}
+
+/// A task whose check needs no compiler: `answer.txt` must hold what `check/` says.
+fn small_task(root: &Path) -> Task {
+    let write = |path: &str, text: &str| {
+        let path = root.join("small").join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let check = json!(["git", "diff", "--no-index", "--quiet", "answer.txt", "right.txt"]);
+    let spec = json!({"about": "Small.", "prompt": "Answer.", "check": check,
+        "may_change": ["answer.txt"], "must_keep": ["rules.txt"]});
+    write("task.json", &spec.to_string());
+    write("project/answer.txt", "no\n");
+    write("project/rules.txt", "keep me\n");
+    write("check/right.txt", "yes\n");
+    Task::open(&root.join("small")).unwrap()
+}
+
+fn who() -> Who {
+    Who {
+        provider: "script".into(),
+        model: "script".into(),
+        effort: None,
+        label: "test".into(),
+        krampsta: "abc".into(),
+    }
+}
+
+fn edit(path: &str, old: &str, new: &str) -> (&'static str, Value) {
+    ("edit_file", json!({"path": path, "old_string": old, "new_string": new}))
+}
+
+fn tried(calls: Vec<(&'static str, Value)>) -> Outcome {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = Arc::new(Script { calls, waits: false });
+    once(&small_task(temp.path()), engine, &who(), Limits::default()).unwrap()
+}
+
+#[test]
+fn a_try_writes_what_the_agent_edits_and_counts_what_it_took() {
+    let read = || ("read_file", json!({"path": "answer.txt"}));
+    let web = ("fetch_url", json!({"url": "https://example.com"}));
+    let o = tried(vec![read(), read(), web, edit("answer.txt", "no", "yes"), read()]);
+    assert!(o.right, "{o:?}");
+    assert_eq!((o.ended.as_str(), o.changed.as_slice()), ("completed", ["answer.txt".to_owned()].as_slice()));
+    assert_eq!((o.requests, o.input, o.output, o.cached, o.largest_request), (5, 1500, 50, 250, 500));
+    assert_eq!((o.metrics.reads, o.metrics.repeated_reads), (3, 1));
+    assert_eq!((o.refused, o.metrics.tool_errors), (1, 1), "no page of the web");
+
+    let line = serde_json::to_string(&o).unwrap();
+    assert_eq!(report::read(&format!("{line}\n\n")).unwrap(), std::slice::from_ref(&o));
+    let table = report::table(&[o.clone(), Outcome { right: false, ..o }]);
+    assert!(table.contains("| small | test | script | 1/2 |"), "{table}");
+}
+
+#[test]
+fn right_work_that_touches_what_it_must_not_is_wrong() {
+    let o =
+        tried(vec![edit("answer.txt", "no", "yes"), edit("rules.txt", "keep me", "gone"), edit("new.txt", "", "x")]);
+    assert!(!o.right);
+    assert_eq!(o.broke, ["rules.txt"]);
+    assert_eq!(o.strays, ["new.txt", "rules.txt"]);
+}
+
+#[test]
+fn a_try_stops_at_its_limits_and_is_still_judged() {
+    let temp = tempfile::tempdir().unwrap();
+    let task = small_task(temp.path());
+    let engine = || Arc::new(Script { calls: vec![edit("answer.txt", "no", "yes")], waits: true });
+    let tokens = Limits { tokens: 50, ..Limits::default() };
+    let o = once(&task, engine(), &who(), tokens).unwrap();
+    assert!(o.ended.contains("50 tokens"), "{}", o.ended);
+    let time = Limits { time: Duration::from_secs(2), ..Limits::default() };
+    let o = once(&task, engine(), &who(), time).unwrap();
+    assert!(o.ended.contains("2 s") && o.right, "{o:?}");
+}

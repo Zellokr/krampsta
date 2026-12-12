@@ -187,6 +187,11 @@ lee aquí la sección de lo que vayas a tocar.
   `asks.rs`: lo que se pregunta a la máquina misma (sus carpetas, una sesión nueva), contestado una
   vez por ella o por el corte de la conexión.
   No depende de Rune.
+- `crates/krampsta-bench` — el binario `krampsta-bench` (`bench/README.md`), que mide al agente y no
+  forma parte de la app: `task.rs` (una tarea de `bench/tasks` y su comprobación), `run.rs` (un
+  intento con un `AgentHost` sobre una copia desechable; acepta los cambios, permite sólo los
+  comandos y para en sus límites), `metrics.rs` (llamadas, errores y lecturas repetidas, sacadas
+  de los mensajes de una sesión) y `report.rs` (la tabla con las medianas).
 - `crates/krampsta-server` — el binario `krampsta-server` (`docs/remote.md`): `hub.rs` (`Hub`, el
   dueño de las sesiones en un hilo, que recibe `Input` en orden: mensajes, conexiones y avisos del
   `AgentHost`; lo pendiente de cada sesión como los eventos que lo pidieron; yolo; una cola

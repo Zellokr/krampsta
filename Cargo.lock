@@ -2216,6 +2216,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "krampsta-bench"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "krampsta-agent",
+ "krampsta-core",
+ "krampsta-providers",
+ "krampsta-tools",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "krampsta-browser"
 version = "0.1.0"
 dependencies = [

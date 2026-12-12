@@ -1,0 +1,7 @@
+{
+  "about": "Semantic refactor: a trait method changes its signature, and every implementation and caller must follow, the ones a text search misses included.",
+  "prompt": "In this crate, `Store::price` returns `Option<u32>`, so a caller can't tell an item nobody sells from a store that can't be reached. Change it to return `Result<u32, PriceError>`.\n\nAdd `PriceError` in `src/store.rs` and export it from the crate root, deriving `Debug`, `Clone`, `PartialEq` and `Eq`, with two variants: `Unknown(String)`, with the item's name, and `Unavailable`.\n\nWhat must hold afterwards:\n- `Shelf` and the fixed-price stores answer `Unknown` for an item they don't have.\n- `Remote` answers `Unavailable` while it is offline, and `Unknown` for an item it doesn't have while online.\n- `Discounted` passes the inner store's error on unchanged.\n- `cheapest` skips the stores that answer with an error, whichever it is.\n- `total` returns `Result<u32, PriceError>`: the first error it meets, in the items' order.\n- `report` keeps writing `item: price` lines; it writes `item: not sold` for `Unknown` and `item: try later` for `Unavailable`.\n\nUpdate every implementation, caller and test, and make sure the tests pass. Follow AGENTS.md.",
+  "check": ["cargo", "test", "--offline", "--quiet"],
+  "may_change": ["src/", "tests/"],
+  "must_keep": ["src/rates.rs", "AGENTS.md", "Cargo.toml"]
+}
