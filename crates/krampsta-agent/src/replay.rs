@@ -64,6 +64,7 @@ pub struct Replayed<'a> {
     /// Always JSON, as providers require.
     pub arguments: Cow<'a, str>,
     pub output: Cow<'a, str>,
+    pub is_error: bool,
 }
 
 /// Where the conversation the model is sent starts: the last summary, which stands for what
@@ -144,7 +145,7 @@ pub fn calls(message: &Message, age: usize) -> impl Iterator<Item = Replayed<'_>
         } else {
             (shorten_arguments(&call.arguments), shorten(&result.output, OLD_OUTPUT_MAX))
         };
-        Some(Replayed { call, arguments, output })
+        Some(Replayed { call, arguments, output, is_error: result.is_error })
     })
 }
 

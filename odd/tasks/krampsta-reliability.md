@@ -6,7 +6,7 @@ S2 «arreglalo» — BUG-02 y BUG-03: al rebobinar, no recuperar mensajes descar
 S3 «arreglalo» — BUG-04: entregar éxitos y errores de commit y cambio de rama al workspace propietario aunque esté inactivo, sin alterar el visible.
 S4 «arreglalo» — BUG-05: conservar is_error de resultados de herramientas en historial Anthropic.
 ## Tasks
-T1 S1 worker · pendiente · commit: —
+T1 S1 worker · parcial · commit: aabe3df · corte 275 líneas, RED 11 fallos acumulados, GREEN 22/22, fmt OK, high/high_risk aprobado. Verificación independiente sin pruebas por mezcla de T4.
 T2 S2 worker · pendiente · commit: —
 T3 S3 worker · pendiente · commit: —
 T4 S4 worker · pendiente · commit: —

@@ -224,7 +224,11 @@ fn wire_tool(spec: &ToolSpec) -> Value {
     })
 }
 
-/// A tool's result for the next request.
+/// The same result block for a live call and one from an earlier turn.
+fn result_block(id: &ToolCallId, content: Value, is_error: bool) -> Value {
+    json!({"type": "tool_result", "tool_use_id": id.0, "content": content, "is_error": is_error})
+}
+
 /// A tool's result for the next request; a picture it returned goes inside it, before its text.
 fn tool_result(result: &ToolResult) -> Value {
     let content = match &result.image {
@@ -234,7 +238,7 @@ fn tool_result(result: &ToolResult) -> Value {
         ]),
         None => json!(result.output),
     };
-    json!({"type": "tool_result", "tool_use_id": result.call_id.0, "content": content, "is_error": result.is_error})
+    result_block(&result.call_id, content, result.is_error)
 }
 
 /// The system prompt (Krampsta's instructions, system messages and a summary) and the messages:
@@ -292,10 +296,8 @@ fn conversation(history: &[Message], mut system: String) -> (String, Vec<Value>)
                         said.take().map(|t| json!({"type": "text", "text": t})).into_iter().collect();
                     content.push(json!({"type": "tool_use", "id": id, "name": r.call.name, "input": input}));
                     messages.push(json!({"role": "assistant", "content": content}));
-                    messages.push(json!({
-                        "role": "user",
-                        "content": [{"type": "tool_result", "tool_use_id": id, "content": r.output}],
-                    }));
+                    let result = result_block(&r.call.id, Value::String(r.output.into_owned()), r.is_error);
+                    messages.push(json!({"role": "user", "content": [result]}));
                 }
                 if let Some(text) = said {
                     messages.push(json!({"role": "assistant", "content": [{"type": "text", "text": text}]}));
@@ -567,7 +569,33 @@ mod tests {
             ]
         );
         assert_eq!(messages[1]["content"][0]["input"], json!({"path": "a.txt"}));
+        assert_eq!(
+            messages[2]["content"][0],
+            json!({"type": "tool_result", "tool_use_id": "toolu_1", "content": "hi", "is_error": false})
+        );
         assert!(!messages.iter().any(|m| m.to_string().contains("forgotten")), "the summary stands for it");
+    }
+
+    #[test]
+    fn an_earlier_tool_error_is_replayed_as_an_error() {
+        let mut answered = Message::assistant(MessageId(2), RunId(1));
+        answered.tool_calls.push(ToolCall {
+            id: ToolCallId("toolu_1".into()),
+            name: "read_file".into(),
+            arguments: r#"{"path":"a.txt"}"#.into(),
+        });
+        answered.tool_results.push(ToolResult {
+            call_id: ToolCallId("toolu_1".into()),
+            output: "not found".into(),
+            is_error: true,
+            image: None,
+        });
+        let history = [Message::user(MessageId(1), "read a.txt"), answered, Message::user(MessageId(3), "retry")];
+        let (_, messages) = conversation(&history, String::new());
+        assert_eq!(
+            messages[2]["content"][0],
+            json!({"type": "tool_result", "tool_use_id": "toolu_1", "content": "not found", "is_error": true})
+        );
     }
 
     #[test]
