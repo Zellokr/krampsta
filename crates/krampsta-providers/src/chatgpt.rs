@@ -23,7 +23,7 @@ use crate::secrets::SecretStore;
 /// The OAuth app OpenAI's Codex CLI signs in with.
 pub const CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
 /// The Codex version sent with the model list (the server filters models by it).
-const CLIENT_VERSION: &str = "0.170.0";
+const CLIENT_VERSION: &str = "0.177.3";
 const ORIGINATOR: &str = "codex_cli_rs";
 /// Marks a request to a "Responses Lite" model (the catalog's `use_responses_lite`), as Codex does.
 pub const RESPONSES_LITE_HEADER: &str = "x-openai-internal-codex-responses-lite";
