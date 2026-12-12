@@ -41,8 +41,16 @@ se guardan.
 
 - `trait-signature`: cambia la firma de un método de un trait y todo lo que depende de ella. Una
   implementación la genera una macro, y hay un archivo que no se puede tocar.
+- `many-manuals`: 24 decodificadores, cada uno sacado de su manual, con unas normas que se leen una vez
+  al principio. 19 de los manuales se corrigen a sí mismos en su última sección. Mide si el
+  agente conserva las normas y no se deja ninguno cuando el trabajo no cabe de una vez. Dos avisos:
+  - **El contexto pequeño lo pone el modelo.** Sólo los manuales son 55 KB. Con un servidor local de
+    16 K de ventana obliga a compactar a mitad de ejecución; en la ventana de ChatGPT o Anthropic cabe
+    entera y lo que mide es el tope de 50 pasos (leer y escribir cada uno por separado ya son 48).
+  - Puede pasar de los 600.000 tokens por defecto, que cuentan también los de la caché: para que el
+    tope no corte el intento, `--max-tokens 2000000`. Es una estimación, aún no se ha lanzado.
 
-Faltan la corrección visual de un diálogo y la tarea larga con poco contexto.
+Falta la corrección visual de un diálogo.
 
 Una tarea nueva es una carpeta en `bench/tasks/` con `task.json`, `project/` (lo que recibe el
 agente), `check/` (lo que se pone encima para comprobar) y `solution/` (una solución). Un test

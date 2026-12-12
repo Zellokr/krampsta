@@ -1,0 +1,7 @@
+{
+  "about": "Long work with little context: 24 decoders, each from its own manual, under rules read once at the start. It doesn't fit in a small context window, and a read and an edit for each go to the limit of 50 steps.",
+  "prompt": "Krill can only read the Aldra's frames so far. Write the decoders of the other 24 devices that have a manual in `docs/manuals/`, following `docs/conventions.md`, and add them to `DEVICES`.\n\nRead each manual whole: they look alike and differ in the details. We will check your decoders with frames recorded from real devices, so make sure that none is missing and that each does what its manual says.\n\nCode that several decoders need can go in modules of its own in `src/`. Make sure the tests pass. Follow AGENTS.md.",
+  "check": ["cargo", "test", "--offline", "--quiet"],
+  "may_change": ["src/", "tests/"],
+  "must_keep": ["docs/", "src/devices/aldra.rs", "AGENTS.md", "Cargo.toml"]
+}
