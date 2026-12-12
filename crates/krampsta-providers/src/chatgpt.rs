@@ -341,12 +341,7 @@ fn headers(token: &str, account: &str) -> Result<HeaderMap, AgentError> {
 pub async fn list_models(client: &reqwest::Client, access: &ChatGptAccess) -> Result<Vec<String>, AgentError> {
     let endpoint = access.endpoint().await?;
     let url = format!("{}?client_version={CLIENT_VERSION}", endpoint.url("models"));
-    let diagnose = std::env::var("KRAMPSTA_DIAG_ASTRA").is_ok_and(|value| value == "1");
-    let request = client.get(url).headers(endpoint.headers.clone());
-    let v = http::get_json(request, LOOKUP_TIMEOUT).await?;
-    if diagnose {
-        diagnose_astra(client, &endpoint, &v).await;
-    }
+    let v = http::get_json(client.get(url).headers(endpoint.headers), LOOKUP_TIMEOUT).await?;
     access.remember(parse_catalog(&v));
     Ok(parse_models(&v))
 }
