@@ -73,6 +73,24 @@ pub async fn stream_sse(
     ctx: &RunContext,
     on_event: impl FnMut(SseEvent) -> Result<Flow, AgentError>,
 ) -> Result<(), AgentError> {
+    match stream_to_end(request, ctx, on_event).await? {
+        Flow::Done => Ok(()),
+        Flow::Continue => Err(closed_early()),
+    }
+}
+
+/// The provider hung up with its reply unfinished.
+pub fn closed_early() -> AgentError {
+    AgentError::Provider("the provider closed the stream before the reply finished".into())
+}
+
+/// As [`stream_sse`], for a provider that may end a whole reply with no terminal event:
+/// [`Flow::Continue`] says the body ended without one, and the caller whether the reply was whole.
+pub async fn stream_to_end(
+    request: reqwest::RequestBuilder,
+    ctx: &RunContext,
+    on_event: impl FnMut(SseEvent) -> Result<Flow, AgentError>,
+) -> Result<Flow, AgentError> {
     let mut tape = record::folder().map(|dir| (dir, Vec::new()));
     let result = stream_into(request, ctx, on_event, tape.as_mut().map(|(_, bytes)| bytes)).await;
     if let Some((dir, bytes)) = tape {
@@ -86,7 +104,7 @@ async fn stream_into(
     ctx: &RunContext,
     mut on_event: impl FnMut(SseEvent) -> Result<Flow, AgentError>,
     mut tape: Option<&mut Vec<u8>>,
-) -> Result<(), AgentError> {
+) -> Result<Flow, AgentError> {
     let response =
         cancellable(ctx, request.header("accept", "text/event-stream").send()).await?.map_err(|e| request_error(&e))?;
     let status = response.status();
@@ -105,11 +123,11 @@ async fn stream_into(
         for event in parser.push(&chunk) {
             ctx.check_cancelled()?;
             if on_event(event)? == Flow::Done {
-                return Ok(());
+                return Ok(Flow::Done);
             }
         }
     }
-    Err(AgentError::Provider("the provider closed the stream before the reply finished".into()))
+    Ok(Flow::Continue)
 }
 
 /// `KRAMPSTA_RECORD_SSE=<folder>`: a development mode that saves every streamed reply byte for

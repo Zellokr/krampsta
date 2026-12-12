@@ -66,6 +66,22 @@ pub(crate) struct GitTarget<'a> {
     pub shown: bool,
 }
 
+impl GitTarget<'_> {
+    /// Says why a request failed. On screen the last reason replaces the one before, which was
+    /// seen; off screen nobody has seen any, so they wait together.
+    pub fn fail(&mut self, why: String) {
+        match &mut *self.notice {
+            Some(waiting) if !self.shown => {
+                if !waiting.contains(&why) {
+                    waiting.push_str(" · ");
+                    waiting.push_str(&why);
+                }
+            }
+            notice => *notice = Some(why),
+        }
+    }
+}
+
 impl KrampstaApp {
     pub(crate) fn git_target(&mut self, owns: impl Fn(&RepoView) -> bool) -> Option<GitTarget<'_>> {
         if owns(&self.repo) {
@@ -186,7 +202,7 @@ impl KrampstaApp {
                 continue;
             }
             let switching = |r: &RepoView| r.branches.switching.is_some() && r.branches.switch_ask == ask;
-            if let Some(target) = self.git_target(switching) {
+            if let Some(mut target) = self.git_target(switching) {
                 changed |= target.shown;
                 target.repo.branches.switching = None;
                 match result {
@@ -201,7 +217,7 @@ impl KrampstaApp {
                             }
                         }
                     }
-                    Err(why) => *target.notice = Some(why),
+                    Err(why) => target.fail(why),
                     Ok(_) => {}
                 }
                 continue;
@@ -388,6 +404,29 @@ mod tests {
         assert_eq!(app.repo.branches.switching, None);
         assert_eq!(app.repo.branches.current(), Some("main"));
         assert_eq!(app.notice.as_deref(), Some("switch refused"));
+    }
+
+    #[test]
+    fn workspace_git_errors_off_screen_wait_together() {
+        let mut app = app().with_sample_project();
+        app.repo.branches.all = vec![branch("main", true), branch("topic", false)];
+        app.commit_message().text = "Add jitter".into();
+        app.commit_changes();
+        let commit = app.asks;
+        app.switch_branch("topic");
+        let switch = app.asks;
+        let owner = app.selected;
+        app.add_workspace(crate::workspaces::Workspace {
+            project: Some(crate::projects::ProjectInfo { root: "/code/other".into(), name: "other".into() }),
+            ..Default::default()
+        });
+        app.new_session();
+        for (ask, why) in [(commit, "commit refused"), (switch, "switch refused")] {
+            assert!(!app.land_git(vec![GitAnswer { ask, result: Err(why.into()) }]), "no visible change");
+        }
+        assert_eq!(app.notice, None);
+        app.select(owner);
+        assert_eq!(app.notice.as_deref(), Some("commit refused · switch refused"));
     }
 
     #[test]

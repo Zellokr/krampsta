@@ -83,7 +83,7 @@ impl KrampstaApp {
 
     /// `land_git`: whether the commit box that asked is on screen, or None for another request.
     pub(crate) fn land_commit(&mut self, ask: u64, result: &Result<GitDone, String>) -> Option<bool> {
-        let target = self.git_target(|r| {
+        let mut target = self.git_target(|r| {
             r.commit.committing == Some(ask) || r.commit.writing.as_ref().is_some_and(|(asked, _)| *asked == ask)
         })?;
         let shown = target.shown;
@@ -102,7 +102,7 @@ impl KrampstaApp {
                     }
                 }
                 Ok(_) => {}
-                Err(why) => *target.notice = Some(why.clone()),
+                Err(why) => target.fail(why.clone()),
             }
             return Some(shown);
         }
@@ -125,7 +125,7 @@ impl KrampstaApp {
             Ok(_) => {}
             // Stopped on purpose: nothing to say.
             Err(why) if why.contains("cancelled") => {}
-            Err(why) => *target.notice = Some(format!("The commit message couldn't be written: {why}")),
+            Err(why) => target.fail(format!("The commit message couldn't be written: {why}")),
         }
         Some(shown)
     }

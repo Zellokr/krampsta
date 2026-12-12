@@ -202,6 +202,25 @@ fn chat_eof_after_text_is_not_success() {
 }
 
 #[test]
+fn chat_eof_after_a_finish_reason_is_a_whole_reply() {
+    let events = chat(chat_reply(Some("stop"), None));
+    assert_reply(&events);
+    assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
+
+    let (url, _) = serve(vec![chat_reply(Some("tool_calls"), Some("{}")), chat_reply(Some("stop"), None)]);
+    let config = OpenAiConfig { base_url: url, api_key: None, model: "m".into() };
+    let events = run(Arc::new(OpenAiEngine::new(config).unwrap()));
+    assert!(events.iter().any(|e| matches!(e, AgentEvent::ToolCallFinished { .. })), "{events:?}");
+    assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
+}
+
+#[test]
+fn chat_eof_after_the_token_limit_says_so() {
+    let events = chat(chat_reply(Some("length"), Some("{}")));
+    assert_incomplete(&events, "the reply reached the token limit before it finished");
+}
+
+#[test]
 fn chat_length_fails_before_tools_and_keeps_the_final_usage() {
     let events = chat(chat_reply(Some("length"), Some("{}")) + "data: [DONE]\n\n");
     assert_incomplete(&events, "the reply reached the token limit before it finished");

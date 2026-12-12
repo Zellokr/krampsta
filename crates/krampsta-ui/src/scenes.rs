@@ -195,6 +195,15 @@ pub fn attached_file(s: &mut KrampstaApp) {
     s.focus_composer(id);
 }
 
+/// Back in a project where a commit and a branch switch failed while another was on screen.
+pub fn git_errors(s: &mut KrampstaApp) {
+    s.notice = Some(
+        "git commit failed: the pre-commit hook found 2 lint errors in src/retry.rs · git switch failed: your local \
+         changes to src/retry.rs would be overwritten by checkout"
+            .into(),
+    );
+}
+
 /// A long conversation that couldn't be summed up before the last run: the hint under the composer
 /// says the model may not see its oldest turns.
 pub fn not_summarized(s: &mut KrampstaApp) {

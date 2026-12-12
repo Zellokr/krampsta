@@ -131,7 +131,8 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
     // The notice is about the active session: only its pane shows it.
     let notice = s.notice.as_ref().filter(|_| session == s.selected);
     let yolo = s.is_yolo(session);
-    let wraps = notice.is_none() && !(running && s.stop_armed(session)) && s.not_summarized(session).is_some();
+    let failed = notice.is_some();
+    let wraps = !failed && !(running && s.stop_armed(session)) && s.not_summarized(session).is_some();
     let at = s.engines_of(session);
     let choice = s.choice(&at);
     let hint = match (notice, &choice.warning()) {
@@ -207,8 +208,11 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
                 .w_full()
                 .gap(12.0)
                 .items_center()
-                // A hint that must be read whole (the oldest turns left out) wraps; the rest truncate.
-                .child(if wraps {
+                // A hint that must be read whole (the oldest turns left out) wraps, and so does an error, up
+                // to a few lines (Git's can be long); the rest truncate.
+                .child(if failed {
+                    hint.key(keys::COMPOSER_HINT).wrap().max_lines(4).shrink().min_w(0.0)
+                } else if wraps {
                     hint.key(keys::COMPOSER_HINT).wrap().shrink().min_w(0.0)
                 } else {
                     hint.key(keys::COMPOSER_HINT).truncate().shrink().min_w(0.0)

@@ -238,12 +238,16 @@ impl OpenAiEngine {
             .header("content-type", "application/json")
             .body(body);
         let mut step = Step::default();
-        let result = http::stream_sse(req, ctx, |event| on_event(&event, ctx, &mut step, paragraphs)).await;
+        let result = http::stream_to_end(req, ctx, |event| on_event(&event, ctx, &mut step, paragraphs)).await;
         // Tokens a request read are spent even when it fails or is stopped after the count.
         ctx.usage(step.counted.usage());
-        result?;
+        let end = result?;
         if let Some(reason) = step.interrupted {
             return Err(AgentError::Provider(reason.into()));
+        }
+        // Some servers never send `[DONE]`: the finish reason already says the reply is whole.
+        if end != Flow::Done && !step.finished {
+            return Err(http::closed_early());
         }
         Ok(step)
     }
@@ -260,6 +264,8 @@ struct Step {
     counted: Counted,
     /// Keep reading through `[DONE]`: the usage chunk can follow the finish reason.
     interrupted: Option<&'static str>,
+    /// The model said it had ended (`stop`, `tool_calls`…).
+    finished: bool,
 }
 
 /// A tool call as its pieces arrive: the id and name first, the arguments in fragments.
@@ -369,7 +375,8 @@ fn on_event(
         match choice.finish_reason.as_deref() {
             Some("length") => step.interrupted = Some("the reply reached the token limit before it finished"),
             Some("content_filter") => step.interrupted = Some("the provider's content filter stopped the reply"),
-            _ => {}
+            Some(reason) => step.finished |= !reason.is_empty(),
+            None => {}
         }
         let Delta { content, reasoning_content, reasoning, tool_calls } = choice.delta;
         if let Some(thought) = reasoning_content.or(reasoning).filter(|t| !t.is_empty()) {
