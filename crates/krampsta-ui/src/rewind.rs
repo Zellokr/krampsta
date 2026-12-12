@@ -56,7 +56,16 @@ impl KrampstaApp {
         }
         self.view_mut(session).draft = TextEdit::new(&rewound.text);
         self.focus_composer(session);
-        self.persist(session);
+        // `persist` skips fresh empty sessions. This one must replace its saved history
+        // even when we rewound all the way back to the first prompt.
+        if let Some(store) = &self.store
+            && let Some(empty) = self.session(session).filter(|s| s.messages.is_empty())
+            && !krampsta_agent::is_remote(session)
+        {
+            store.save(empty.clone());
+        } else {
+            self.persist(session);
+        }
         self.sessions_changed();
     }
 

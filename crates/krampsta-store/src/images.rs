@@ -1,7 +1,7 @@
 //! The images messages carry, one PNG file each in `images/` beside the sessions, named
 //! `<session>-<message>.png` for a message's first and `<session>-<message>-<n>.png` for its
-//! n-th after that. A message's images never change, so each is written once: saving
-//! a session again rewrites only its JSON, which names the file instead of holding the image.
+//! n-th after that. If an earlier turn used the same id, a `-vN` suffix keeps its files
+//! separate. Saving the same images again rewrites only the JSON, which names the files.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use krampsta_core::{MessageId, Session, SessionId};
 
-use crate::StoreError;
+use crate::{SavedSession, StoreError};
 
 /// The file `message`'s image `index` (from 0) is saved in, as the session's JSON names it. The
 /// first keeps the name of the time a message had one image.
@@ -24,29 +24,55 @@ fn folder(dir: &Path) -> PathBuf {
     dir.join("images")
 }
 
-/// Writes the images of `session` that aren't on disk yet, before its JSON names them.
-pub fn write_new(dir: &Path, session: &Session) -> Result<(), StoreError> {
-    for m in &session.messages {
-        for (index, png) in m.images.iter().enumerate() {
-            let path = folder(dir).join(name(session.id, m.id, index));
-            if path.exists() {
-                continue;
-            }
-            let write = |path: &Path| -> std::io::Result<()> {
-                let bytes = STANDARD.decode(png.as_bytes()).map_err(std::io::Error::other)?;
-                fs::create_dir_all(folder(dir))?;
-                // Beside its name, then renamed over it: a crash never leaves half an image that
-                // `exists` would take for written.
-                let temp = path.with_extension("png.tmp");
-                fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, path)).inspect_err(|_| {
-                    // Best effort: a leftover temporary file is harmless (nothing reads it).
-                    let _ = fs::remove_file(&temp);
-                })
-            };
-            write(&path).map_err(|source| StoreError::ImageWrite { path, source })?;
+/// Writes new images before publishing the JSON and records the names actually used.
+pub fn write_new(dir: &Path, session: &Session, saved: &mut SavedSession) -> Result<(), StoreError> {
+    for (m, record) in session.messages.iter().zip(&mut saved.messages) {
+        for (png, file) in m.images.iter().zip(&mut record.images) {
+            write_image(dir, file, png)?;
         }
+        // Older readers only look at the first image, in `image`.
+        record.image = record.images.first().cloned();
     }
     Ok(())
+}
+
+fn write_image(dir: &Path, file: &mut String, png: &str) -> Result<(), StoreError> {
+    let folder = folder(dir);
+    let mut path = folder.join(&*file);
+    let bytes = STANDARD
+        .decode(png)
+        .map_err(|e| StoreError::ImageWrite { path: path.clone(), source: std::io::Error::other(e) })?;
+    // A restart after a rewind can reuse a message id. Never overwrite an earlier PNG:
+    // the old JSON may still reference it if this save fails before the atomic rename.
+    let stem = file.trim_end_matches(".png");
+    let mut version = 0;
+    loop {
+        match fs::read(&path) {
+            Ok(existing) if existing == bytes => break,
+            Ok(_) => {
+                version += 1;
+                path = folder.join(format!("{stem}-v{version}.png"));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                write_png(&folder, &path, &bytes).map_err(|source| StoreError::ImageWrite { path, source })?;
+                break;
+            }
+            Err(source) => return Err(StoreError::ImageRead { path, source }),
+        }
+    }
+    if version != 0 {
+        *file = format!("{stem}-v{version}.png");
+    }
+    Ok(())
+}
+
+fn write_png(folder: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    fs::create_dir_all(folder)?;
+    let temp = path.with_extension("png.tmp");
+    fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, path)).inspect_err(|_| {
+        // Best effort: a leftover temporary file is harmless (nothing reads it).
+        let _ = fs::remove_file(&temp);
+    })
 }
 
 /// The image a session's JSON names, as base64 (how messages carry it).

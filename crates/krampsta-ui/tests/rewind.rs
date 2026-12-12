@@ -5,8 +5,8 @@
 
 use std::sync::Arc;
 
-use krampsta_agent::{MockCatalog, MockConfig};
-use krampsta_core::{AgentEvent, RunId};
+use krampsta_agent::{MemoryStore, MockCatalog, MockConfig};
+use krampsta_core::{AgentEvent, MessageRole, RunId, Session, SessionId};
 use krampsta_ui::{KrampstaApp, app, keys};
 use rune::{Env, Runtime};
 
@@ -21,6 +21,45 @@ fn click(rt: &mut Runtime<KrampstaApp>, key: &str) {
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     settle(rt);
+}
+
+fn reopen(store: &Arc<MemoryStore>) -> KrampstaApp {
+    let mut state = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant()))).with_store(store.clone());
+    state.load_history(Arc::new(|| {}));
+    state.pump();
+    state
+}
+
+#[test]
+fn rewind_survives_reopening_even_when_the_first_turn_goes() {
+    let mut session = Session::with_title(SessionId(2), "keep this session");
+    let first = session.push_message(MessageRole::User, "first");
+    session.push_message(MessageRole::Assistant, "one");
+    let prefix = session.messages.clone();
+    let second = session.push_message(MessageRole::User, "second");
+    session.push_message(MessageRole::Assistant, "two");
+    let mut other = Session::new(SessionId(1));
+    other.push_message(MessageRole::User, "unrelated");
+    let id = session.id;
+    let store = Arc::new(MemoryStore::with_sessions(vec![session, other.clone()]));
+
+    let mut app = reopen(&store);
+    app.ask_rewind(id, second);
+    app.confirm_rewind();
+    drop(app);
+    let mut app = reopen(&store);
+    assert_eq!(app.session(id).unwrap().messages, prefix);
+    assert_eq!(app.session(other.id), Some(&other));
+
+    app.ask_rewind(id, first);
+    app.confirm_rewind();
+    assert_eq!(app.draft_of(id).text, "first");
+    drop(app);
+    let app = reopen(&store);
+    let empty = app.session(id).unwrap();
+    assert!(empty.messages.is_empty(), "the first turn must not reappear");
+    assert_eq!(empty.title, "keep this session");
+    assert_eq!(app.session(other.id), Some(&other));
 }
 
 #[test]

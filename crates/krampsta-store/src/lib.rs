@@ -293,9 +293,9 @@ fn apply(dir: &Path, id: SessionId, op: Op) -> Result<(), StoreError> {
     match op {
         Op::Save(session) => {
             // The images first: the JSON never names a file that isn't there.
-            images::write_new(dir, &session)?;
-            write_atomically(&path, &SavedSession::from_session(&session))
-                .map_err(|source| StoreError::Write { path, source })
+            let mut saved = SavedSession::from_session(&session);
+            images::write_new(dir, &session, &mut saved)?;
+            write_atomically(&path, &saved).map_err(|source| StoreError::Write { path, source })
         }
         Op::Delete => {
             match fs::remove_file(&path) {

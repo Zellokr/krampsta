@@ -9,7 +9,7 @@ S4 «arreglalo» — BUG-05: conservar is_error de resultados de herramientas en
 T1 S1 worker · parcial · commit: aabe3df · corte 275 líneas, RED 11 fallos acumulados, GREEN 22/22, fmt OK, high/high_risk aprobado. Verificación independiente sin pruebas por mezcla de T4.
 T2 S2 worker · pendiente · commit: —
 T3 S3 worker · pendiente · commit: —
-T4 S4 worker · pendiente · commit: —
+T4 S4 worker · verificado · commit: 9e328c0 · corte 45 líneas, RED 2, GREEN 13/13, verificación independiente OK, high/high_risk aprobado.
 ## Log
 L1 arreglalo
 L2 Referencia: los cinco fallos de la auditoría anterior. Pruebas de regresión antes de corregir; verificar los comandos de AGENTS.md al cierre.
