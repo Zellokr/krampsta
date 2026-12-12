@@ -1,0 +1,8 @@
+{
+  "about": "Visual correction: a dialog that a small window cuts. Three causes behind what a person sees, each right only if it is looked at in more than one size.",
+  "prompt": "The export dialog breaks when the window is small. Open it at 480×360, the smallest size we allow: the buttons fall off the bottom, so nobody can export anything, and with the error of a full disk it is worse. With twelve photos you can't get to the last ones either, and going down with the arrow keys the active photo disappears. At any size, the photo with the very long name pushes the size of its file out of the dialog.\n\nFix it. What must hold at any window size from 480×360 up:\n- The title, the field, the error when there is one and the two buttons are always whole in view. What doesn't fit of the photos scrolls, and only the photos.\n- The active photo is always in view when the arrows change it.\n- Each photo takes one line, with the size of its file whole. A name that doesn't fit is cut short.\n- With room for everything, the dialog looks as it does now: as tall as what it holds, with every photo in view and nothing to scroll.\n\nAdd tests for it and make sure they pass. Follow AGENTS.md.",
+  "prepare": ["cargo", "test", "--locked", "--no-run"],
+  "check": ["cargo", "test", "--offline", "--quiet"],
+  "may_change": ["src/", "tests/"],
+  "must_keep": ["src/keys.rs", "src/state.rs", "AGENTS.md", "Cargo.toml", "Cargo.lock"]
+}

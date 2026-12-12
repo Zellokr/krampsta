@@ -14,6 +14,8 @@ pub enum BenchError {
     File { path: String, reason: String },
     #[error("the task's check couldn't run: {0}")]
     Check(String),
+    #[error("the project couldn't be got ready: `{0}` failed or took too long")]
+    Prepare(String),
     #[error("{0}")]
     Agent(String),
 }

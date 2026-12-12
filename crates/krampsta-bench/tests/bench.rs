@@ -21,17 +21,30 @@ fn folder() -> PathBuf {
 /// A check that passes on anything, or on nothing, would measure nothing.
 #[test]
 fn every_tasks_check_fails_before_the_work_and_passes_after_it() {
+    check_tasks(|task| task.spec.prepare.is_empty());
+}
+
+#[test]
+#[ignore = "builds Rune from nothing, twice: several minutes"]
+fn the_checks_of_tasks_that_must_be_prepared_do_too() {
+    check_tasks(|task| !task.spec.prepare.is_empty());
+}
+
+fn check_tasks(which: fn(&Task) -> bool) {
     let names = Task::names(&folder()).unwrap();
-    assert!(!names.is_empty());
-    for name in names {
-        let task = Task::open(&folder().join(&name)).unwrap();
+    let tasks: Vec<Task> = names.iter().map(|n| Task::open(&folder().join(n)).unwrap()).filter(which).collect();
+    assert!(!tasks.is_empty());
+    for task in tasks {
+        let name = &task.name;
         let temp = tempfile::tempdir().unwrap();
         let (untouched, solved) = (temp.path().join("untouched"), temp.path().join("solved"));
         task.lay_out(&untouched).unwrap();
+        task.prepare(&untouched).unwrap();
         let verdict = task.judge(&untouched).unwrap();
         assert!(!verdict.is_right() && verdict.changed.is_empty(), "{name} as given: {verdict:?}");
 
         task.lay_out(&solved).unwrap();
+        task.prepare(&solved).unwrap();
         task.solve(&solved).unwrap();
         let verdict = task.judge(&solved).unwrap();
         assert!(verdict.is_right() && verdict.strays.is_empty(), "{name} solved: {verdict:?}");
@@ -62,6 +75,21 @@ impl AgentEngine for Script {
             if self.waits { ctx.sleep(Duration::from_secs(60)).await } else { Ok(()) }
         })
     }
+}
+
+/// The agent's own commands, in their sandbox, must find built what `prepare` built: from nothing it
+/// takes longer than a command may.
+#[test]
+#[ignore = "builds Rune from nothing: several minutes"]
+fn the_agent_gets_a_prepared_project_with_its_dependencies_built() {
+    let task = folder().join("cut-dialog");
+    let read = |of: &str| std::fs::read_to_string(task.join(of).join("src/export.rs")).unwrap();
+    let fix = edit("src/export.rs", &read("project"), &read("solution"));
+    let test = ("run_command", json!({"command": "cargo test --offline", "timeout_ms": 90_000}));
+    let engine = Arc::new(Script { calls: vec![fix, test], waits: false });
+    let o = once(&Task::open(&task).unwrap(), engine, &who(), Limits::default()).unwrap();
+    assert!(o.right && o.strays.is_empty() && o.metrics.tool_errors == 0, "{o:?}");
+    println!("{} s", o.seconds);
 }
 
 /// A task whose check needs no compiler: `answer.txt` must hold what `check/` says.
@@ -125,6 +153,22 @@ fn right_work_that_touches_what_it_must_not_is_wrong() {
     assert!(!o.right);
     assert_eq!(o.broke, ["rules.txt"]);
     assert_eq!(o.strays, ["new.txt", "rules.txt"]);
+}
+
+#[test]
+fn a_project_is_prepared_before_the_agent_gets_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut task = small_task(temp.path());
+    let engine = || Arc::new(Script { calls: vec![("read_file", json!({"path": "answer.txt"}))], waits: false });
+    let git = |args: &[&str]| ["git"].iter().chain(args).map(|a| (*a).to_owned()).collect();
+    // It leaves its mark on the file: what the agent gets is what the command left.
+    task.spec.prepare = git(&["config", "-f", "answer.txt", "a.b", "c"]);
+    let o = once(&task, engine(), &who(), Limits::default()).unwrap();
+    assert_eq!((o.changed.as_slice(), o.metrics.tool_errors), (["answer.txt".to_owned()].as_slice(), 0), "{o:?}");
+
+    task.spec.prepare = git(&["no-such-command"]);
+    let error = once(&task, engine(), &who(), Limits::default()).unwrap_err().to_string();
+    assert!(error.contains("git no-such-command"), "{error}");
 }
 
 #[test]

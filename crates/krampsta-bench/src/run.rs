@@ -86,6 +86,7 @@ pub fn once(task: &Task, engine: Arc<dyn AgentEngine>, who: &Who, limits: Limits
     // Its rules and its log are its own, never the person's.
     let (root, config) = (temp.path().join("project"), temp.path().join("config"));
     task.lay_out(&root)?;
+    task.prepare(&root)?;
     std::fs::create_dir_all(&config).map_err(|e| BenchError::file(&config, e))?;
     let tools = Workspace::open_with(&root, Some(config)).map_err(|e| BenchError::file(&root, e))?;
     let clock = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
