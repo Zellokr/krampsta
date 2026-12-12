@@ -50,7 +50,10 @@ lee aquí la sección de lo que vayas a tocar.
   cuenta), `OpenAiEngine`, `responses` (motor de la API Responses), `anthropic` (`AnthropicEngine`, la API
   Messages de Claude: `thinking` adaptativo con resumen, `output_config.effort`, `cache_control`,
   `fallbacks` en los modelos que lo admiten; los bloques del asistente vuelven tal cual dentro de la
-  ejecución, firma del razonamiento incluida), `steps` (lo común del bucle:
+  ejecución, firma del razonamiento incluida, y el historial se recorta una sola vez, antes de la
+  primera petición, para no cambiar lo que precede a esos bloques; en los modelos que atan el
+  razonamiento a su conversación, `block_binding.prefix_mismatch_behavior: "drop_block"`, que
+  descarta un bloque desfasado en vez de fallar), `steps` (lo común del bucle:
   instrucciones, llamadas a la vez, recorte del historial), `list_models`, `copilot` (device flow,
   token de Copilot), `chatgpt` (código de dispositivo de OpenAI, refresh), `accounts`
   (iniciar/cerrar sesión), `secrets` (llavero del sistema) y `Catalog`. No depende de Rune.
@@ -656,7 +659,8 @@ configuración del usuario):
   campo) y como cabecera `session_id` (ChatGPT), para que caiga en la máquina que tiene su
   prefijo; Anthropic usa `cache_control` automático en la raíz. Cada motor lee lo que vino de la
   caché en `Usage::cached` (`input_tokens_details.cached_tokens`, `prompt_tokens_details`,
-  `timings.cache_n` de llama.cpp, `cache_read_input_tokens`), que suma por sesión, modelo y día;
+  `timings.cache_n` de llama.cpp, `cache_read_input_tokens`), y lo que se escribió en ella en
+  `Usage::cache_write` (sólo Anthropic: `cache_creation_input_tokens`), que suma por sesión, modelo y día;
   `Session::last_usage` guarda el de la última petición. Una llamada sin resultado (se
   paró la ejecución) no se manda. `trim_history` sigue quitando turnos enteros por presupuesto.
 - La última petición de una ejecución (`steps::is_last`, la número `MAX_STEPS`) va con

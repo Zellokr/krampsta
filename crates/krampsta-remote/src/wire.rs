@@ -52,17 +52,19 @@ pub struct WireUsage {
     pub output: u64,
     #[serde(default)]
     pub cached: u64,
+    #[serde(default)]
+    pub cache_write: u64,
 }
 
 impl From<Usage> for WireUsage {
     fn from(u: Usage) -> Self {
-        WireUsage { input: u.input, output: u.output, cached: u.cached }
+        WireUsage { input: u.input, output: u.output, cached: u.cached, cache_write: u.cache_write }
     }
 }
 
 impl From<WireUsage> for Usage {
     fn from(u: WireUsage) -> Self {
-        Usage::new(u.input, u.output).with_cached(u.cached)
+        Usage::new(u.input, u.output).with_cached(u.cached).with_cache_write(u.cache_write)
     }
 }
 

@@ -80,18 +80,26 @@ pub struct Usage {
     pub output: u64,
     /// The part of `input` the provider read from its cache (billed at a fraction).
     pub cached: u64,
+    /// The part of `input` the provider wrote to its cache (billed above the base price).
+    pub cache_write: u64,
 }
 
 impl Usage {
-    /// `input` read and `output` written, none of it from the cache.
+    /// `input` read and `output` written, none of it from or to the cache.
     pub const fn new(input: u64, output: u64) -> Self {
-        Usage { input, output, cached: 0 }
+        Usage { input, output, cached: 0, cache_write: 0 }
     }
 
     /// The same, with `cached` of the input read from the cache (at most all of it).
     #[must_use]
     pub fn with_cached(self, cached: u64) -> Self {
         Usage { cached: cached.min(self.input), ..self }
+    }
+
+    /// The same, with `written` of the input written to the cache (at most all of it).
+    #[must_use]
+    pub fn with_cache_write(self, written: u64) -> Self {
+        Usage { cache_write: written.min(self.input), ..self }
     }
 
     /// The share of the input read from the cache, from 0 to 1 (0 when nothing was read).
@@ -114,6 +122,7 @@ impl std::ops::AddAssign for Usage {
         self.input = self.input.saturating_add(other.input);
         self.output = self.output.saturating_add(other.output);
         self.cached = self.cached.saturating_add(other.cached);
+        self.cache_write = self.cache_write.saturating_add(other.cache_write);
     }
 }
 

@@ -30,6 +30,21 @@ const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 /// Models that take `fallbacks` (the current Fable, Opus and Sonnet).
 const FALLBACK_MODELS: [&str; 5] =
     ["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"];
+/// Lets a request say what happens to a thinking block whose conversation changed.
+const BINDING_BETA: &str = "thinking-binding-controls-2026-08-01";
+/// Models that check replayed thinking blocks against the conversation that wrote them.
+const BINDING_MODELS: [&str; 5] =
+    ["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+
+/// The `anthropic-beta` header `model` needs, if any.
+fn betas(model: &str) -> Option<String> {
+    let betas: Vec<&str> = [(FALLBACK_MODELS, FALLBACK_BETA), (BINDING_MODELS, BINDING_BETA)]
+        .into_iter()
+        .filter(|(models, _)| models.contains(&model))
+        .map(|(_, beta)| beta)
+        .collect();
+    (!betas.is_empty()).then(|| betas.join(","))
+}
 
 pub struct AnthropicEngine {
     base_url: String,
@@ -117,12 +132,14 @@ impl AgentEngine for AnthropicEngine {
             let (system, mut messages) = conversation(&request.history, steps::instructions(&ctx));
             let tools: Vec<Value> = ctx.tool_specs().iter().map(wire_tool).collect();
             let mut paragraphs = Paragraphs::default();
+            // Once, before the first request: dropping older turns mid-run would change what this
+            // run's thinking blocks were written after (and the cached prefix).
+            trim_history(&mut messages);
             for number in 0..MAX_STEPS {
                 let last = steps::is_last(number);
                 if last {
                     wrap_up(&mut messages);
                 }
-                trim_history(&mut messages);
                 let body = body(&self.model, &system, &messages, &tools, request.effort.as_ref(), last);
                 let body = serde_json::to_vec(&body)
                     .map_err(|e| AgentError::Provider(format!("could not encode the request: {e}")))?;
@@ -131,8 +148,8 @@ impl AgentEngine for AnthropicEngine {
                     .post(format!("{}/messages", self.base_url))
                     .headers(self.headers.clone())
                     .header("content-type", "application/json");
-                if FALLBACK_MODELS.contains(&self.model.as_str()) {
-                    req = req.header("anthropic-beta", FALLBACK_BETA);
+                if let Some(betas) = betas(&self.model) {
+                    req = req.header("anthropic-beta", betas);
                 }
                 let mut step = Step::default();
                 let result =
@@ -178,7 +195,13 @@ fn body(model: &str, system: &str, messages: &[Value], tools: &[Value], effort: 
         }
     }
     if adaptive(model) {
-        body["thinking"] = json!({"type": "adaptive", "display": "summarized"});
+        let mut thinking = json!({"type": "adaptive", "display": "summarized"});
+        if BINDING_MODELS.contains(&model) {
+            // A block whose conversation changed is dropped (and listed in the response's
+            // input_transformations) instead of failing the request.
+            thinking["block_binding"] = json!({"prefix_mismatch_behavior": "drop_block"});
+        }
+        body["thinking"] = thinking;
         if let Some(effort) = effort {
             body["output_config"] = json!({"effort": effort.as_str()});
         }
@@ -385,6 +408,7 @@ fn on_event(
                 count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens");
             step.usage.output = count("output_tokens");
             step.usage.cached = count("cache_read_input_tokens");
+            step.usage.cache_write = count("cache_creation_input_tokens");
         }
         "content_block_start" => {
             step.close_block();
@@ -463,7 +487,15 @@ mod tests {
     #[test]
     fn current_models_think_and_take_an_effort_and_older_ones_dont() {
         let b = body("claude-opus-5-5", "be brief", &[], &[], Some(&Effort::new("xhigh")), false);
-        assert_eq!(b["thinking"], json!({"type": "adaptive", "display": "summarized"}));
+        assert_eq!(
+            b["thinking"],
+            json!({"type": "adaptive", "display": "summarized", "block_binding": {"prefix_mismatch_behavior": "drop_block"}})
+        );
+        assert_eq!(betas("claude-opus-5-5").as_deref(), Some(format!("{FALLBACK_BETA},{BINDING_BETA}").as_str()));
+        assert_eq!(betas("claude-haiku-5-5").as_deref(), Some(BINDING_BETA));
+        assert_eq!(betas("claude-opus-4-8"), None);
+        let opus5 = body("claude-opus-5", "x", &[], &[], None, false);
+        assert_eq!(opus5["thinking"], json!({"type": "adaptive", "display": "summarized"}));
         assert_eq!(b["output_config"], json!({"effort": "xhigh"}));
         assert_eq!(b["fallbacks"], "default");
         assert_eq!(b["system"], "be brief");

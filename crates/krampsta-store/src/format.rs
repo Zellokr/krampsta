@@ -60,6 +60,8 @@ pub struct SavedModelUsage {
     pub output: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cached: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cache_write: u64,
 }
 
 /// Tokens used on a day, `day` as `2026-12-09`; `provider` and `model` absent when billed to none.
@@ -74,6 +76,8 @@ pub struct SavedDayUsage {
     pub output: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cached: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cache_write: u64,
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde passes the field by reference")]
@@ -106,15 +110,18 @@ pub struct SavedUsage {
     /// The part of `input` read from the provider's cache (absent in older files).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cached: u64,
+    /// The part of `input` written to the provider's cache (absent in older files).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cache_write: u64,
 }
 
 impl SavedUsage {
     fn from_usage(usage: Usage) -> Self {
-        SavedUsage { input: usage.input, output: usage.output, cached: usage.cached }
+        SavedUsage { input: usage.input, output: usage.output, cached: usage.cached, cache_write: usage.cache_write }
     }
 
     fn usage(&self) -> Usage {
-        Usage::new(self.input, self.output).with_cached(self.cached)
+        Usage::new(self.input, self.output).with_cached(self.cached).with_cache_write(self.cache_write)
     }
 
     fn is_empty(&self) -> bool {
@@ -206,6 +213,7 @@ impl SavedSession {
                     input: m.usage.input,
                     output: m.usage.output,
                     cached: m.usage.cached,
+                    cache_write: m.usage.cache_write,
                 })
                 .collect(),
             by_day: s
@@ -218,6 +226,7 @@ impl SavedSession {
                     input: d.usage.input,
                     output: d.usage.output,
                     cached: d.usage.cached,
+                    cache_write: d.usage.cache_write,
                 })
                 .collect(),
             messages: s.messages.iter().map(|m| SavedMessage::from_message(s.id, m)).collect(),
@@ -262,7 +271,7 @@ impl SavedSession {
             .map(|m| ModelUsage {
                 provider: m.provider,
                 model: m.model,
-                usage: Usage::new(m.input, m.output).with_cached(m.cached),
+                usage: Usage::new(m.input, m.output).with_cached(m.cached).with_cache_write(m.cache_write),
             })
             .collect();
         // A day that doesn't read (edited by hand) is dropped: its tokens still count in the totals.
@@ -274,7 +283,7 @@ impl SavedSession {
                 Some(DayUsage {
                     day: parse_day(&d.day)?,
                     model,
-                    usage: Usage::new(d.input, d.output).with_cached(d.cached),
+                    usage: Usage::new(d.input, d.output).with_cached(d.cached).with_cache_write(d.cache_write),
                 })
             })
             .collect();

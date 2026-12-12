@@ -92,9 +92,10 @@ fn stop(index: u64) -> Value {
     json!({"type": "content_block_stop", "index": index})
 }
 
-fn message_start(input: u64, cached: u64) -> Value {
+fn message_start(input: u64, cached: u64, written: u64) -> Value {
     json!({"type": "message_start", "message": {"id": "msg_1", "type": "message", "role": "assistant", "content": [],
-        "usage": {"input_tokens": input, "cache_read_input_tokens": cached, "output_tokens": 1}}})
+        "usage": {"input_tokens": input, "cache_read_input_tokens": cached,
+            "cache_creation_input_tokens": written, "output_tokens": 1}}})
 }
 
 fn end(reason: &str, output: u64) -> [Value; 2] {
@@ -130,7 +131,7 @@ fn collect(events: &[AgentEvent], pick: impl Fn(&AgentEvent) -> Option<&str>) ->
 #[test]
 fn a_turn_thinks_calls_a_tool_sends_the_blocks_back_and_answers() {
     let mut first = vec![
-        message_start(40, 900),
+        message_start(40, 900, 0),
         start(0, json!({"type": "thinking", "thinking": "", "signature": ""})),
         delta(0, json!({"type": "thinking_delta", "thinking": "I should "})),
         delta(0, json!({"type": "thinking_delta", "thinking": "echo it."})),
@@ -146,7 +147,7 @@ fn a_turn_thinks_calls_a_tool_sends_the_blocks_back_and_answers() {
     ];
     first.extend(end("tool_use", 20));
     let mut second = vec![
-        message_start(10, 1000),
+        message_start(10, 1000, 60),
         json!({"type": "ping"}),
         start(0, json!({"type": "text", "text": ""})),
         delta(0, json!({"type": "text_delta", "text": "All good."})),
@@ -174,14 +175,18 @@ fn a_turn_thinks_calls_a_tool_sends_the_blocks_back_and_answers() {
         .collect();
     assert_eq!(
         usage,
-        [Usage::new(940, 20).with_cached(900), Usage::new(1010, 5).with_cached(1000)],
-        "cache reads count as input"
+        [Usage::new(940, 20).with_cached(900), Usage::new(1070, 5).with_cached(1000).with_cache_write(60)],
+        "cache reads and writes count as input"
     );
 
     let first = seen.recv_timeout(Duration::from_secs(5)).unwrap();
     assert!(first.headers.contains(&"x-api-key: sk-ant-test".to_owned()));
     assert!(first.headers.iter().any(|h| h.starts_with("anthropic-version: ")));
-    assert!(first.headers.contains(&"anthropic-beta: server-side-fallback-2026-07-01".to_owned()));
+    assert!(
+        first.headers.contains(
+            &"anthropic-beta: server-side-fallback-2026-07-01,thinking-binding-controls-2026-08-01".to_owned()
+        )
+    );
     let body = &first.body;
     assert_eq!((body["model"].as_str(), body["stream"].as_bool()), (Some("claude-opus-5-5"), Some(true)));
     assert!(body["system"].as_str().unwrap().contains("read_file"), "with tools, Krampsta's instructions");
@@ -212,10 +217,10 @@ fn a_turn_thinks_calls_a_tool_sends_the_blocks_back_and_answers() {
 #[test]
 fn an_error_event_and_a_refusal_fail_the_run_readably() {
     let overloaded = sse(&[
-        message_start(5, 0),
+        message_start(5, 0, 0),
         json!({"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}),
     ]);
-    let mut refused = vec![message_start(5, 0)];
+    let mut refused = vec![message_start(5, 0, 0)];
     refused.push(
         json!({"type": "message_delta", "delta": {"stop_reason": "refusal", "stop_details": {"category": "cyber"}}}),
     );
