@@ -66,6 +66,8 @@ pub struct SessionView {
     pub(crate) context: crate::context::ContextUse,
     /// The context menu over the composer is open (`components/context_menu.rs`).
     pub(crate) context_open: bool,
+    /// The skills its agent read, and whether their menu is open (`loaded_skills.rs`).
+    pub(crate) skills: crate::loaded_skills::Loaded,
     /// Its timeline over the composer is open (`components/timeline.rs`).
     pub(crate) timeline_open: bool,
     /// What is typed on its card in the "Agents" view (`agents.rs`).
@@ -105,6 +107,7 @@ impl Default for SessionView {
             touched: crate::touched::Touched::default(),
             context: crate::context::ContextUse::default(),
             context_open: false,
+            skills: crate::loaded_skills::Loaded::default(),
             timeline_open: false,
             plan: crate::plan_pill::PlanPill::default(),
             titling: None,

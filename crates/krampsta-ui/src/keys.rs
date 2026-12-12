@@ -632,6 +632,23 @@ pub fn agent_diff(id: krampsta_core::SessionId) -> String {
     format!("krampsta-agent-diff-{id}")
 }
 
+/// The chip with the skills the session's agent read (`components/skills_menu.rs`), its popover,
+/// and in it each skill's row with its buttons.
+pub const LOADED_SKILLS: &str = "krampsta-loaded-skills";
+pub const LOADED_SKILLS_MENU: &str = "krampsta-loaded-skills-menu";
+
+pub fn loaded_skill(index: usize) -> String {
+    format!("krampsta-loaded-skill-{index}")
+}
+
+pub fn loaded_skill_guide(index: usize) -> String {
+    format!("krampsta-loaded-skill-guide-{index}")
+}
+
+pub fn loaded_skill_again(index: usize) -> String {
+    format!("krampsta-loaded-skill-again-{index}")
+}
+
 /// The timeline chip beside the composer (`components/timeline.rs`), its popover, its list and
 /// each step in it.
 pub const TIMELINE: &str = "krampsta-timeline";

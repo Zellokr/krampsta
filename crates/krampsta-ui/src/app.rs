@@ -526,6 +526,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("context", crate::context::scene),
     ("context-menu", crate::context::menu_scene),
     ("slash", crate::slash::scene),
+    ("loaded-skills", crate::loaded_skills::scene),
     ("skills", crate::skills::scene),
     ("skill-url", crate::skills::scene_url),
     ("skill-review", crate::skills::scene_review),

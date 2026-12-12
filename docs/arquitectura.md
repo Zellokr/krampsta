@@ -424,6 +424,13 @@ lee aquí la sección de lo que vayas a tocar.
     última petición y de la sesión, y los tokens; su «Sum up now» llama a `AgentHost::compact`,
     una ejecución que sólo resume, `compact::now_run`, sobre `Session::reserve`, sin mensaje del
     usuario).
+  - `loaded_skills.rs` (las skills que leyó el agente: `loaded` busca en los mensajes los
+    `read_file` de un `SKILL.md` bajo `.agents/skills` o `.claude/skills`, por su ruta, y dice
+    cuánto de cada guía recibe el modelo (`Reach`) con `replay::calls` a la edad que encontrará el
+    próximo prompt, `replay::next_ages`; lo que leyó la ejecución en curso va entero, salvo tras un
+    resumen a mitad de ejecución. Se calcula en `pump` y al mostrar la sesión, con sello, en
+    `SessionView::skills`) y `components/skills_menu.rs` (su chip y su `Popover`); `names` titula
+    la tarjeta de la llamada en `components/tool_card.rs`.
   - `components/timeline.rs` (la línea de tiempo junto al anillo: `steps` recorre los mensajes en
     `Popover` abierto en `SessionView::timeline_open`, sólo construido abierto; cada paso hace
     `scroll_into_view` de su mensaje o tarjeta, `keys::message` y `keys::tool`; al pasar por

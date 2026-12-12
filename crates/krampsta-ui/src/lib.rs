@@ -46,6 +46,7 @@ pub mod keymap;
 pub mod keys;
 mod landing;
 pub mod limits;
+pub mod loaded_skills;
 pub mod looks;
 pub mod machines;
 pub mod map_replay;

@@ -1,0 +1,132 @@
+//! The chip beside the composer with how many skills the session's agent read, and the menu it
+//! opens: each one, how much of its guide the model still gets (`loaded_skills.rs`) and when it was
+//! read. A press goes to that read in the conversation; its buttons open the guide, and ask
+//! for it again once the model no longer has it whole.
+
+use krampsta_core::SessionId;
+use rune::{Color, El, Icon, Tx, col, icon, row, text};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover};
+
+use crate::components::icons;
+use crate::keys;
+use crate::loaded_skills::{LoadedSkill, Reach};
+use crate::state::KrampstaApp;
+
+/// The tallest the list gets before it scrolls, in points.
+const LIST_MAX_H: f32 = 320.0;
+
+/// A state's word, its colour and what it means.
+fn reach(reach: Reach, k: &Kit) -> (&'static str, Color, &'static str) {
+    match reach {
+        Reach::Whole => ("In context", k.c.success.icon, "The model still gets the whole guide"),
+        Reach::Part => ("In part", k.c.warning.icon, "The model gets only part of the guide"),
+        Reach::Gone => ("Out of context", k.c.text_faint, "The model no longer gets the guide"),
+    }
+}
+
+/// The chip, and its menu when open; nothing until a skill is read.
+pub fn chip(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
+    let skills = s.loaded_skills(session);
+    if skills.is_empty() {
+        return None;
+    }
+    let count = match skills.len() {
+        1 => "1 skill".to_owned(),
+        n => format!("{n} skills"),
+    };
+    let whole = skills.iter().filter(|s| s.reach == Reach::Whole).count();
+    let help = format!("{count} loaded, {whole} whole in context. Press to see them.");
+    let trigger = row()
+        .key(keys::LOADED_SKILLS)
+        .role("button")
+        .label(help.clone())
+        .help(help)
+        .gap(6.0)
+        .px(6.0)
+        .py(3.0)
+        .items_center()
+        .radius(k.radius.sm)
+        .hover(k.c.hover)
+        .child(icon(&icons::SKILL, 14.0).color(k.c.text_faint))
+        .child(text(skills.len().to_string()).font(k.ty.small).color(k.c.text_faint));
+    let open = s.views.get(&session).is_some_and(|v| v.skills.open);
+    let body = if open { list(session, skills, k) } else { col() };
+    let built = Popover::new(keys::LOADED_SKILLS_MENU)
+        .trigger(trigger)
+        .title("Skills loaded")
+        .placement(Placement::TopStart)
+        .width(380.0)
+        .open(open)
+        .on_close(move |s: &mut KrampstaApp| s.view_mut(session).skills.open = false)
+        .child(body)
+        .build(k, layer)
+        .on_press(move |s: &mut KrampstaApp| {
+            let open = &mut s.view_mut(session).skills.open;
+            *open = !*open;
+        });
+    Some(built)
+}
+
+fn list(session: SessionId, skills: &[LoadedSkill], k: &Kit) -> El {
+    let rows = skills.iter().enumerate().map(|(i, skill)| line(session, i, skill, k));
+    col()
+        .w_full()
+        .max_h(LIST_MAX_H)
+        .min_h(0.0)
+        .scroll(rune::ScrollSpec::default())
+        .child(col().w_full().gap(2.0).children(rows))
+}
+
+fn line(session: SessionId, index: usize, skill: &LoadedSkill, k: &Kit) -> El {
+    let (word, ink, meaning) = reach(skill.reach, k);
+    let when = match skill.reads {
+        1 => format!("Prompt {}", skill.prompt),
+        n => format!("Prompt {} · read {n} times", skill.prompt),
+    };
+    let target = format!("{}/{}", keys::message(skill.at.0), keys::tool(&skill.at.1));
+    let about = row()
+        .key(keys::loaded_skill(index))
+        .role("button")
+        .label(format!("{}: {word}. {when}", skill.name))
+        .help(format!("{meaning}. Press to go to where it was read."))
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(10.0)
+        .px(8.0)
+        .py(6.0)
+        .items_center()
+        .radius(k.radius.sm)
+        .hover(k.c.hover)
+        .on_press(move |s: &mut KrampstaApp, tx: &mut Tx| {
+            s.view_mut(session).skills.open = false;
+            tx.scroll_into_view(target.clone());
+        })
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text(skill.name.clone()).font(k.ty.small_medium).color(k.c.text_strong).truncate())
+                .child(text(when).font(k.ty.small).color(k.c.text_faint).truncate()),
+        )
+        .child(text(word).font(k.ty.small).color(ink));
+    let button = |glyph: &'static Icon, label: String| {
+        IconButton::new(glyph)
+            .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Small)
+            .label(label.clone())
+            .help(label)
+    };
+    let path = skill.path.clone();
+    let guide = button(&icons::DOCS, format!("Open {}", skill.path))
+        .on_press(move |s: &mut KrampstaApp| s.open_loaded_skill(session, &path))
+        .build(k)
+        .key(keys::loaded_skill_guide(index));
+    let (name, path) = (skill.name.clone(), skill.path.clone());
+    let again = button(&icons::REFRESH, "Ask the agent to read it again".to_owned())
+        .disabled(skill.reach == Reach::Whole)
+        .on_press(move |s: &mut KrampstaApp| s.ask_skill_again(session, &name, &path))
+        .build(k)
+        .key(keys::loaded_skill_again(index));
+    row().w_full().gap(2.0).items_center().child(about).child(guide).child(again)
+}

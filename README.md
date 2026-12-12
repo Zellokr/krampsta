@@ -266,6 +266,13 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   monorepo, con uno por paquete), recibe sólo la lista de esas rutas, y lee el de una carpeta con
   `read_file` antes de trabajar en ella; sus reglas mandan allí. Se salta lo que oculta
   `.gitignore`. Nada de eso concede permisos: los comandos y los cambios siguen pasando por ti.
+- **Skills cargadas**: el agente sólo recibe el nombre de cada skill; la carga al leer su `SKILL.md`,
+  y esa lectura sale en el chat como «Skill loaded» con su nombre. Junto al anillo de contexto, un
+  número dice cuántas cargó la sesión; pulsarlo las lista con lo que el modelo aún recibe de su
+  guía: «In context» (entera), «In part» (recortada, o leída a medias) u «Out of context» (ya no
+  le llega: quedó vieja o dentro de un resumen). Pulsar una lleva a donde la leyó; sus botones
+  abren la guía en «Docs» y, si ya no la tiene entera, empiezan el mensaje que le pide releerla.
+  Una guía leída con un comando (`cat`) no cuenta.
 - **Contexto usado**: junto al interruptor «Yolo», un anillo con el porcentaje del contexto que ocupa
   la conversación (desde el último resumen). A partir del 75 % se pone en amarillo: es donde se
   resume sola antes de la siguiente ejecución. Pulsarlo abre un menú con el contexto (cuánto

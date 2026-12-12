@@ -157,12 +157,17 @@ pub fn writing(message: MessageId, call: &WritingCall, k: &Kit) -> El {
 
 /// A card's tool, ready for its [`subject`].
 fn title(name: &str, k: &Kit) -> El {
+    titled(&icons::TOOL, name, k)
+}
+
+/// [`title`] with an icon of its own.
+fn titled(glyph: &'static rune::Icon, name: &str, k: &Kit) -> El {
     row()
         .gap(8.0)
         .items_center()
         .shrink()
         .min_w(0.0)
-        .child(icon(&icons::TOOL, 14.0).color(k.c.icon_muted))
+        .child(icon(glyph, 14.0).color(k.c.icon_muted))
         .child(text(name.to_owned()).font(k.ty.ui_medium).color(k.c.text_base))
 }
 
@@ -277,14 +282,23 @@ fn header(call: &ToolCall, ended: Option<&Ended<'_>>, outcome: Outcome, open: bo
         None => mark,
     };
     let id = call.id.clone();
-    let mut title = title(&call.name, k);
-    if let Some(s) = summary(&call.arguments) {
-        title = title.child(subject(s, k));
-    }
+    // Reading a skill's guide is loading it: the card says so, and which.
+    let (title, label) = if let Some(names) = crate::loaded_skills::names(call) {
+        let word = match outcome {
+            Outcome::Running => "Loading skill",
+            Outcome::Done => "Skill loaded",
+            Outcome::Failed => "Skill not loaded",
+        };
+        let label = format!("{word}: {names}");
+        (titled(&icons::SKILL, word, k).child(subject(names, k)), label)
+    } else {
+        let about = summary(&call.arguments).map(|s| subject(s, k));
+        (title(&call.name, k).children(about), format!("Tool {} {}", call.name, outcome.word()))
+    };
     row()
         .key(keys::tool(&call.id))
         .role("button")
-        .label(format!("Tool {} {}", call.name, outcome.word()))
+        .label(label)
         .expanded(open)
         .focusable(true)
         .focus_ring(2.0, 0.0, k.c.border_focus)

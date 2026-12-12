@@ -99,11 +99,22 @@ pub fn estimated_bytes(history: &[Message]) -> usize {
 /// The earlier turns are recent until [`TURN_BLOCK`] of them have ended; then they all turn old at
 /// once, and [`OLD_BLOCKS`] blocks later forgotten.
 pub fn ages(history: &[Message]) -> Vec<usize> {
+    ages_after(history, 0)
+}
+
+/// [`ages`] as the next prompt will find them: once one more message of the user's follows
+/// `history`.
+pub fn next_ages(history: &[Message]) -> Vec<usize> {
+    ages_after(history, 1)
+}
+
+/// [`ages`], with `prompts` more turns after `history`.
+fn ages_after(history: &[Message], prompts: usize) -> Vec<usize> {
     const RECENT: usize = 1;
     const OLD: usize = RECENT_TURNS + 1;
     const FORGOTTEN: usize = FORGET_AFTER + 1;
     let from = start(history);
-    let users = history[from..].iter().filter(|m| m.role == MessageRole::User).count();
+    let users = history[from..].iter().filter(|m| m.role == MessageRole::User).count() + prompts;
     // The turns before the current one that have grown old, a whole block at a time.
     let ended = users.saturating_sub(1);
     let recent_from = ended / TURN_BLOCK * TURN_BLOCK;
@@ -253,6 +264,7 @@ mod tests {
             Message::user(MessageId(5), "now"),
         ];
         assert_eq!(ages(&history), [1, 1, 1, 1, 0], "the first block: all recent");
+        assert_eq!(next_ages(&history[..4]), ages(&history)[..4], "what the next prompt will find");
     }
 
     /// What each earlier turn of a conversation with `turns` prompts sends again.

@@ -17,6 +17,7 @@ pub mod question_card;
 pub mod reasoning;
 pub mod shimmer;
 pub mod sign_in;
+pub mod skills_menu;
 pub mod status;
 pub mod summary;
 pub mod timeline;
