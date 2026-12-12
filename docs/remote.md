@@ -71,6 +71,7 @@ sequenceDiagram
 | `set_yolo` | `session`, `on` | — |
 | `close` | `id`, `session` | `done` |
 | `providers` | `id` | `providers` |
+| `models` | `id`, `provider` | `models`, o `error` si no se pueden listar allí |
 
 ### Del servidor al cliente (`ServerMsg`)
 
@@ -83,7 +84,8 @@ sequenceDiagram
 | `event` | `session`, `event` (uno de `AgentEvent`, por `kind`) |
 | `started` | `id`, `run` |
 | `done` | `id` |
-| `providers` | `id`, `providers`: [{`id`, `label`, `default_model?`, `missing?`, `reasoning_effort`, `images`}] |
+| `providers` | `id`, `providers`: [{`id`, `label`, `default_model?`, `missing?`, `reasoning_effort`, `images`, `kind` (`local`, `cloud`, `account`, `simulated`)}] |
+| `models` | `id`, `provider`, `models`: [{`name`, `efforts?`: [{`effort`, `description?`}]}] |
 | `error` | `id?`, `message` (para leerla la persona; sin `id`, la conexión termina) |
 
 ### Reglas
@@ -139,6 +141,9 @@ Lo que hace con cada mensaje:
   no dice cuál; si a ese proveedor le falta la clave en esa máquina, lo dice), añade el mensaje a
   la sesión y arranca la ejecución con las herramientas de su carpeta, como la ventana. Con
   `command`, el texto es un comando del usuario (no pregunta, porque lo escribió él).
+- **`models`**: pide la lista al catálogo de esa máquina en el `AgentHost` (sin esperar en su
+  hilo) y la manda, con los esfuerzos de cada modelo, a todos los que la pidieron mientras
+  llegaba; si no se puede leer, `error` con el motivo.
 - **Lo que pregunta** (`approval_requested`, `question_asked`) y **los cambios propuestos**
   (`change_proposed`) se guardan como pendientes hasta que se responden, se escriben (`write`)
   o se descartan (`discard`); al terminar una ejecución, sus preguntas dejan de esperar, pero sus
@@ -202,10 +207,21 @@ workspaces, la búsqueda, `Ctrl+Shift+O` o «Agents». Lo que sólo se puede hac
 aquí (bifurcar, volver atrás, resumir, renombrar) lo dice en vez de hacerlo, y aún no se pueden
 mandar imágenes.
 
+## El proveedor y el modelo de otra máquina
+
+Una sesión de otra máquina elige entre los proveedores de **esa** máquina, no los de este
+ordenador: al conectar, Krampsta le pide `providers` y los guarda en su `MachineStatus`. Cada
+máquina tiene su elección (`krampsta-ui/src/remote_engine.rs`: un `EngineChoice` por
+dirección), compartida por sus sesiones como la de aquí por las de aquí: sus selectores, sobre
+el composer, muestran sus proveedores (los que pueden correr allí), y al elegir uno se le piden
+sus modelos (`models`), que vuelven con los esfuerzos que toma cada uno. Si su selección no
+puede correr allí, pasa a la primera que sí, como aquí; sin modelo no se manda un mensaje (un
+`!comando` sí, que no lo necesita). El servidor lista los modelos con su catálogo, una vez por
+proveedor aunque varios clientes los pidan a la vez.
+
 ## Por hacer
 
-- Elegir el proveedor y el modelo entre los de la otra máquina (`providers`): hoy el composer
-  ofrece los de este ordenador, y la otra máquina dice si no tiene ese proveedor.
+- Recordar entre arranques el proveedor y el modelo elegidos para cada máquina.
 - Bifurcar, volver atrás, resumir y renombrar una sesión de otra máquina, y mandarle imágenes.
 - Más adelante: iniciar sesión en los proveedores de la otra máquina desde Krampsta, sus archivos,
   su terminal y sus servidores MCP, y otras formas de llegar (Tailscale, WSL, contenedores).

@@ -83,6 +83,7 @@ fn a_machine_lists_its_sessions_until_it_is_folded() {
         address: "ana@buildbox".into(),
         state: MachineState::Connected { name: "buildbox".into(), server: "0.1.0".into() },
         sessions: vec![session],
+        ..MachineStatus::connecting("ana@buildbox")
     };
     let (mut rt, _) = runtime(vec![machine]);
     assert!(rt.find(&keys::remote_session("ana@buildbox", 7)).is_some());

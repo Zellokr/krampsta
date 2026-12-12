@@ -22,6 +22,8 @@ pub struct RemoteSessions {
     pub opened: HashMap<SessionId, (String, u64)>,
     /// The changes each one's agent proposed, not yet written or rejected there.
     pub changes: HashMap<SessionId, RemoteChanges>,
+    /// Each machine's provider, model and effort.
+    pub engines: crate::remote_engine::MachineEngines,
 }
 
 /// A remote session's proposed changes, by file, in the order proposed.
@@ -98,13 +100,17 @@ impl KrampstaApp {
         if source == Source::Draft && self.views.get(&id).is_some_and(|v| !v.attachments.is_empty()) {
             return Err(SendError::Engine("Images can't be sent to another machine yet: remove them.".into()));
         }
-        let selection = self.engine.selection.clone();
+        // A command runs there without a model: only a message needs the machine's selection.
+        let choice = self.choice(&self.engines_of(id));
+        if let Some(problem) = choice.problem.as_ref().filter(|_| !command) {
+            return Err(SendError::Engine(problem.clone()));
+        }
         let act = RemoteAct::Prompt {
             text: text.to_owned(),
             images: Vec::new(),
-            provider: selection.provider,
-            model: selection.model,
-            effort: self.engine.effort.as_ref().map(|e| e.as_str().to_owned()),
+            provider: choice.selection.provider.clone(),
+            model: choice.selection.model.clone(),
+            effort: choice.effort.as_ref().map(|e| e.as_str().to_owned()),
             command,
         };
         if !self.remote_act(id, act) {

@@ -132,7 +132,9 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
     let notice = s.notice.as_ref().filter(|_| session == s.selected);
     let yolo = s.is_yolo(session);
     let wraps = notice.is_none() && !(running && s.stop_armed(session)) && s.not_summarized(session).is_some();
-    let hint = match (notice, &s.engine.warning()) {
+    let at = s.engines_of(session);
+    let choice = s.choice(&at);
+    let hint = match (notice, &choice.warning()) {
         (Some(n), _) => text(n.clone()).font(k.ty.small).color(k.c.danger.icon),
         (None, _) if running && s.stop_armed(session) => {
             text(queue::STOP_HINT).font(k.ty.small).color(k.c.warning.icon)
@@ -148,7 +150,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
         (None, _) if yolo => text(YOLO_HINT).font(k.ty.small).color(k.c.warning.icon),
         (None, _) if running => text(queue::RUNNING_HINT).font(k.ty.small).color(k.c.text_faint),
         (None, Some(p)) => text(p.clone()).font(k.ty.small).color(k.c.warning.icon),
-        (None, None) if s.engine.selection.provider == MOCK_PROVIDER => {
+        (None, None) if choice.selection.provider == MOCK_PROVIDER => {
             text("Enter to send · Shift+Enter for a new line · /fail simulates an error")
                 .font(k.ty.small)
                 .color(k.c.text_faint)
@@ -161,10 +163,10 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
     let mut pickers = row()
         .gap(2.0)
         .items_center()
-        .child(engine_picker::provider(s, k, layer, Place::Composer))
-        .child(engine_picker::model(s, k, layer, Place::Composer));
-    if s.engine.takes_effort() {
-        pickers = pickers.child(engine_picker::effort(s, k, layer, Place::Composer));
+        .child(engine_picker::provider(s, k, layer, Place::Composer, &at))
+        .child(engine_picker::model(s, k, layer, Place::Composer, &at));
+    if choice.takes_effort() {
+        pickers = pickers.child(engine_picker::effort(s, k, layer, Place::Composer, &at));
     }
     // Pickers above the field, on the right; the hint under it.
     col()

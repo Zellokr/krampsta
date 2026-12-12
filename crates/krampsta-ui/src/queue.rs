@@ -164,7 +164,7 @@ impl KrampstaApp {
         let plain_escape = ev.key == Key::Escape && !(m.shift || m.cmd || m.alt || m.ctrl || m.logo);
         // An open picker or palette takes Escape first, and nothing stops while idle.
         let running = self.session(session).is_some_and(|s| s.status.is_running());
-        if !plain_escape || !running || self.engine.open.is_some() || self.palette.open {
+        if !plain_escape || !running || self.picker_open() || self.palette.open {
             if let Some(view) = self.views.get_mut(&session) {
                 view.stop_armed = None;
             }

@@ -10,13 +10,13 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError};
 
 use krampsta_agent::{
-    AgentHost, Decision as Choice, Effort, EngineCatalog, MockAgent, MockConfig, ProjectOpener, RunRequest,
-    SessionStore, Toolbox, ask::Reply,
+    AgentError, AgentHost, Decision as Choice, Effort, EngineCatalog, MockAgent, MockConfig, ModelList, ProjectOpener,
+    RunRequest, SessionStore, Toolbox, ask::Reply,
 };
 use krampsta_core::{AgentEvent, Day, RunEvent, RunId, Session, SessionId, ToolCallId};
 use krampsta_remote::{
-    ClientMsg, Decision, Provider, Selection, ServerMsg, SessionInfo, VERSION, WireEvent, WireSession, WireStatus,
-    check_version, encode,
+    ClientMsg, Decision, Level, Model, Provider, Selection, ServerMsg, SessionInfo, VERSION, WireEvent, WireSession,
+    WireStatus, check_version, encode,
 };
 
 /// Lines a client may have waiting before it is dropped.
@@ -76,6 +76,8 @@ pub struct Hub {
     /// Each folder's tools, opened once and shared by its sessions.
     tools: HashMap<PathBuf, Arc<dyn Toolbox>>,
     clients: HashMap<ClientId, Client>,
+    /// Who asked for each provider's models, while its list is on its way: client and id.
+    models: HashMap<String, Vec<(ClientId, String)>>,
     machine: String,
     /// What day it is (tests fix it).
     today: Option<Day>,
@@ -108,6 +110,7 @@ impl Hub {
             sessions: Vec::new(),
             tools: HashMap::new(),
             clients: HashMap::new(),
+            models: HashMap::new(),
             machine: machine_name(),
             today: None,
         }
@@ -234,6 +237,7 @@ impl Hub {
                 let providers = self.catalog.providers().iter().map(Provider::from).collect();
                 Some(ServerMsg::Providers { id, providers })
             }
+            ClientMsg::Models { id, provider } => self.ask_models(client, id, provider),
         };
         if let Some(answer) = answer {
             self.send(client, &answer);
@@ -359,6 +363,60 @@ impl Hub {
         Ok(model)
     }
 
+    /// Starts listing `provider`'s models for `client`, unless a listing is on its way already:
+    /// every client that asked hears the same list ([`Hub::land_models`]). An answer now only
+    /// when it can't be listed at all.
+    fn ask_models(&mut self, client: ClientId, id: String, provider: String) -> Option<ServerMsg> {
+        if !self.catalog.providers().iter().any(|p| p.id == provider) {
+            return Some(ServerMsg::Error {
+                id: Some(id),
+                message: format!("this machine has no provider `{provider}`"),
+            });
+        }
+        let waiting = self.models.entry(provider.clone()).or_default();
+        waiting.push((client, id.clone()));
+        if waiting.len() > 1 {
+            return None;
+        }
+        let lookup = self.catalog.models(&provider);
+        match self.host.fetch_models(&provider, lookup) {
+            Ok(()) => None,
+            Err(e) => {
+                self.models.remove(&provider);
+                Some(ServerMsg::Error { id: Some(id), message: e.to_string() })
+            }
+        }
+    }
+
+    /// A model list arrived: to everyone who asked for it, with the efforts each model takes.
+    fn land_models(&mut self, ModelList { provider, models }: ModelList) {
+        let Some(waiting) = self.models.remove(&provider) else { return };
+        let effort = self.catalog.providers().iter().any(|p| p.id == provider && p.reasoning_effort);
+        let models: Result<Vec<Model>, String> = match models {
+            Ok(list) if list.is_empty() => Err("the server lists no models".into()),
+            Ok(list) => Ok(list
+                .into_iter()
+                .map(|name| {
+                    let efforts = if effort {
+                        self.catalog.efforts(&provider, &name).iter().map(Level::from).collect()
+                    } else {
+                        Vec::new()
+                    };
+                    Model { name, efforts }
+                })
+                .collect()),
+            Err(AgentError::Provider(message)) => Err(message),
+            Err(e) => Err(e.to_string()),
+        };
+        for (client, id) in waiting {
+            let answer = match &models {
+                Ok(list) => ServerMsg::Models { id, provider: provider.clone(), models: list.clone() },
+                Err(why) => ServerMsg::Error { id: Some(id), message: why.clone() },
+            };
+            self.send(client, &answer);
+        }
+    }
+
     fn approve(&mut self, session: SessionId, run: RunId, call: &ToolCallId, decision: Decision) {
         // The first answer wins: a later one finds nothing waiting.
         if self.host.answer(run, call, decision.into()) {
@@ -447,6 +505,9 @@ impl Hub {
                 }
             }
             self.broadcast_list();
+        }
+        for list in self.host.drain_models() {
+            self.land_models(list);
         }
         for event in self.host.drain() {
             self.land(event);

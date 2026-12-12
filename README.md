@@ -364,8 +364,9 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Otras máquinas**: «Add a machine…» en la paleta añade una por `ssh` (`usuario@host`, un
   alias de `~/.ssh/config`) que tenga `krampsta-server` instalado; la sección «Machines» de la
   sidebar muestra si conecta y las sesiones que guarda, por carpeta. Pulsar una la abre en una
-  pestaña: se le escribe, se aprueba y se responde como a una de aquí, y sus cambios se aceptan
-  sobre el composer y se escriben en esa máquina. `docs/remote.md` lo cuenta.
+  pestaña: se le escribe, se aprueba y se responde como a una de aquí, con los proveedores y
+  modelos de esa máquina, y sus cambios se aceptan sobre el composer y se escriben allí.
+  `docs/remote.md` lo cuenta.
 - **Servidores MCP**: los de `mcp.json`, en la carpeta de configuración (`%APPDATA%\krampsta`
   en Windows), con el formato `mcpServers` de Claude Desktop, Claude Code o Cursor: un archivo
   de cualquiera de ellos sirve tal cual. Por stdio (`command`, `args`, `env`) o por HTTP

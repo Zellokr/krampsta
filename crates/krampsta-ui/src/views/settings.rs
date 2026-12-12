@@ -12,6 +12,7 @@ use crate::components::icons;
 use crate::costs::{PriceField, parse_dollars};
 use crate::keys;
 use crate::picker::hidden_hint;
+use crate::remote_engine::At;
 use crate::state::{KrampstaApp, Screen};
 use crate::theme::{ChatWidth, ThemeChoice};
 
@@ -55,8 +56,8 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<
         .build(k)
         .key(keys::SETTING_CHANGES)
         .label("Changes panel");
-    let provider = engine_picker::provider(s, k, layer, Place::Settings);
-    let model = engine_picker::model(s, k, layer, Place::Settings);
+    let provider = engine_picker::provider(s, k, layer, Place::Settings, &At::Here);
+    let model = engine_picker::model(s, k, layer, Place::Settings, &At::Here);
     let provider_hint = match hidden_hint(&s.engine) {
         Some(missing) => format!("Only providers ready to use are listed. {missing}"),
         None => "Only providers ready to use are listed; sign in below to add an account.".to_owned(),
@@ -88,7 +89,7 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec<
         .child(setting(k, "Provider", &provider_hint, provider))
         .child(setting(k, "Model", model_hint, model));
     if s.engine.takes_effort() {
-        let effort = engine_picker::effort(s, k, layer, Place::Settings);
+        let effort = engine_picker::effort(s, k, layer, Place::Settings, &At::Here);
         let hint = "How long the model thinks first. Auto uses each model's own default.";
         column = column.child(setting(k, "Reasoning effort", hint, effort));
     }

@@ -174,8 +174,9 @@ lee aquí la sección de lo que vayas a tocar.
   numeración), con conversión en los dos sentidos, para que `krampsta-core` cambie sin romper el
   protocolo ni dependa de serde. `machines.rs`: el cliente, `RemoteMachines` (el contrato
   `Machines` de `krampsta-agent`): un hilo por máquina que conecta con un `Connector` (`Ssh`:
-  `ssh -T -o BatchMode=yes -- destino krampsta-server stdio`), saluda, pide la lista y guarda las
-  que llegan; reintenta cada `RETRY` y guarda las direcciones en `machines.json`. `Address::parse`
+  `ssh -T -o BatchMode=yes -- destino krampsta-server stdio`), saluda, pide la lista y los
+  proveedores, y guarda en su `MachineStatus` lo que llega (también los modelos que se le piden,
+  `Machines::models`); reintenta cada `RETRY` y guarda las direcciones en `machines.json`. `Address::parse`
   acepta sólo lo que cabe en un host y un usuario (nunca un `-` delante). `follow.rs`: las sesiones
   seguidas (`attach`, `act`, `drain` del contrato), con ids de aquí (`REMOTE_IDS` en adelante; las
   ejecuciones de cada máquina en un rango propio, `Runs`) y lo que se pregunta por `id`; cada
@@ -356,8 +357,10 @@ lee aquí la sección de lo que vayas a tocar.
     sesiones de otras máquinas abiertas en pestañas, copia de lo que manda su máquina; `open_remote`,
     `send_remote`, `remote_act` y `land_remote`, y sus cambios, que se escriben allí) y `landing.rs`
     (`land_event`: cómo cae un evento de un agente, de aquí o de otra máquina, y `Landing`, lo que
-    deja a `pump`). Cada acción sobre una sesión (enviar, parar, aprobar, responder, yolo, steer)
-    mira `is_remote` y va al `AgentHost` o a su máquina.
+    deja a `pump`). `remote_engine.rs` (`MachineEngines`: el `EngineChoice` de cada máquina, sobre
+    sus proveedores, y `At`, de quién son los que muestra un selector: el composer de una sesión
+    de otra máquina elige entre los de esa). Cada acción sobre una sesión (enviar, parar,
+    aprobar, responder, yolo, steer) mira `is_remote` y va al `AgentHost` o a su máquina.
   - `center.rs` (`Center`: qué ocupa el centro, la conversación, «Agents» o el mapa) y
     `repo_map.rs` (el árbol de tamaños del mapa del repositorio, rehecho en `land_files` con los
     bytes que trae `ProjectFiles::sizes`, y `squarify`, el reparto en rectángulos casi cuadrados;

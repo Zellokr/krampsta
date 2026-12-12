@@ -21,7 +21,7 @@ impl KrampstaApp {
             _ => return false,
         };
         // An open picker or palette has its own use for the arrows.
-        if m.shift || m.cmd || m.alt || m.ctrl || m.logo || self.engine.open.is_some() || self.palette.open {
+        if m.shift || m.cmd || m.alt || m.ctrl || m.logo || self.picker_open() || self.palette.open {
             return false;
         }
         let Some(prompts) = self.sessions.iter().find(|s| s.id == session).map(|s| prompts(&s.messages)) else {

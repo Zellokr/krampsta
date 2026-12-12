@@ -70,7 +70,7 @@ pub fn on_key(s: &mut KrampstaApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_sign_in();
         return true;
     }
-    if ev.key == Key::Escape && s.engine.open.is_some() {
+    if ev.key == Key::Escape && s.picker_open() {
         s.close_picker();
         return true;
     }
@@ -529,6 +529,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("machines", crate::machines::scene),
     ("machine-add", crate::machines::scene_add),
     ("remote-session", crate::machines::scene_session),
+    ("remote-provider-picker", crate::machines::scene_session_picker),
     ("sessions", crate::palette::sessions_scene),
     ("plan-pill", crate::plan_pill::scene),
     ("steer", crate::scenes::steer),

@@ -65,6 +65,7 @@ pub mod questions;
 pub mod queue;
 pub mod recall;
 pub mod remote;
+pub mod remote_engine;
 pub mod rename;
 pub mod reopen;
 pub mod repo_map;

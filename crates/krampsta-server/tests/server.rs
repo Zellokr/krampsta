@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use common::SCRIPT;
 use krampsta_agent::{MOCK_PROVIDER, MemoryStore};
-use krampsta_remote::{ClientMsg, Decision, Selection, ServerMsg, VERSION, WireEvent, WireStatus, encode, read};
+use krampsta_remote::{ClientMsg, Decision, Kind, Selection, ServerMsg, VERSION, WireEvent, WireStatus, encode, read};
 use krampsta_server::endpoint::{self, Knock};
 
 mod common;
@@ -353,4 +353,26 @@ fn in_yolo_a_command_runs_and_a_change_is_written_without_asking() {
         events.iter().any(|e| matches!(e, WireEvent::ToolCallFinished { result, .. } if !result.is_error)),
         "{events:?}"
     );
+}
+
+#[test]
+fn the_providers_say_their_kind_and_list_their_models() {
+    let server = Server::start(Arc::new(MemoryStore::new()));
+    let mut client = Client::hello(&server);
+    client.send(&ClientMsg::Providers { id: "p".into() });
+    let ServerMsg::Providers { providers, .. } = client.until(|m| matches!(m, ServerMsg::Providers { .. })) else {
+        unreachable!()
+    };
+    let mock = providers.iter().find(|p| p.id == MOCK_PROVIDER).expect("the simulated agent");
+    assert_eq!(mock.kind, Kind::Simulated);
+
+    client.send(&ClientMsg::Models { id: "m".into(), provider: MOCK_PROVIDER.into() });
+    let answer = client.until(|m| matches!(m, ServerMsg::Models { .. } | ServerMsg::Error { .. }));
+    let ServerMsg::Models { id, provider, models } = answer else { panic!("{answer:?}") };
+    assert_eq!((id.as_str(), provider.as_str()), ("m", MOCK_PROVIDER));
+    assert_eq!(models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), [krampsta_agent::MOCK_MODEL]);
+
+    client.send(&ClientMsg::Models { id: "n".into(), provider: "nope".into() });
+    let answer = client.until(|m| matches!(m, ServerMsg::Models { .. } | ServerMsg::Error { .. }));
+    assert!(matches!(&answer, ServerMsg::Error { id: Some(id), message } if id == "n" && message.contains("nope")));
 }

@@ -3,12 +3,13 @@
 //! talks to a machine; it reads [`Machines::statuses`] when [`Machines::version`] moves, woken by
 //! the notifier.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use krampsta_core::{AgentEvent, AgentStatus, RunId, Session, SessionId, ToolCallId};
 
 use crate::ask::Reply;
-use crate::{Decision, Notifier};
+use crate::{Decision, EffortLevel, Notifier, Provider};
 
 /// Where the connection to a machine is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,9 +57,33 @@ pub struct MachineStatus {
     pub state: MachineState,
     /// Its sessions, newest first, as its server last said; kept while it is unreachable.
     pub sessions: Vec<RemoteSession>,
+    /// The providers its server can run, as it last said (empty until it does).
+    pub providers: Vec<Provider>,
+    /// The models of each provider asked for ([`Machines::models`]), by provider id: the list, or
+    /// why it couldn't be read there.
+    pub models: HashMap<String, Result<Vec<RemoteModel>, String>>,
+}
+
+/// A model a provider of another machine offers, and the reasoning efforts it takes (empty when
+/// its provider takes none or didn't say).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteModel {
+    pub name: String,
+    pub efforts: Vec<EffortLevel>,
 }
 
 impl MachineStatus {
+    /// A machine just added: connecting, and nothing known of it yet.
+    pub fn connecting(address: impl Into<String>) -> Self {
+        MachineStatus {
+            address: address.into(),
+            state: MachineState::Connecting,
+            sessions: Vec::new(),
+            providers: Vec::new(),
+            models: HashMap::new(),
+        }
+    }
+
     /// The name to show: what the machine calls itself once it answered, else its address.
     pub fn name(&self) -> &str {
         match &self.state {
@@ -113,6 +138,13 @@ pub trait Machines: Send + Sync + 'static {
     /// What came from the machines for the sessions followed, since the last call.
     fn drain(&self) -> Vec<RemoteUpdate> {
         Vec::new()
+    }
+
+    /// Asks the machine at `address` for the models of its `provider`: they come in its
+    /// [`MachineStatus::models`]. Err: why it can't be asked now (not connected).
+    fn models(&self, address: &str, provider: &str) -> Result<(), String> {
+        let _ = provider;
+        Err(format!("{address}'s models can't be listed here"))
     }
 }
 
@@ -204,6 +236,8 @@ pub struct FixedMachines {
     acts: Mutex<Vec<(SessionId, RemoteAct)>>,
     /// What `drain` gives next.
     updates: Mutex<Vec<RemoteUpdate>>,
+    /// The model lists asked for: machine and provider, in order.
+    models_asked: Mutex<Vec<(String, String)>>,
 }
 
 impl FixedMachines {
@@ -221,6 +255,19 @@ impl FixedMachines {
     /// What was asked of the sessions followed, in order, taken.
     pub fn take_acts(&self) -> Vec<(SessionId, RemoteAct)> {
         std::mem::take(&mut *lock(&self.acts))
+    }
+
+    /// The model lists asked for (machine, provider), in order, taken.
+    pub fn take_models_asked(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut *lock(&self.models_asked))
+    }
+
+    /// Sets what a machine says of its `provider`'s models, as if it answered.
+    pub fn set_models(&self, address: &str, provider: &str, models: Result<Vec<RemoteModel>, String>) {
+        if let Some(status) = lock(&self.statuses).iter_mut().find(|s| s.address == address) {
+            status.models.insert(provider.to_owned(), models);
+        }
+        self.version.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -250,7 +297,7 @@ impl Machines for FixedMachines {
         if statuses.iter().any(|s| s.address == address) {
             return Err(format!("{address} is already added"));
         }
-        statuses.push(MachineStatus { address: address.into(), state: MachineState::Connecting, sessions: Vec::new() });
+        statuses.push(MachineStatus::connecting(address));
         self.version.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
@@ -286,5 +333,11 @@ impl Machines for FixedMachines {
 
     fn drain(&self) -> Vec<RemoteUpdate> {
         std::mem::take(&mut *lock(&self.updates))
+    }
+
+    /// Notes it (the answer is what [`FixedMachines::set_models`] sets).
+    fn models(&self, address: &str, provider: &str) -> Result<(), String> {
+        lock(&self.models_asked).push((address.to_owned(), provider.to_owned()));
+        Ok(())
     }
 }

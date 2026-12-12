@@ -14,7 +14,7 @@ mod wire;
 
 use std::io::BufRead;
 
-pub use messages::{ClientMsg, Decision, Provider, Selection, ServerMsg, SessionInfo};
+pub use messages::{ClientMsg, Decision, Kind, Level, Model, Provider, Selection, ServerMsg, SessionInfo};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 pub use wire::{

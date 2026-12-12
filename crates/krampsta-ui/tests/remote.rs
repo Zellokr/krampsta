@@ -6,8 +6,12 @@
 
 use std::sync::Arc;
 
-use krampsta_agent::{Decision, FixedMachines, REMOTE_IDS, RemoteAct, RemoteUpdate, RemoteWhat, is_remote};
+use krampsta_agent::{
+    Decision, FixedMachines, REMOTE_IDS, RemoteAct, RemoteModel, RemoteUpdate, RemoteWhat, is_remote,
+};
 use krampsta_core::{AgentEvent, FileChange, RunId, Session, SessionId, ToolCallId};
+use krampsta_ui::picker::{Models, Picker};
+use krampsta_ui::remote_engine::At;
 use krampsta_ui::{KrampstaApp, app, keys};
 use rune::{Env, Runtime};
 
@@ -119,4 +123,56 @@ fn what_only_this_machine_can_do_says_so_in_a_session_there() {
     let here = rt.state.selected;
     rt.update(|s, _| s.start_rename(here));
     assert!(rt.state.notice.as_deref().unwrap().contains("runs on ana@buildbox"));
+}
+
+#[test]
+fn a_session_there_chooses_among_the_providers_of_its_machine() {
+    let (mut rt, machines) = runtime();
+    let local = rt.state.engine.selection.clone();
+    click(&mut rt, &keys::remote_session("ana@buildbox", 2));
+    let here = rt.state.selected;
+    let there = At::Machine("ana@buildbox".into());
+    assert_eq!(rt.state.engines_of(here), there);
+
+    // Its composer offers what buildbox runs, on the first model it listed.
+    let choice = rt.state.choice(&there);
+    assert_eq!(choice.selection.provider, "anthropic");
+    assert_eq!(choice.selection.model.as_deref(), Some("claude-opus-5-5"));
+    assert_eq!(choice.effort_levels().len(), 3, "the efforts its model takes there");
+    assert!(rt.find(&format!("{}-trigger", keys::COMPOSER_EFFORT)).is_some(), "Anthropic takes an effort");
+
+    // Another provider there: its models are asked of buildbox, and the first one taken.
+    click(&mut rt, &format!("{}-trigger", keys::COMPOSER_PROVIDER));
+    assert_eq!(rt.state.choice(&there).open, Some(Picker::ComposerProvider));
+    assert_eq!(rt.state.engine.open, None, "this machine's pickers stay shut");
+    click(&mut rt, "option1");
+    assert_eq!(rt.state.choice(&there).selection.provider, "ollama");
+    assert_eq!(machines.take_models_asked(), [("ana@buildbox".to_owned(), "ollama".to_owned())]);
+    assert_eq!(rt.state.choice(&there).current_models(), Some(&Models::Loading));
+    rt.update(|s, _| {
+        s.set_draft("Now the backfill");
+        s.submit();
+    });
+    assert!(machines.take_acts().is_empty(), "no model yet: nothing is sent");
+    assert!(rt.state.notice.as_deref().unwrap().contains("Choose a model for Ollama"));
+
+    let qwen = RemoteModel { name: "qwen3".into(), efforts: Vec::new() };
+    machines.set_models("ana@buildbox", "ollama", Ok(vec![qwen]));
+    rt.update(|s, _| {
+        s.pump();
+    });
+    assert_eq!(rt.state.choice(&there).selection.model.as_deref(), Some("qwen3"));
+
+    // The message goes with buildbox's selection; this machine's is untouched.
+    rt.update(|s, _| {
+        s.set_draft("Now the backfill");
+        s.submit();
+    });
+    let acts = machines.take_acts();
+    assert!(
+        matches!(&acts[..], [(_, RemoteAct::Prompt { provider, model: Some(m), effort: None, .. })]
+            if provider == "ollama" && m == "qwen3"),
+        "{acts:?}"
+    );
+    assert_eq!(rt.state.engine.selection, local);
 }

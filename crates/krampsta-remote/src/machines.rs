@@ -18,7 +18,10 @@ use krampsta_core::SessionId;
 use serde::{Deserialize, Serialize};
 
 use crate::follow::{Following, Runs};
-use crate::{ClientMsg, ProtocolError, ServerMsg, SessionInfo, VERSION, encode, read};
+use crate::{ClientMsg, Model, ProtocolError, Provider, ServerMsg, SessionInfo, VERSION, encode, read};
+
+/// The id of a request for a provider's models starts so; the provider follows.
+const MODELS: &str = "models:";
 
 /// How long a machine that failed waits before the next try.
 pub const RETRY: Duration = Duration::from_secs(5);
@@ -275,7 +278,7 @@ impl RemoteMachines {
         let link = Arc::new(Mutex::new(None));
         let out = Arc::new(Mutex::new(None));
         let runs = Runs::of(self.slots.fetch_add(1, Ordering::Relaxed));
-        let status = MachineStatus { address: address.shown(), state: MachineState::Connecting, sessions: Vec::new() };
+        let status = MachineStatus::connecting(address.shown());
         let entry = Entry { status, stop: stop.clone(), link: link.clone(), out: out.clone(), runs };
         self.shared.entries.lock().unwrap_or_else(PoisonError::into_inner).push(entry);
         let (shared, connector) = (self.shared.clone(), self.connector.clone());
@@ -383,6 +386,11 @@ impl Machines for RemoteMachines {
     fn drain(&self) -> Vec<RemoteUpdate> {
         std::mem::take(&mut self.shared.following().updates)
     }
+
+    fn models(&self, address: &str, provider: &str) -> Result<(), String> {
+        let id = format!("{MODELS}{provider}");
+        self.shared.send(address, &ClientMsg::Models { id, provider: provider.to_owned() })
+    }
 }
 
 /// What a machine's thread needs of its entry.
@@ -466,7 +474,10 @@ fn talk(
     let followed = following.on(shown);
     let attaches = followed.iter().map(|f| following.attach(f));
     let first: Vec<ClientMsg> =
-        [hello, ClientMsg::List { id: "machines".into() }].into_iter().chain(attaches).collect();
+        [hello, ClientMsg::List { id: "machines".into() }, ClientMsg::Providers { id: "providers".into() }]
+            .into_iter()
+            .chain(attaches)
+            .collect();
     for message in &first {
         let line = match encode(message) {
             Ok(line) => line,
@@ -488,6 +499,17 @@ fn talk(
             }
             Ok(Some(ServerMsg::Sessions { sessions, .. })) => {
                 shared.update(shown, |s| s.sessions = sessions.into_iter().map(remote).collect());
+            }
+            Ok(Some(ServerMsg::Providers { providers, .. })) => {
+                shared.update(shown, |s| s.providers = providers.into_iter().map(Provider::into_provider).collect());
+            }
+            Ok(Some(ServerMsg::Models { provider, models, .. })) => {
+                let models = models.into_iter().map(Model::into_model).collect();
+                shared.update(shown, |s| _ = s.models.insert(provider, Ok(models)));
+            }
+            Ok(Some(ServerMsg::Error { id: Some(id), message })) if id.starts_with(MODELS) => {
+                let provider = id[MODELS.len()..].to_owned();
+                shared.update(shown, |s| _ = s.models.insert(provider, Err(message)));
             }
             Ok(Some(ServerMsg::Error { id: None, message })) => return Ended::Refused(message),
             Ok(Some(message)) => {
@@ -574,6 +596,18 @@ mod tests {
         }
     }
 
+    fn ollama() -> Provider {
+        Provider {
+            id: "ollama".into(),
+            label: "Ollama".into(),
+            default_model: None,
+            missing: None,
+            reasoning_effort: false,
+            images: false,
+            kind: crate::Kind::Local,
+        }
+    }
+
     fn fake(plays: Plays) -> Fake {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -596,8 +630,21 @@ mod tests {
                     let _ = say(&ServerMsg::Sessions { id: Some(id), sessions: vec![info(1, "Fix the tests")] });
                     let more = vec![info(2, "Ship it"), info(1, "Fix the tests")];
                     let _ = say(&ServerMsg::Sessions { id: None, sessions: more });
-                    // Stays until the other side goes.
-                    let _ = read::<ClientMsg>(&mut reader);
+                    // Answers what it is asked until the other side goes.
+                    while let Ok(Some(message)) = read::<ClientMsg>(&mut reader) {
+                        let answer = match message {
+                            ClientMsg::Providers { id } => ServerMsg::Providers { id, providers: vec![ollama()] },
+                            ClientMsg::Models { id, provider } if provider == "ollama" => {
+                                let models = vec![Model { name: "qwen3".into(), efforts: Vec::new() }];
+                                ServerMsg::Models { id, provider, models }
+                            }
+                            ClientMsg::Models { id, .. } => {
+                                ServerMsg::Error { id: Some(id), message: "no such provider".into() }
+                            }
+                            _ => continue,
+                        };
+                        let _ = say(&answer);
+                    }
                 });
             }
         });
@@ -646,6 +693,17 @@ mod tests {
         assert_eq!(machine.sessions[0].status, AgentStatus::Running);
         assert!(woken.load(Ordering::Relaxed) > 0, "the window is woken");
         assert!(machines.add("ana@buildbox").unwrap_err().contains("already added"));
+
+        // Its providers come as it connects; their models, when asked.
+        let statuses = until(&machines, |s| !s[0].providers.is_empty());
+        assert_eq!(statuses[0].providers[0].kind, krampsta_agent::ProviderKind::Local);
+        machines.models("ana@buildbox", "ollama").unwrap();
+        machines.models("ana@buildbox", "gone").unwrap();
+        let statuses = until(&machines, |s| s[0].models.len() == 2);
+        let qwen = krampsta_agent::RemoteModel { name: "qwen3".into(), efforts: Vec::new() };
+        assert_eq!(statuses[0].models["ollama"], Ok(vec![qwen]));
+        assert_eq!(statuses[0].models["gone"], Err("no such provider".into()));
+        assert!(machines.models("nowhere", "ollama").is_err(), "a machine not added can't be asked");
 
         machines.remove("ana@buildbox").unwrap();
         assert!(machines.statuses().is_empty());

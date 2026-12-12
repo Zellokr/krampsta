@@ -88,6 +88,7 @@ impl KrampstaApp {
         self.machines.list = machines.statuses().into_iter().map(Machine::from_status).collect();
         self.machines.seen = machines.version();
         self.machines.source = Some(machines);
+        self.land_engines_listed();
     }
 
     pub(crate) fn set_machines_notifier(&self, notify: Notifier) {
@@ -109,7 +110,14 @@ impl KrampstaApp {
             return false;
         }
         self.machines.list = fresh;
+        self.land_engines_listed();
         true
+    }
+
+    /// Hands the machines just listed to their pickers (`remote_engine.rs`).
+    fn land_engines_listed(&mut self) {
+        let statuses: Vec<MachineStatus> = self.machines.list.iter().map(|m| m.status.clone()).collect();
+        self.land_machine_engines(&statuses);
     }
 
     /// Opens the dialog that adds a machine.
@@ -163,6 +171,33 @@ impl KrampstaApp {
     }
 }
 
+/// What buildbox can run in the scenes: Anthropic with its key there, and its Ollama.
+fn sample_providers() -> Vec<krampsta_agent::Provider> {
+    use krampsta_agent::ProviderKind;
+    let provider = |id: &str, label: &str, kind, reasoning_effort| krampsta_agent::Provider {
+        id: id.into(),
+        label: label.into(),
+        default_model: None,
+        missing: None,
+        kind,
+        reasoning_effort,
+        images: false,
+        api_key: None,
+    };
+    vec![
+        provider("anthropic", "Anthropic", ProviderKind::Cloud, true),
+        provider("ollama", "Ollama", ProviderKind::Local, false),
+    ]
+}
+
+/// Anthropic's models on buildbox, as it listed them.
+fn sample_models() -> std::collections::HashMap<String, Result<Vec<krampsta_agent::RemoteModel>, String>> {
+    use krampsta_agent::{Effort, EffortLevel, RemoteModel};
+    let efforts = ["low", "medium", "high"].map(|e| EffortLevel { effort: Effort::new(e), description: None }).to_vec();
+    let model = |name: &str| RemoteModel { name: name.into(), efforts: efforts.clone() };
+    [("anthropic".to_owned(), Ok(vec![model("claude-opus-5-5"), model("claude-sonnet-5-5")]))].into()
+}
+
 /// What a scene shows: a machine at work, one that can't be reached, one connecting.
 pub fn sample_statuses() -> Vec<MachineStatus> {
     use krampsta_core::AgentStatus;
@@ -182,13 +217,16 @@ pub fn sample_statuses() -> Vec<MachineStatus> {
                 session(2, "Migrate the billing tables", "/home/ana/code/api", AgentStatus::Running, true),
                 session(3, "Flaky login test", "/home/ana/code/web", AgentStatus::Completed, false),
             ],
+            providers: sample_providers(),
+            models: sample_models(),
         },
         MachineStatus {
             address: "gpu-box:2222".into(),
             state: MachineState::Unreachable("ssh: connect to host gpu-box port 2222: Connection timed out".into()),
             sessions: vec![session(4, "Train the ranking model", "/srv/ranker", AgentStatus::Running, false)],
+            ..MachineStatus::connecting("gpu-box:2222")
         },
-        MachineStatus { address: "ci".into(), state: MachineState::Connecting, sessions: Vec::new() },
+        MachineStatus::connecting("ci"),
     ]
 }
 
@@ -228,6 +266,15 @@ pub(crate) fn scene_session(s: &mut KrampstaApp) {
     machines.push(RemoteUpdate { session: here, what });
     let mut landing = crate::landing::Landing::default();
     s.land_remote(&mut landing);
+}
+
+/// The `remote-provider-picker` scene: `remote-session` with its provider picker open on what
+/// buildbox runs, not what this machine does.
+pub(crate) fn scene_session_picker(s: &mut KrampstaApp) {
+    scene_session(s);
+    if let Some(choice) = s.remote.engines.choices.get_mut("ana@buildbox") {
+        choice.open = Some(crate::picker::Picker::ComposerProvider);
+    }
 }
 
 /// The `machine-add` scene: the dialog that adds one, with an address that was refused.

@@ -56,6 +56,13 @@ pub struct EngineChoice {
     pub efforts: Vec<EffortLevel>,
 }
 
+/// No providers yet, nothing selected: a machine that hasn't said what it can run.
+impl Default for EngineChoice {
+    fn default() -> Self {
+        EngineChoice::new(Vec::new(), Selection { provider: String::new(), model: None })
+    }
+}
+
 impl EngineChoice {
     pub fn new(providers: Vec<Provider>, selection: Selection) -> Self {
         EngineChoice {
@@ -128,6 +135,53 @@ impl EngineChoice {
         self.models.get(&self.selection.provider)
     }
 
+    /// The usable provider to move to when the selected one can't run: the first real one,
+    /// else the simulated agent. `None` when the selected one can, or nothing can.
+    pub(crate) fn fallback(&self) -> Option<String> {
+        if self.usable().any(|p| p.id == self.selection.provider) {
+            return None;
+        }
+        let next = self.usable().find(|p| p.id != MOCK_PROVIDER).or_else(|| self.usable().next());
+        next.map(|p| p.id.clone())
+    }
+
+    /// Points the selection at `id` with the model last used with it, its default or its first.
+    pub(crate) fn point_at(&mut self, id: &str) {
+        let Some(provider) = self.providers.iter().find(|p| p.id == id) else { return };
+        let listed_first = match self.models.get(id) {
+            Some(Models::Ready(list)) => list.first().cloned(),
+            _ => None,
+        };
+        let model = self.remembered.get(id).cloned().or_else(|| provider.default_model.clone()).or(listed_first);
+        self.selection = Selection { provider: provider.id.clone(), model };
+    }
+
+    /// Whether `model` is in the selected provider's list (the listbox's status rows,
+    /// "Loading…", are not models).
+    pub(crate) fn lists(&self, model: &str) -> bool {
+        matches!(self.current_models(), Some(Models::Ready(l)) if l.iter().any(|m| m == model))
+    }
+
+    /// Keeps the selected model as the one last used with its provider.
+    pub(crate) fn remember_current(&mut self) {
+        if let Some(model) = &self.selection.model {
+            self.remembered.insert(self.selection.provider.clone(), model.clone());
+        }
+    }
+
+    /// A chosen effort the selected model doesn't take falls back to its default ("Auto").
+    pub(crate) fn keep_effort_known(&mut self) {
+        let levels = self.effort_levels();
+        if self.effort.as_ref().is_some_and(|e| !levels.iter().any(|l| l.effort == *e)) {
+            self.effort = None;
+        }
+    }
+
+    /// Whether its model list should be asked for: it isn't known nor on its way.
+    pub(crate) fn wants_models(&self) -> bool {
+        !matches!(self.current_models(), Some(Models::Ready(_) | Models::Loading))
+    }
+
     /// What to tell the user about the selection, most useful first: its model list could not
     /// be read, or it can't run yet. `None` when all is well.
     pub fn warning(&self) -> Option<String> {
@@ -145,14 +199,24 @@ impl KrampstaApp {
             self.engine.open = None;
             return;
         }
+        self.close_picker();
         self.engine.open = Some(picker);
-        if picker.is_model() && !matches!(self.engine.current_models(), Some(Models::Ready(_) | Models::Loading)) {
+        if picker.is_model() && self.engine.wants_models() {
             self.refresh_models();
         }
     }
 
+    /// Closes the picker open, this machine's or another's.
     pub fn close_picker(&mut self) {
         self.engine.open = None;
+        for choice in self.remote.engines.choices.values_mut() {
+            choice.open = None;
+        }
+    }
+
+    /// Whether a picker is open, this machine's or another's: it takes Escape and the arrows.
+    pub fn picker_open(&self) -> bool {
+        self.engine.open.is_some() || self.remote.engines.choices.values().any(|c| c.open.is_some())
     }
 
     /// Switches to a usable provider (by id), restoring the model last used with it or its default.
@@ -161,9 +225,9 @@ impl KrampstaApp {
         if id == self.engine.selection.provider || !self.engine.usable().any(|p| p.id == id) {
             return;
         }
-        self.select_provider(id);
+        self.engine.point_at(id);
         self.rebuild_engine();
-        if !matches!(self.engine.current_models(), Some(Models::Ready(_) | Models::Loading)) {
+        if self.engine.wants_models() {
             self.refresh_models();
         }
     }
@@ -171,32 +235,16 @@ impl KrampstaApp {
     /// Moves the selection off a provider that can't run (signed out, no key) to the first one
     /// that can, the simulated agent last. True when it moved; the caller rebuilds the engine.
     pub(crate) fn keep_selection_usable(&mut self) -> bool {
-        if self.engine.usable().any(|p| p.id == self.engine.selection.provider) {
-            return false;
-        }
-        let next = self.engine.usable().find(|p| p.id != MOCK_PROVIDER).or_else(|| self.engine.usable().next());
-        let Some(id) = next.map(|p| p.id.clone()) else { return false };
-        self.select_provider(&id);
+        let Some(id) = self.engine.fallback() else { return false };
+        self.engine.point_at(&id);
         true
-    }
-
-    /// Points the selection at `id` with the model last used with it, its default or its first.
-    fn select_provider(&mut self, id: &str) {
-        let Some(provider) = self.engine.providers.iter().find(|p| p.id == id) else { return };
-        let listed_first = match self.engine.models.get(id) {
-            Some(Models::Ready(list)) => list.first().cloned(),
-            _ => None,
-        };
-        let model = self.engine.remembered.get(id).cloned().or_else(|| provider.default_model.clone()).or(listed_first);
-        self.engine.selection = Selection { provider: provider.id.clone(), model };
     }
 
     /// Picks a model of the selected provider. Only listed models (or the current one) count:
     /// the listbox's status rows ("Loading…") are not models.
     pub fn choose_model(&mut self, model: &str) {
         self.engine.open = None;
-        let listed = matches!(self.engine.current_models(), Some(Models::Ready(l)) if l.iter().any(|m| m == model));
-        if !listed {
+        if !self.engine.lists(model) {
             return;
         }
         self.engine.selection.model = Some(model.to_owned());
@@ -257,10 +305,7 @@ impl KrampstaApp {
             Some(model) if self.engine.takes_effort() => self.catalog.efforts(provider, model),
             _ => Vec::new(),
         };
-        let levels = self.engine.effort_levels();
-        if self.engine.effort.as_ref().is_some_and(|e| !levels.iter().any(|l| l.effort == *e)) {
-            self.engine.effort = None;
-        }
+        self.engine.keep_effort_known();
     }
 
     /// Stores model lists that arrived. A provider with no model yet takes its first one.

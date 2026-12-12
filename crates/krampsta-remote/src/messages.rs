@@ -78,6 +78,9 @@ pub enum ClientMsg {
     Close { id: String, session: u64 },
     /// The providers the server's machine can run ([`ServerMsg::Providers`]).
     Providers { id: String },
+    /// The models `provider` offers on the server's machine ([`ServerMsg::Models`]), or `error`
+    /// saying why they can't be listed (its server down, its key refused).
+    Models { id: String, provider: String },
 }
 
 /// What a call that asked may be told. `yolo` never comes from a client: a session's yolo
@@ -162,6 +165,12 @@ pub enum ServerMsg {
         id: String,
         providers: Vec<Provider>,
     },
+    /// `provider`'s models, in its order.
+    Models {
+        id: String,
+        provider: String,
+        models: Vec<Model>,
+    },
     /// A request failed (`id` names it), or the connection can't go on (no `id`; the server
     /// closes it). `message` is for the person to read.
     Error {
@@ -201,10 +210,29 @@ pub struct Provider {
     pub reasoning_effort: bool,
     #[serde(default)]
     pub images: bool,
+    /// How it is reached there: the pickers group by it.
+    #[serde(default)]
+    pub kind: Kind,
+}
+
+/// What kind of provider it is ([`krampsta_agent::ProviderKind`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    /// A server on that machine (Ollama, LM Studio, llama.cpp).
+    Local,
+    /// An API reached with a key.
+    #[default]
+    Cloud,
+    /// An account signed in there (GitHub Copilot, a ChatGPT plan).
+    Account,
+    /// The simulated agent.
+    Simulated,
 }
 
 impl From<&krampsta_agent::Provider> for Provider {
     fn from(p: &krampsta_agent::Provider) -> Self {
+        use krampsta_agent::ProviderKind;
         Provider {
             id: p.id.clone(),
             label: p.label.clone(),
@@ -212,6 +240,75 @@ impl From<&krampsta_agent::Provider> for Provider {
             missing: p.missing.clone(),
             reasoning_effort: p.reasoning_effort,
             images: p.images,
+            kind: match p.kind {
+                ProviderKind::Local => Kind::Local,
+                ProviderKind::Cloud => Kind::Cloud,
+                ProviderKind::Account(_) => Kind::Account,
+                ProviderKind::Simulated => Kind::Simulated,
+            },
         }
+    }
+}
+
+impl Provider {
+    /// The provider as this machine's pickers take it. An account's user isn't sent: it shows
+    /// as signed in (with no name) when it can run there.
+    pub fn into_provider(self) -> krampsta_agent::Provider {
+        use krampsta_agent::{Account, ProviderKind};
+        let kind = match self.kind {
+            Kind::Local => ProviderKind::Local,
+            Kind::Cloud => ProviderKind::Cloud,
+            Kind::Account if self.missing.is_none() => ProviderKind::Account(Account::SignedIn { user: String::new() }),
+            Kind::Account => ProviderKind::Account(Account::SignedOut),
+            Kind::Simulated => ProviderKind::Simulated,
+        };
+        krampsta_agent::Provider {
+            id: self.id,
+            label: self.label,
+            default_model: self.default_model,
+            missing: self.missing,
+            kind,
+            reasoning_effort: self.reasoning_effort,
+            images: self.images,
+            // Keys there are that machine's business.
+            api_key: None,
+        }
+    }
+}
+
+/// A model a provider of the server's machine offers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Model {
+    pub name: String,
+    /// The reasoning efforts it takes, when its provider takes one and said which.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub efforts: Vec<Level>,
+}
+
+/// A reasoning effort a model takes, with what it's for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Level {
+    pub effort: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+impl From<&krampsta_agent::EffortLevel> for Level {
+    fn from(l: &krampsta_agent::EffortLevel) -> Self {
+        Level { effort: l.effort.as_str().to_owned(), description: l.description.clone() }
+    }
+}
+
+impl Model {
+    pub fn into_model(self) -> krampsta_agent::RemoteModel {
+        let efforts = self
+            .efforts
+            .into_iter()
+            .map(|l| krampsta_agent::EffortLevel {
+                effort: krampsta_agent::Effort::new(&l.effort),
+                description: l.description,
+            })
+            .collect();
+        krampsta_agent::RemoteModel { name: self.name, efforts }
     }
 }
