@@ -216,39 +216,43 @@ impl From<&AgentEvent> for WireEvent {
 
 impl From<WireEvent> for AgentEvent {
     fn from(event: WireEvent) -> Self {
-        match event {
-            WireEvent::Started { run } => AgentEvent::Started { run: RunId(run) },
-            WireEvent::TextDelta { run, text } => AgentEvent::TextDelta { run: RunId(run), text },
-            WireEvent::ReasoningDelta { run, text } => AgentEvent::ReasoningDelta { run: RunId(run), text },
-            WireEvent::ToolCallStarted { run, call } => {
-                AgentEvent::ToolCallStarted { run: RunId(run), call: call.into() }
-            }
+        event.into_event(&RunId)
+    }
+}
+
+impl WireEvent {
+    /// The event, its run numbered as `id` says: a client gives the runs of each machine ids of
+    /// its own (`machines.rs`).
+    pub fn into_event(self, id: &dyn Fn(u64) -> RunId) -> AgentEvent {
+        match self {
+            WireEvent::Started { run } => AgentEvent::Started { run: id(run) },
+            WireEvent::TextDelta { run, text } => AgentEvent::TextDelta { run: id(run), text },
+            WireEvent::ReasoningDelta { run, text } => AgentEvent::ReasoningDelta { run: id(run), text },
+            WireEvent::ToolCallStarted { run, call } => AgentEvent::ToolCallStarted { run: id(run), call: call.into() },
             WireEvent::ToolCallFinished { run, result } => {
-                AgentEvent::ToolCallFinished { run: RunId(run), result: result.into() }
+                AgentEvent::ToolCallFinished { run: id(run), result: result.into() }
             }
             WireEvent::ToolOutputDelta { run, call, text } => {
-                AgentEvent::ToolOutputDelta { run: RunId(run), call: ToolCallId(call), text }
+                AgentEvent::ToolOutputDelta { run: id(run), call: ToolCallId(call), text }
             }
             WireEvent::ApprovalRequested { run, call, tool, what } => {
-                AgentEvent::ApprovalRequested { run: RunId(run), call: ToolCallId(call), tool, what }
+                AgentEvent::ApprovalRequested { run: id(run), call: ToolCallId(call), tool, what }
             }
             WireEvent::QuestionAsked { run, call, question, options } => {
-                AgentEvent::QuestionAsked { run: RunId(run), call: ToolCallId(call), question, options }
+                AgentEvent::QuestionAsked { run: id(run), call: ToolCallId(call), question, options }
             }
             WireEvent::ChangeProposed { run, call, change } => {
-                AgentEvent::ChangeProposed { run: RunId(run), call: ToolCallId(call), change: change.into() }
+                AgentEvent::ChangeProposed { run: id(run), call: ToolCallId(call), change: change.into() }
             }
             WireEvent::Compacted { run, summary, before } => {
-                AgentEvent::Compacted { run: RunId(run), summary, before: MessageId(before) }
+                AgentEvent::Compacted { run: id(run), summary, before: MessageId(before) }
             }
-            WireEvent::NotSummarized { run, why, trimmed } => {
-                AgentEvent::NotSummarized { run: RunId(run), why, trimmed }
-            }
-            WireEvent::Steered { run, text } => AgentEvent::Steered { run: RunId(run), text },
-            WireEvent::Usage { run, usage } => AgentEvent::Usage { run: RunId(run), usage: usage.into() },
-            WireEvent::Completed { run } => AgentEvent::Completed { run: RunId(run) },
-            WireEvent::Failed { run, error } => AgentEvent::Failed { run: RunId(run), error },
-            WireEvent::Cancelled { run } => AgentEvent::Cancelled { run: RunId(run) },
+            WireEvent::NotSummarized { run, why, trimmed } => AgentEvent::NotSummarized { run: id(run), why, trimmed },
+            WireEvent::Steered { run, text } => AgentEvent::Steered { run: id(run), text },
+            WireEvent::Usage { run, usage } => AgentEvent::Usage { run: id(run), usage: usage.into() },
+            WireEvent::Completed { run } => AgentEvent::Completed { run: id(run) },
+            WireEvent::Failed { run, error } => AgentEvent::Failed { run: id(run), error },
+            WireEvent::Cancelled { run } => AgentEvent::Cancelled { run: id(run) },
         }
     }
 }
@@ -330,13 +334,21 @@ impl From<&Message> for WireMessage {
 
 impl From<WireMessage> for Message {
     fn from(m: WireMessage) -> Self {
+        m.into_message(&RunId)
+    }
+}
+
+impl WireMessage {
+    /// The message, its run numbered as `id` says ([`WireEvent::into_event`]).
+    pub fn into_message(self, id: &dyn Fn(u64) -> RunId) -> Message {
+        let m = self;
         Message {
             id: MessageId(m.id),
             role: m.role.into(),
             content: m.content,
             images: m.images.into_iter().map(Arc::from).collect(),
             reasoning: m.reasoning,
-            run: m.run.map(RunId),
+            run: m.run.map(id),
             tool_calls: m.tool_calls.into_iter().map(ToolCall::from).collect(),
             tool_text_at: m.tool_text_at,
             tool_results: m.tool_results.into_iter().map(ToolResult::from).collect(),
@@ -426,14 +438,21 @@ impl WireSession {
     /// The session, following its active run if it has one. It has no project folder here:
     /// `folder` is a path on the other machine, never one of this one.
     pub fn into_session(self) -> Session {
+        let id = SessionId(self.id);
+        self.into_session_as(id, &RunId)
+    }
+
+    /// The session as `id`, its runs numbered as `run` says: how a client keeps the sessions of
+    /// each machine apart from its own and from each other's (`machines.rs`).
+    pub fn into_session_as(self, id: SessionId, run: &dyn Fn(u64) -> RunId) -> Session {
         let status: AgentStatus = self.status.into();
         let running = status.is_running();
-        let messages = self.messages.into_iter().map(Message::from).collect();
-        let mut s = Session::restore(SessionId(self.id), self.title, messages, status, self.usage.into());
-        if let (true, Some(run)) = (running, self.active_run) {
+        let messages = self.messages.into_iter().map(|m| m.into_message(run)).collect();
+        let mut s = Session::restore(id, self.title, messages, status, self.usage.into());
+        if let (true, Some(active)) = (running, self.active_run) {
             // Restored, it isn't running: this makes it follow the run again.
             s.status = AgentStatus::Idle;
-            let reserved = s.reserve(RunId(run));
+            let reserved = s.reserve(run(active));
             debug_assert!(reserved.is_ok(), "an idle session takes a run");
         }
         s.yolo = self.yolo;

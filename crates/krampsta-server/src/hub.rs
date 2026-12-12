@@ -283,7 +283,7 @@ impl Hub {
         };
         let mut wire = WireSession::from_session(&live.session);
         wire.folder = live.session.project.as_deref().map(shown);
-        let snapshot = ServerMsg::Snapshot { id, session: wire, pending: live.pending.clone() };
+        let snapshot = ServerMsg::Snapshot { id: Some(id), session: wire, pending: live.pending.clone() };
         if let Some(c) = self.clients.get_mut(&client) {
             c.attached.insert(session);
         }
@@ -321,8 +321,23 @@ impl Hub {
             self.land(RunEvent { session: id, event: AgentEvent::Failed { run, error: e.to_string() } });
         }
         self.save(id);
+        self.resync(id);
         self.broadcast_list();
         started.map_err(|e| e.to_string())
+    }
+
+    /// Sends `id` whole to every client attached to it: what changed in it no event says (the
+    /// person's message).
+    fn resync(&mut self, id: SessionId) {
+        let Some(live) = self.sessions.iter().find(|l| l.session.id == id) else { return };
+        let mut wire = WireSession::from_session(&live.session);
+        wire.folder = live.session.project.as_deref().map(shown);
+        let message = ServerMsg::Snapshot { id: None, session: wire, pending: live.pending.clone() };
+        let followers: Vec<ClientId> =
+            self.clients.iter().filter(|(_, c)| c.attached.contains(&id)).map(|(k, _)| *k).collect();
+        for client in followers {
+            self.send(client, &message);
+        }
     }
 
     /// Sets the engine `selection` names, and says which model it runs.

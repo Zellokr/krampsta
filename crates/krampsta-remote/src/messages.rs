@@ -133,9 +133,11 @@ pub enum ServerMsg {
         id: String,
         session: u64,
     },
-    /// A session whole, for the client that attached: then come its events.
+    /// A session whole: for the client that attached (with its `id`), then its events; and, with
+    /// no `id`, to every client attached when it takes a message (`prompt`), which no event says.
     Snapshot {
-        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
         session: WireSession,
         /// What still waits on the person: approvals asked and questions not answered, and the
         /// changes proposed and not yet written or rejected, as the events that asked.

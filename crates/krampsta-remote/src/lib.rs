@@ -7,6 +7,7 @@
 //! to `krampsta-server stdio`, a local socket. The client speaks first ([`ClientMsg::Hello`]);
 //! both sides check [`VERSION`].
 
+mod follow;
 pub mod machines;
 mod messages;
 mod wire;

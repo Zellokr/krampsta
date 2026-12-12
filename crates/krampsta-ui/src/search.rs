@@ -42,8 +42,13 @@ impl KrampstaApp {
     /// Works the matches out again for the query as it stands.
     pub fn refresh_search(&mut self) {
         let query = self.search.query.text.trim().to_lowercase();
-        self.search.matches =
-            (!query.is_empty()).then(|| self.sessions.iter().filter(|s| matches(s, &query)).map(|s| s.id).collect());
+        self.search.matches = (!query.is_empty()).then(|| {
+            self.sessions
+                .iter()
+                .filter(|s| !krampsta_agent::is_remote(s.id) && matches(s, &query))
+                .map(|s| s.id)
+                .collect()
+        });
     }
 
     /// Empties the field: every session shows again.

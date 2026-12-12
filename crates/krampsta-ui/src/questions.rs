@@ -46,7 +46,14 @@ impl KrampstaApp {
         if let Some(q) = self.questions.waiting.pop_front() {
             self.questions.draft = TextEdit::new("");
             // False when the run already ended: nothing waits, nothing to do.
-            self.agent.reply(q.run, &q.call, reply);
+            match self.remote_of_run(q.run) {
+                Some(session) => {
+                    self.remote_act(session, krampsta_agent::RemoteAct::Reply { run: q.run, call: q.call, reply });
+                }
+                None => {
+                    self.agent.reply(q.run, &q.call, reply);
+                }
+            }
         }
     }
 

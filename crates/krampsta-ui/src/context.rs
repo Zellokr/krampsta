@@ -75,6 +75,9 @@ impl KrampstaApp {
 
     /// Sums up `session`'s conversation now, keeping its last turn whole (the ring's press).
     pub fn compact_now(&mut self, session: SessionId) {
+        if self.here_only(session) {
+            return;
+        }
         self.view_mut(session).context_open = false;
         if !self.context_use(session).can_compact {
             return;

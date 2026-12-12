@@ -30,6 +30,8 @@ impl KrampstaApp {
         self.tabs.remove(at);
         self.forget_pane(id);
         self.closed(crate::reopen::Closed::Tab(id));
+        // Another machine's session is no longer followed: its tab was all it had here.
+        self.close_remote(id);
         // Split: closing the active pane's tab leaves the other pane, whole.
         if self.selected == id
             && let Some(split) = self.split.take()

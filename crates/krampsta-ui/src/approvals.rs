@@ -47,7 +47,15 @@ impl KrampstaApp {
         }
         if let Some(a) = self.approvals.pop_front() {
             // False when the run already ended: nothing waits, nothing to do.
-            self.agent.answer(a.run, &a.call, decision);
+            match self.remote_of_run(a.run) {
+                Some(session) => {
+                    let act = krampsta_agent::RemoteAct::Approve { run: a.run, call: a.call, decision };
+                    self.remote_act(session, act);
+                }
+                None => {
+                    self.agent.answer(a.run, &a.call, decision);
+                }
+            }
         }
     }
 

@@ -164,7 +164,7 @@ impl KrampstaApp {
 }
 
 /// What a scene shows: a machine at work, one that can't be reached, one connecting.
-pub(crate) fn sample() -> Vec<MachineStatus> {
+pub fn sample_statuses() -> Vec<MachineStatus> {
     use krampsta_core::AgentStatus;
     let session = |id, title: &str, folder: &str, status, waiting| RemoteSession {
         id,
@@ -194,7 +194,40 @@ pub(crate) fn sample() -> Vec<MachineStatus> {
 
 /// The `machines` scene: three machines in the sidebar, one at work, one unreachable, one connecting.
 pub(crate) fn scene(s: &mut KrampstaApp) {
-    s.show_machines(Arc::new(krampsta_agent::FixedMachines::new(sample())));
+    s.show_machines(Arc::new(krampsta_agent::FixedMachines::new(sample_statuses())));
+}
+
+/// The `remote-session` scene: a session of `buildbox` open in a tab, at work, with a change it
+/// proposed there waiting over its composer.
+pub(crate) fn scene_session(s: &mut KrampstaApp) {
+    use krampsta_agent::{REMOTE_IDS, RemoteUpdate, RemoteWhat};
+    use krampsta_core::{AgentEvent, FileChange, RunId, Session, ToolCallId};
+    let machines = Arc::new(krampsta_agent::FixedMachines::new(sample_statuses()));
+    s.show_machines(machines.clone());
+    let title = "Migrate the billing tables";
+    s.open_remote("ana@buildbox", 2, title);
+    let here = s.selected;
+    let run = RunId(REMOTE_IDS + (1 << 40) + 3);
+    let mut session = Session::with_title(here, title);
+    let asked = "Move the billing tables to the new schema; keep the old columns until the backfill ends.";
+    if session.submit(asked, run).is_err() {
+        return;
+    }
+    let said = "I'll add a migration that creates `billing.invoices` and copies the rows in batches, \
+                so the old table keeps serving reads until the backfill is done.";
+    for event in [AgentEvent::Started { run }, AgentEvent::TextDelta { run, text: said.into() }] {
+        session.apply(&event);
+    }
+    let change = FileChange {
+        path: "migrations/0042_billing_schema.sql".into(),
+        before: None,
+        after: "CREATE SCHEMA billing;\nCREATE TABLE billing.invoices (LIKE public.invoices);\n".into(),
+    };
+    let pending = vec![AgentEvent::ChangeProposed { run, call: ToolCallId("call_7".into()), change }];
+    let what = RemoteWhat::Snapshot { session: Box::new(session), pending };
+    machines.push(RemoteUpdate { session: here, what });
+    let mut landing = crate::landing::Landing::default();
+    s.land_remote(&mut landing);
 }
 
 /// The `machine-add` scene: the dialog that adds one, with an address that was refused.
@@ -219,7 +252,7 @@ mod tests {
 
     fn app() -> KrampstaApp {
         KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())))
-            .with_machines(Arc::new(FixedMachines::new(sample())))
+            .with_machines(Arc::new(FixedMachines::new(sample_statuses())))
     }
 
     #[test]

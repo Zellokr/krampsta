@@ -2,22 +2,29 @@
 //! saved in `machines.json`, followed by a thread of its own that connects ([`Connector`]: the
 //! system's `ssh` running `krampsta-server stdio` there), greets the server, asks for its sessions
 //! and keeps them as they come. A connection that fails or drops is tried again every
-//! [`RETRY`]; meanwhile the machine keeps the sessions it last listed.
+//! [`RETRY`]; meanwhile the machine keeps the sessions it last listed. The sessions followed
+//! (opened in a tab) are attached again on each connection (`follow.rs`).
 
 use std::io::{BufRead, BufReader, Read as _, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use krampsta_agent::{MachineState, MachineStatus, Machines, Notifier, RemoteSession};
+use krampsta_agent::{MachineState, MachineStatus, Machines, Notifier, RemoteAct, RemoteSession, RemoteUpdate};
+use krampsta_core::SessionId;
 use serde::{Deserialize, Serialize};
 
+use crate::follow::{Following, Runs};
 use crate::{ClientMsg, ProtocolError, ServerMsg, SessionInfo, VERSION, encode, read};
 
 /// How long a machine that failed waits before the next try.
 pub const RETRY: Duration = Duration::from_secs(5);
+
+/// How many lines can wait to be sent to a machine; past that, what is asked is refused.
+const QUEUE: usize = 256;
 
 /// Where a machine is: what `ssh` is given.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -180,15 +187,29 @@ struct Entry {
     stop: Arc<AtomicBool>,
     /// The connection now open, to end it when the machine is removed.
     link: Arc<Mutex<Option<Arc<dyn Control>>>>,
+    /// Lines for the connection now open, to its writer thread.
+    out: Arc<Mutex<Option<SyncSender<String>>>>,
+    runs: Runs,
 }
 
 struct Shared {
     entries: Mutex<Vec<Entry>>,
     version: AtomicU64,
     notify: Mutex<Option<Notifier>>,
+    following: Mutex<Following>,
 }
 
 impl Shared {
+    fn wake(&self) {
+        if let Some(notify) = self.notify.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            notify();
+        }
+    }
+
+    fn following(&self) -> std::sync::MutexGuard<'_, Following> {
+        self.following.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Changes the machine at `address`, if it is still there, and wakes the window.
     fn update(&self, address: &str, change: impl FnOnce(&mut MachineStatus)) {
         {
@@ -197,9 +218,22 @@ impl Shared {
             change(&mut entry.status);
         }
         self.version.fetch_add(1, Ordering::Relaxed);
-        if let Some(notify) = self.notify.lock().unwrap_or_else(PoisonError::into_inner).clone() {
-            notify();
-        }
+        self.wake();
+    }
+
+    /// Sends `message` on the connection to `address`, if one is open. Err: why not, for the person.
+    fn send(&self, address: &str, message: &ClientMsg) -> Result<(), String> {
+        let out = {
+            let entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+            let entry = entries.iter().find(|e| e.status.address == address);
+            entry.and_then(|e| e.out.lock().unwrap_or_else(PoisonError::into_inner).clone())
+        };
+        let Some(out) = out else { return Err(format!("{address} isn't connected now")) };
+        let line = encode(message).map_err(|e| e.to_string())?;
+        out.try_send(line).map_err(|e| match e {
+            TrySendError::Full(_) => format!("{address} is too far behind: try again in a moment"),
+            TrySendError::Disconnected(_) => format!("{address} isn't connected now"),
+        })
     }
 }
 
@@ -209,6 +243,8 @@ pub struct RemoteMachines {
     connector: Arc<dyn Connector>,
     /// `machines.json`; `None`: nothing is saved (tests).
     file: Option<PathBuf>,
+    /// How many machines were added while Krampsta runs: each one's runs get their own ids.
+    slots: AtomicU64,
 }
 
 impl RemoteMachines {
@@ -218,9 +254,13 @@ impl RemoteMachines {
             Some(file) => load(file)?,
             None => Saved::default(),
         };
-        let shared =
-            Arc::new(Shared { entries: Mutex::new(Vec::new()), version: AtomicU64::new(0), notify: Mutex::new(None) });
-        let machines = RemoteMachines { shared, connector, file };
+        let shared = Arc::new(Shared {
+            entries: Mutex::new(Vec::new()),
+            version: AtomicU64::new(0),
+            notify: Mutex::new(None),
+            following: Mutex::new(Following::default()),
+        });
+        let machines = RemoteMachines { shared, connector, file, slots: AtomicU64::new(0) };
         for text in saved.machines {
             match Address::parse(&text) {
                 Ok(address) => machines.follow(address),
@@ -233,14 +273,16 @@ impl RemoteMachines {
     fn follow(&self, address: Address) {
         let stop = Arc::new(AtomicBool::new(false));
         let link = Arc::new(Mutex::new(None));
+        let out = Arc::new(Mutex::new(None));
+        let runs = Runs::of(self.slots.fetch_add(1, Ordering::Relaxed));
         let status = MachineStatus { address: address.shown(), state: MachineState::Connecting, sessions: Vec::new() };
-        self.shared.entries.lock().unwrap_or_else(PoisonError::into_inner).push(Entry {
-            status,
-            stop: stop.clone(),
-            link: link.clone(),
-        });
+        let entry = Entry { status, stop: stop.clone(), link: link.clone(), out: out.clone(), runs };
+        self.shared.entries.lock().unwrap_or_else(PoisonError::into_inner).push(entry);
         let (shared, connector) = (self.shared.clone(), self.connector.clone());
-        std::thread::spawn(move || follow(&shared, connector.as_ref(), &address, &stop, &link));
+        std::thread::spawn(move || {
+            let connection = Connection { address: &address, runs, stop: &stop, link: &link, out: &out };
+            follow(&shared, connector.as_ref(), &connection);
+        });
     }
 
     fn save(&self) -> Result<(), String> {
@@ -301,41 +343,90 @@ impl Machines for RemoteMachines {
         self.shared.version.fetch_add(1, Ordering::Relaxed);
         self.save()
     }
+
+    fn attach(&self, address: &str, session: u64) -> Result<SessionId, String> {
+        if !self.statuses().iter().any(|s| s.address == address) {
+            return Err(format!("{address} isn't added"));
+        }
+        let mut following = self.shared.following();
+        let (here, new) = following.follow(address, session);
+        if new {
+            let followed = following.get(here).cloned();
+            // Sent while `following` is held (`talk` opens a connection under it too). Not
+            // connected now: it is attached as soon as it is.
+            if let Some(message) = followed.map(|f| following.attach(&f)) {
+                let _ = self.shared.send(address, &message);
+            }
+        }
+        Ok(here)
+    }
+
+    fn detach(&self, session: SessionId) {
+        let Some(f) = self.shared.following().unfollow(session) else { return };
+        // Not connected: there is nothing to stop following there.
+        let _ = self.shared.send(&f.address, &ClientMsg::Detach { session: f.there });
+    }
+
+    fn act(&self, session: SessionId, act: RemoteAct) -> Result<(), String> {
+        let Some(f) = self.shared.following().get(session).cloned() else {
+            return Err("this session isn't followed".into());
+        };
+        let runs = {
+            let entries = self.shared.entries.lock().unwrap_or_else(PoisonError::into_inner);
+            entries.iter().find(|e| e.status.address == f.address).map(|e| e.runs)
+        };
+        let Some(runs) = runs else { return Err(format!("{} isn't added any more", f.address)) };
+        let message = self.shared.following().act(&f, runs, act);
+        self.shared.send(&f.address, &message)
+    }
+
+    fn drain(&self) -> Vec<RemoteUpdate> {
+        std::mem::take(&mut self.shared.following().updates)
+    }
+}
+
+/// What a machine's thread needs of its entry.
+struct Connection<'a> {
+    address: &'a Address,
+    runs: Runs,
+    stop: &'a AtomicBool,
+    link: &'a Mutex<Option<Arc<dyn Control>>>,
+    out: &'a Mutex<Option<SyncSender<String>>>,
 }
 
 /// A machine's thread: connects, follows, and tries again, until it is removed.
-fn follow(
-    shared: &Shared,
-    connector: &dyn Connector,
-    address: &Address,
-    stop: &AtomicBool,
-    open: &Mutex<Option<Arc<dyn Control>>>,
-) {
-    let shown = address.shown();
-    while !stop.load(Ordering::Relaxed) {
+fn follow(shared: &Shared, connector: &dyn Connector, c: &Connection<'_>) {
+    let shown = c.address.shown();
+    while !c.stop.load(Ordering::Relaxed) {
         shared.update(&shown, |s| s.state = MachineState::Connecting);
-        let ended = match connector.connect(address) {
+        let ended = match connector.connect(c.address) {
             Ok(link) => {
                 let control: Arc<dyn Control> = Arc::from(link.control);
-                *open.lock().unwrap_or_else(PoisonError::into_inner) = Some(control.clone());
-                let ended = talk(shared, &shown, link.reader, link.writer);
-                *open.lock().unwrap_or_else(PoisonError::into_inner) = None;
-                match ended {
+                *c.link.lock().unwrap_or_else(PoisonError::into_inner) = Some(control.clone());
+                let ended = talk(shared, &shown, c, link.reader, link.writer);
+                *c.out.lock().unwrap_or_else(PoisonError::into_inner) = None;
+                *c.link.lock().unwrap_or_else(PoisonError::into_inner) = None;
+                let state = match ended {
                     Ended::Refused(why) => MachineState::Refused(why),
                     Ended::Dropped(said) => {
                         let why = control.why().or(said).unwrap_or_else(|| "the connection closed".into());
                         if refusal(&why) { MachineState::Refused(why) } else { MachineState::Unreachable(why) }
                     }
+                };
+                // The sessions followed there hear it too.
+                if let Some(why) = state.problem() {
+                    shared.following().lost(&shown, why);
                 }
+                state
             }
             Err(e) => MachineState::Unreachable(e.to_string()),
         };
-        if stop.load(Ordering::Relaxed) {
+        if c.stop.load(Ordering::Relaxed) {
             return;
         }
         shared.update(&shown, |s| s.state = ended);
         let mut waited = Duration::ZERO;
-        while waited < RETRY && !stop.load(Ordering::Relaxed) {
+        while waited < RETRY && !c.stop.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(100));
             waited += Duration::from_millis(100);
         }
@@ -349,18 +440,44 @@ enum Ended {
     Dropped(Option<String>),
 }
 
-/// One connection: hello, the list, and the lists that follow until it ends.
-fn talk(shared: &Shared, shown: &str, mut reader: Box<dyn BufRead + Send>, mut writer: Box<dyn Write + Send>) -> Ended {
-    let hello = ClientMsg::Hello { version: VERSION, client: format!("Krampsta {}", env!("CARGO_PKG_VERSION")) };
-    let list = ClientMsg::List { id: "machines".into() };
-    let sent = [hello, list].iter().try_for_each(|m| {
-        let line = encode(m).map_err(|e| std::io::Error::other(e.to_string()))?;
-        writer.write_all(line.as_bytes())?;
-        writer.flush()
+/// One connection: hello, the list, the sessions followed, and what comes until it ends. Lines
+/// go out through a writer thread of its own, so asking never waits on the network.
+fn talk(
+    shared: &Shared,
+    shown: &str,
+    c: &Connection<'_>,
+    mut reader: Box<dyn BufRead + Send>,
+    mut writer: Box<dyn Write + Send>,
+) -> Ended {
+    let (tx, rx) = sync_channel::<String>(QUEUE);
+    // It ends when the last sender goes: this connection's, and the entry's when it ends.
+    std::thread::spawn(move || {
+        for line in rx {
+            if writer.write_all(line.as_bytes()).and_then(|()| writer.flush()).is_err() {
+                // The reader hears the connection end and says why.
+                break;
+            }
+        }
     });
-    if let Err(e) = sent {
-        return Ended::Dropped(Some(format!("the connection failed: {e}")));
+    let hello = ClientMsg::Hello { version: VERSION, client: format!("Krampsta {}", env!("CARGO_PKG_VERSION")) };
+    let mut following = shared.following();
+    // Under the same lock as `attach`: a session followed now is either in this list or sent
+    // on this connection once it is open, never neither.
+    let followed = following.on(shown);
+    let attaches = followed.iter().map(|f| following.attach(f));
+    let first: Vec<ClientMsg> =
+        [hello, ClientMsg::List { id: "machines".into() }].into_iter().chain(attaches).collect();
+    for message in &first {
+        let line = match encode(message) {
+            Ok(line) => line,
+            Err(e) => return Ended::Dropped(Some(e.to_string())),
+        };
+        if tx.send(line).is_err() {
+            return Ended::Dropped(Some("the connection failed before it began".into()));
+        }
     }
+    *c.out.lock().unwrap_or_else(PoisonError::into_inner) = Some(tx);
+    drop(following);
     loop {
         match read::<ServerMsg>(&mut reader) {
             Ok(Some(ServerMsg::Hello { version, server, machine })) => {
@@ -373,8 +490,11 @@ fn talk(shared: &Shared, shown: &str, mut reader: Box<dyn BufRead + Send>, mut w
                 shared.update(shown, |s| s.sessions = sessions.into_iter().map(remote).collect());
             }
             Ok(Some(ServerMsg::Error { id: None, message })) => return Ended::Refused(message),
-            // Answers to what this connection never asks: nothing to do.
-            Ok(Some(_)) => {}
+            Ok(Some(message)) => {
+                if shared.following().heard(shown, c.runs, message) {
+                    shared.wake();
+                }
+            }
             Ok(None) | Err(ProtocolError::Io(_)) => return Ended::Dropped(None),
             Err(e) => return Ended::Dropped(Some(format!("its server said something that can't be read: {e}"))),
         }

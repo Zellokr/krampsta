@@ -193,6 +193,7 @@ pub fn view(s: &KrampstaApp, session: SessionId, running: bool, k: &Kit, layer: 
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(6.0)
+                        .children(crate::views::machines::remote_strip(s, session, k))
                         .children(touched(s, session, k))
                         .children(queued(s, session, k))
                         .child(field),

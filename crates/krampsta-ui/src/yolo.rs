@@ -17,6 +17,10 @@ impl KrampstaApp {
     /// Turns yolo mode on or off for `session`. On, it also allows the calls its run is
     /// already waiting on.
     pub fn toggle_yolo(&mut self, session: SessionId) {
+        if krampsta_agent::is_remote(session) {
+            self.toggle_remote_yolo(session);
+            return;
+        }
         let Some(s) = self.session_mut(session) else { return };
         s.yolo = !s.yolo;
         let (on, run) = (s.yolo, s.active_run());
@@ -36,7 +40,8 @@ impl KrampstaApp {
     /// A call of `session`'s run asks to be allowed: yolo mode allows it, otherwise the user
     /// is asked (and called back if the window is behind).
     pub(crate) fn ask_from(&mut self, session: SessionId, asking: Asking) {
-        if self.is_yolo(session) {
+        // Another machine's yolo is its server's: what it asks, it asks the person.
+        if self.is_yolo(session) && !krampsta_agent::is_remote(session) {
             // False only when the run already ended: nothing waits.
             self.agent.answer(asking.run, &asking.call, Decision::Yolo);
         } else {

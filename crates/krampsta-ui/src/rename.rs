@@ -32,6 +32,9 @@ pub struct Renaming {
 impl KrampstaApp {
     /// Turns `id`'s title into a field, keeping any rename already open.
     pub fn start_rename(&mut self, id: SessionId) {
+        if self.here_only(id) {
+            return;
+        }
         self.commit_rename();
         self.menu = None;
         let Some(session) = self.session(id) else { return };

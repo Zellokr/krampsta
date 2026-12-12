@@ -66,7 +66,12 @@ impl KrampstaApp {
         let Some(run) = self.session(session).and_then(krampsta_core::Session::active_run) else { return };
         let Some(view) = self.views.get_mut(&session).filter(|v| index < v.queued.len()) else { return };
         let text = view.queued.remove(index);
-        if self.agent.steer(run, text.clone()) {
+        let steered = if krampsta_agent::is_remote(session) {
+            self.remote_act(session, krampsta_agent::RemoteAct::Steer(text.clone()))
+        } else {
+            self.agent.steer(run, text.clone())
+        };
+        if steered {
             self.view_mut(session).steering.push(text);
         } else {
             self.view_mut(session).queued.insert(index, text);

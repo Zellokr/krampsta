@@ -125,7 +125,7 @@ impl KrampstaApp {
         if self.palette.scope == Scope::Sessions {
             let today = self.today();
             // The last to run first; those that never ran (or before days were kept) after.
-            let mut sessions: Vec<_> = self.sessions.iter().collect();
+            let mut sessions: Vec<_> = self.sessions.iter().filter(|s| !krampsta_agent::is_remote(s.id)).collect();
             sessions.sort_by_key(|s| std::cmp::Reverse(s.by_day.iter().map(|d| d.day).max()));
             return sessions
                 .into_iter()
@@ -158,7 +158,7 @@ impl KrampstaApp {
             .filter(|c| *c != Command::Palette)
             .map(|c| Entry { action: Action::Run(c), label: c.label().to_owned(), detail: self.keymap.shortcut(c) })
             .collect();
-        all.extend(self.sessions.iter().map(|s| Entry {
+        all.extend(self.sessions.iter().filter(|s| !krampsta_agent::is_remote(s.id)).map(|s| Entry {
             action: Action::Session(s.id),
             label: s.title.clone(),
             detail: s.project.as_deref().map_or_else(|| "Session".to_owned(), krampsta_agent::project_name),

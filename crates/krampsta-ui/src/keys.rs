@@ -743,3 +743,16 @@ pub fn machine(address: &str) -> String {
 pub fn remote_session(address: &str, id: u64) -> String {
     format!("krampsta-remote-session-{address}-{id}")
 }
+
+/// Over the composer of another machine's session: where it runs and its proposed changes.
+pub const REMOTE_STRIP: &str = "krampsta-remote-strip";
+
+/// Writes the change to `path` on the session's machine.
+pub fn remote_accept(path: &str) -> String {
+    format!("krampsta-remote-accept-{path}")
+}
+
+/// Rejects the change to `path` on the session's machine.
+pub fn remote_reject(path: &str) -> String {
+    format!("krampsta-remote-reject-{path}")
+}

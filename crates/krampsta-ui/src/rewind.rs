@@ -14,6 +14,9 @@ use crate::state::KrampstaApp;
 impl KrampstaApp {
     /// Opens the confirmation for rewinding `session` to before `message`.
     pub fn ask_rewind(&mut self, session: SessionId, message: MessageId) {
+        if self.here_only(session) {
+            return;
+        }
         self.menu = None;
         self.confirm = Some(Confirm::Rewind { session, message });
     }

@@ -27,7 +27,8 @@ lee aquí la sección de lo que vayas a tocar.
   `files`, `repo_diff`, `restore`…; `AgentHost::restore_files` devuelve los archivos de un rewind
   en orden, en un hilo bloqueante, y responde con un `Restored`), `ToolServers` (cómo ve la UI los servidores MCP: estado por servidor y
   versión; `FixedServers` para escenas y tests), `Machines` (cómo ve la UI las otras máquinas: su
-  estado de conexión y sus sesiones, con versión, `add` y `remove`; `FixedMachines` para escenas y
+  estado de conexión y sus sesiones, con versión, `add` y `remove`; y seguir una sesión de allí:
+  `attach`, `act` con un `RemoteAct`, `drain` de `RemoteUpdate`; `FixedMachines` para escenas y
   tests), `BrowserView` (cómo ve la UI el navegador del
   agente: estado, fotograma, versión, `watch`, `act` e `input`; `FixedBrowser` para escenas y
   tests), `replay` (qué vuelve al modelo de los turnos anteriores: sus herramientas recortadas
@@ -175,7 +176,11 @@ lee aquí la sección de lo que vayas a tocar.
   `Machines` de `krampsta-agent`): un hilo por máquina que conecta con un `Connector` (`Ssh`:
   `ssh -T -o BatchMode=yes -- destino krampsta-server stdio`), saluda, pide la lista y guarda las
   que llegan; reintenta cada `RETRY` y guarda las direcciones en `machines.json`. `Address::parse`
-  acepta sólo lo que cabe en un host y un usuario (nunca un `-` delante). No depende de Rune.
+  acepta sólo lo que cabe en un host y un usuario (nunca un `-` delante). `follow.rs`: las sesiones
+  seguidas (`attach`, `act`, `drain` del contrato), con ids de aquí (`REMOTE_IDS` en adelante; las
+  ejecuciones de cada máquina en un rango propio, `Runs`) y lo que se pregunta por `id`; cada
+  conexión las vuelve a seguir al abrirse, y lo que se manda pasa por un hilo escritor con su cola.
+  No depende de Rune.
 - `crates/krampsta-server` — el binario `krampsta-server` (`docs/remote.md`): `hub.rs` (`Hub`, el
   dueño de las sesiones en un hilo, que recibe `Input` en orden: mensajes, conexiones y avisos del
   `AgentHost`; lo pendiente de cada sesión como los eventos que lo pidieron; yolo; una cola
@@ -346,7 +351,13 @@ lee aquí la sección de lo que vayas a tocar.
   - `machines.rs` (`MachineList`: las otras máquinas, desde `Machines`, leídas en `pump` sólo si
     su versión se mueve y agrupadas entonces por carpeta; cuáles están plegadas y el diálogo
     `AddMachine`) y `views/machines.rs` (la sección «Machines» de la sidebar, bajo los workspaces,
-    ausente sin máquinas; la «×» de cada fila es el `on_close` de `SidebarRow`).
+    ausente sin máquinas; la «×» de cada fila es el `on_close` de `SidebarRow`; `remote_strip`, la
+    barra sobre el composer de una sesión de otra máquina). `remote.rs` (`RemoteSessions`: las
+    sesiones de otras máquinas abiertas en pestañas, copia de lo que manda su máquina; `open_remote`,
+    `send_remote`, `remote_act` y `land_remote`, y sus cambios, que se escriben allí) y `landing.rs`
+    (`land_event`: cómo cae un evento de un agente, de aquí o de otra máquina, y `Landing`, lo que
+    deja a `pump`). Cada acción sobre una sesión (enviar, parar, aprobar, responder, yolo, steer)
+    mira `is_remote` y va al `AgentHost` o a su máquina.
   - `center.rs` (`Center`: qué ocupa el centro, la conversación, «Agents» o el mapa) y
     `repo_map.rs` (el árbol de tamaños del mapa del repositorio, rehecho en `land_files` con los
     bytes que trae `ProjectFiles::sizes`, y `squarify`, el reparto en rectángulos casi cuadrados;

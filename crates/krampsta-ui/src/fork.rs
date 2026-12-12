@@ -19,6 +19,9 @@ impl KrampstaApp {
     /// Opens a fork of `session` before `turn` (all of it with `None`), with `text` in its
     /// composer, or the forked message with its images when `None`.
     pub(crate) fn fork_into(&mut self, session: SessionId, turn: Option<MessageId>, text: Option<&str>) {
+        if self.here_only(session) {
+            return;
+        }
         self.menu = None;
         let id = SessionId(self.ids.next());
         let Some(forked) = self.session(session).map(|x| x.fork(id, turn)) else { return };

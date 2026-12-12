@@ -79,7 +79,7 @@ sequenceDiagram
 | `hello` | `version`, `server` (su versión), `machine` (su nombre) |
 | `sessions` | `id?`, `sessions`: [{`session`, `title`, `folder?`, `status`, `waiting?`, `preview?`}] |
 | `opened` | `id`, `session` |
-| `snapshot` | `id`, `session` (la sesión entera), `pending` (lo que espera a la persona) |
+| `snapshot` | `id?`, `session` (la sesión entera), `pending` (lo que espera a la persona) |
 | `event` | `session`, `event` (uno de `AgentEvent`, por `kind`) |
 | `started` | `id`, `run` |
 | `done` | `id` |
@@ -95,7 +95,9 @@ sequenceDiagram
   ejecución que sigue (`active_run`) y el id de su siguiente mensaje (`next_message`). El cliente
   la reconstruye (`WireSession::into_session`) y aplica los eventos que siguen con
   `Session::apply`, igual que con un motor local: los dos lados numeran los mensajes igual, así
-  que un `compacted` que nombra un mensaje cae en el mismo sitio.
+  que un `compacted` que nombra un mensaje cae en el mismo sitio. Sin `id`, el servidor la empuja
+  a cada cliente que sigue la sesión cuando recibe un `prompt`: el mensaje de la persona no va en
+  ningún evento.
 - **Lo pendiente**: las aprobaciones y preguntas abiertas y los cambios propuestos sin escribir
   no forman parte de la sesión; `pending` los trae como los eventos que los pidieron.
 - **Decisiones**: la primera respuesta, de cualquier cliente, gana. `yolo` nunca viene de un
@@ -181,9 +183,29 @@ servidor que dicen que no), con el motivo debajo; las dos últimas se reintentan
 máquina conserva entretanto las sesiones que listó. Debajo, sus sesiones agrupadas por carpeta,
 con su estado. La «×» de la fila, al pasar el ratón, la olvida; sus sesiones siguen allí.
 
+## Una sesión de otra máquina, en una pestaña
+
+Una sesión bajo «Machines» se abre en una pestaña al pulsarla: Krampsta la sigue (`attach`),
+recibe su `snapshot` y aplica sus eventos por el mismo camino que los de este ordenador
+(`krampsta-ui/src/landing.rs`). Lo que la persona hace en ella va a esa máquina: un mensaje o un
+`!comando` (`prompt`, con el proveedor y el modelo elegidos en el composer), escribirle mientras
+trabaja (`steer`), pararla (`cancel`), aprobar (`approve`), responder (`reply`), yolo (`set_yolo`)
+y sus cambios, que esperan sobre su composer con «Accept» (`write`, allí) y «Reject» (`discard`):
+nunca pasan al panel de cambios de este ordenador ni se escriben aquí. Cerrar la pestaña deja de
+seguirla (`detach`); su agente sigue allí. Al reconectar, Krampsta la sigue otra vez y su
+`snapshot` sustituye lo que había.
+
+Ids: la sesión recibe aquí uno de `REMOTE_IDS` (2⁶²) en adelante, y las ejecuciones de cada
+máquina un rango propio (`krampsta-remote/src/follow.rs`), para que nunca coincidan con las de
+este ordenador ni con las de otra máquina. No se guarda en el historial de aquí, ni sale en los
+workspaces, la búsqueda, `Ctrl+Shift+O` o «Agents». Lo que sólo se puede hacer con una sesión de
+aquí (bifurcar, volver atrás, resumir, renombrar) lo dice en vez de hacerlo, y aún no se pueden
+mandar imágenes.
+
 ## Por hacer
 
-- Abrir y seguir una sesión de otra máquina desde la sidebar, en una pestaña: su conversación,
-  aprobar, responder y escribir, por `attach` y `prompt`.
+- Elegir el proveedor y el modelo entre los de la otra máquina (`providers`): hoy el composer
+  ofrece los de este ordenador, y la otra máquina dice si no tiene ese proveedor.
+- Bifurcar, volver atrás, resumir y renombrar una sesión de otra máquina, y mandarle imágenes.
 - Más adelante: iniciar sesión en los proveedores de la otra máquina desde Krampsta, sus archivos,
   su terminal y sus servidores MCP, y otras formas de llegar (Tailscale, WSL, contenedores).

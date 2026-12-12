@@ -55,7 +55,10 @@ pub use host::{
     AccountEvent, DocAnswer, FileList, GitAnswer, GitAsk, GitDone, LimitsAnswer, ModelList, ModulesAnswer,
     RepoDiffList, Restored, SkillAnswer, TitleAnswer, Written,
 };
-pub use machines::{FixedMachines, MachineState, MachineStatus, Machines, RemoteSession};
+pub use machines::{
+    FixedMachines, MachineState, MachineStatus, Machines, REMOTE_IDS, RemoteAct, RemoteSession, RemoteUpdate,
+    RemoteWhat, is_remote,
+};
 pub use mock::MockAgent;
 pub use mock::MockConfig;
 pub use projects::{OpenedProject, ProjectOpened, ProjectOpener, project_name};

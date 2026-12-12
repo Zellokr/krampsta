@@ -26,7 +26,6 @@ use crate::panes::Split;
 use crate::picker::EngineChoice;
 use crate::prefs::PrefsSync;
 use crate::projects::ProjectInfo;
-use crate::queue::RunEnd;
 use crate::sample;
 use crate::session_view::SessionView;
 use crate::theme::ThemeChoice;
@@ -199,6 +198,8 @@ pub struct KrampstaApp {
     pub servers: crate::servers::ServerList,
     /// The other machines, in the sidebar's "Machines" (`machines.rs`).
     pub machines: crate::machines::MachineList,
+    /// The sessions of other machines open in tabs (`remote.rs`).
+    pub remote: crate::remote::RemoteSessions,
     /// The agent's browser, as the right panel shows it.
     pub browser: crate::browser::BrowserPanel,
     /// The user's shells, as the right panel shows them.
@@ -305,7 +306,9 @@ impl KrampstaApp {
 
     /// Queues the session for saving, if there is a store and it has something worth keeping.
     pub(crate) fn persist(&self, id: SessionId) {
-        if let (Some(store), Some(session)) = (&self.store, self.session(id))
+        // Another machine's session is kept there, never here.
+        if let (Some(store), Some(session)) =
+            (&self.store, self.session(id).filter(|s| !krampsta_agent::is_remote(s.id)))
             && !session.messages.is_empty()
         {
             store.save(session.clone());
@@ -399,6 +402,7 @@ impl KrampstaApp {
             renaming: crate::rename::Renaming::default(),
             servers: crate::servers::ServerList::default(),
             machines: crate::machines::MachineList::default(),
+            remote: crate::remote::RemoteSessions::default(),
             browser: crate::browser::BrowserPanel::default(),
             terminal: crate::terminal::TerminalPanel::default(),
             history: crate::history::HistoryView::default(),
@@ -522,7 +526,7 @@ impl KrampstaApp {
     }
 
     /// Sends the composer's text to the agent in the selected session.
-    pub fn send(&mut self) -> Result<RunId, SendError> {
+    pub fn send(&mut self) -> Result<Option<RunId>, SendError> {
         let id = self.current().map(|s| s.id).ok_or(SessionError::EmptyMessage)?;
         // Its folded pastes go after its text (`pastes.rs`).
         let text = self.draft_message(id);
@@ -531,7 +535,11 @@ impl KrampstaApp {
 
     /// Starts a run in `id` with `text`: the composer's (with its images, and the composer empties)
     /// or the queue's (`queue.rs`; the draft and the focus stay as they are).
-    pub(crate) fn start_run(&mut self, id: SessionId, text: &str, source: Source) -> Result<RunId, SendError> {
+    /// `None`: it went to another machine (`remote.rs`), which numbers the run.
+    pub(crate) fn start_run(&mut self, id: SessionId, text: &str, source: Source) -> Result<Option<RunId>, SendError> {
+        if krampsta_agent::is_remote(id) {
+            return self.send_remote(id, text, source).map(|()| None);
+        }
         // `!cargo test` runs that command, with no model (`krampsta_agent::command`).
         let command = krampsta_agent::command::parse(text).is_some();
         if let Some(problem) = self.engine.problem.as_ref().filter(|_| !command) {
@@ -587,7 +595,7 @@ impl KrampstaApp {
             }
         }
         self.persist(id);
-        started.map_err(SendError::from)
+        started.map(Some).map_err(SendError::from)
     }
 
     /// `send` for a handler: problems become the composer's notice instead of an error. While
@@ -605,7 +613,11 @@ impl KrampstaApp {
 
     /// Stops the selected session's run. Returns whether one was running.
     pub fn cancel(&mut self) -> bool {
-        match self.current().and_then(Session::active_run) {
+        let Some(session) = self.current() else { return false };
+        let (id, run) = (session.id, session.active_run());
+        match run {
+            // Another machine's: it stops there, and says so with its events.
+            Some(_) if krampsta_agent::is_remote(id) => self.remote_act(id, krampsta_agent::RemoteAct::Cancel),
             Some(run) => self.agent.cancel(run),
             None => false,
         }
@@ -636,7 +648,7 @@ impl KrampstaApp {
         changed |= self.land_models(lists);
         let limits = self.agent.drain_limits();
         changed |= self.land_limits(limits);
-        let (writes_changed, mut panel_dirty) = self.land_writes_everywhere(writes);
+        let (writes_changed, panel_dirty) = self.land_writes_everywhere(writes);
         changed |= writes_changed;
         changed |= self.land_images();
         changed |= self.land_servers();
@@ -644,84 +656,13 @@ impl KrampstaApp {
         changed |= self.land_browser();
         changed |= self.land_terminal();
         // Runs that ended, for their queues, once every event has landed.
-        let mut ended = Vec::new();
+        let mut landing = crate::landing::Landing { changed, panel_dirty, ended: Vec::new() };
         for e in self.agent.drain() {
-            match e.event {
-                // A proposal outlives its run: the tools already build on it.
-                AgentEvent::ChangeProposed { call, change, .. } => {
-                    // Its card shows it (worked out once, here, never in the view).
-                    self.card_diffs.insert(call, crate::changes::diff_of(&change));
-                    // Into its own workspace's review, on screen or not.
-                    let root = self.root_of(e.session);
-                    let session = e.session;
-                    let staged = self.in_workspace(root.as_deref(), |s| s.stage_proposal_from(session, change));
-                    panel_dirty |= staged.unwrap_or(false);
-                    changed = true;
-                }
-                AgentEvent::NotSummarized { why, trimmed, .. } => {
-                    let notice = crate::session_view::NotSummarized { why, trimmed };
-                    self.view_mut(e.session).not_summarized = Some(notice);
-                    changed = true;
-                }
-                AgentEvent::ApprovalRequested { run, call, tool, what } => {
-                    let copy = crate::approvals::runs_commands(&tool)
-                        && self.session(e.session).is_some_and(|x| crate::approvals::runs_in_copy(x, &call));
-                    self.ask_from(e.session, Asking { run, call, tool, what, copy });
-                    changed = true;
-                }
-                AgentEvent::QuestionAsked { run, call, question, options } => {
-                    let q = crate::questions::Questioning { run, call, question, options };
-                    self.question_from(e.session, q);
-                    changed = true;
-                }
-                event => {
-                    if let AgentEvent::ToolCallStarted { run, call } = &event
-                        && crate::approvals::runs_commands(&call.name)
-                        && self.has_proposals(self.root_of(e.session).as_deref())
-                    {
-                        self.commands_with_pending_changes.insert((*run, call.id.clone()));
-                    }
-                    if event.is_terminal() {
-                        self.forget_approvals(event.run());
-                        self.forget_questions(event.run());
-                        // A run spends from the plan: its limits are asked for again.
-                        self.refresh_limits();
-                    }
-                    if matches!(event, AgentEvent::Started { .. }) {
-                        self.view_mut(e.session).not_summarized = None;
-                    }
-                    if let AgentEvent::Steered { text, .. } = &event {
-                        self.steered(e.session, text);
-                    }
-                    let applied = self.session_mut(e.session).is_some_and(|s| s.apply(&event));
-                    changed |= applied;
-                    if applied && event.is_terminal() {
-                        let failed = matches!(event, AgentEvent::Failed { .. });
-                        let given_back = self.finish_image_send(e.session, event.run(), failed);
-                        let end = if matches!(event, AgentEvent::Completed { .. }) {
-                            RunEnd::Completed
-                        } else {
-                            RunEnd::Stopped
-                        };
-                        ended.push((e.session, end, given_back));
-                    }
-                    // Saved at each step's end, not per word: a crash mid-run keeps the
-                    // finished steps, and no frame writes.
-                    let step_ended = matches!(event, AgentEvent::ToolCallFinished { .. } | AgentEvent::Steered { .. })
-                        || event.is_terminal();
-                    if applied && event.is_terminal() {
-                        // Behind, the window calls the person back.
-                        self.needs_attention(e.session);
-                        self.agent_ended(e.session);
-                        // What the run wrote may match the search now.
-                        self.sessions_changed();
-                    }
-                    if applied && step_ended {
-                        self.persist(e.session);
-                    }
-                }
-            }
+            self.land_event(e.session, e.event, &mut landing);
         }
+        // And what came from other machines, for their sessions open here.
+        self.land_remote(&mut landing);
+        let crate::landing::Landing { mut changed, panel_dirty, ended } = landing;
         for (session, end, draft_first) in ended {
             changed |= self.release_queue(session, end, draft_first);
         }

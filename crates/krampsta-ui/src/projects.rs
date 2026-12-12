@@ -69,7 +69,8 @@ impl KrampstaApp {
             })
             .collect();
         groups.sort_by_cached_key(|g| g.name.to_lowercase());
-        for session in self.sessions.iter().filter(|s| self.shows(s.id)) {
+        // Another machine's sessions are under "Machines", by their machine.
+        for session in self.sessions.iter().filter(|s| !krampsta_agent::is_remote(s.id) && self.shows(s.id)) {
             let root = session.project.as_deref();
             match groups.iter_mut().find(|g| g.root == root) {
                 Some(group) => group.sessions.push(session),

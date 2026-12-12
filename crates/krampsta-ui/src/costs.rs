@@ -267,7 +267,7 @@ mod tests {
         let mut app = KrampstaApp::new(Arc::new(MockCatalog::new(MockConfig::instant())));
         let id = app.new_session();
         app.set_draft("hi");
-        let run: RunId = app.send().unwrap();
+        let run: RunId = app.send().unwrap().expect("a run here");
         let session = app.sessions.iter_mut().find(|s| s.id == id).unwrap();
         session.apply(&AgentEvent::Usage { run, usage: Usage::new(3, 4) });
         let selection = &app.engine.selection;

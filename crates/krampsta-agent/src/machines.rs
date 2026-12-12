@@ -3,11 +3,12 @@
 //! talks to a machine; it reads [`Machines::statuses`] when [`Machines::version`] moves, woken by
 //! the notifier.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use krampsta_core::AgentStatus;
+use krampsta_core::{AgentEvent, AgentStatus, RunId, Session, SessionId, ToolCallId};
 
-use crate::Notifier;
+use crate::ask::Reply;
+use crate::{Decision, Notifier};
 
 /// Where the connection to a machine is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +89,107 @@ pub trait Machines: Send + Sync + 'static {
     fn remove(&self, address: &str) -> Result<(), String> {
         Err(format!("`{address}` can't be removed here"))
     }
+
+    /// Follows the session `session` of the machine at `address`: the id it has here (from
+    /// [`REMOTE_IDS`] up; the same while Krampsta runs), and then, by [`drain`](Self::drain), the
+    /// session whole and its events. Following one already followed gives its id again.
+    fn attach(&self, address: &str, session: u64) -> Result<SessionId, String> {
+        let _ = session;
+        Err(format!("{address}'s sessions can't be followed here"))
+    }
+
+    /// Stops following `session` (a tab closed); its agent goes on there.
+    fn detach(&self, session: SessionId) {
+        let _ = session;
+    }
+
+    /// Asks the machine to do `act` in `session`. Err: why it can't be asked now (not connected).
+    /// What it answers comes by [`drain`](Self::drain).
+    fn act(&self, session: SessionId, act: RemoteAct) -> Result<(), String> {
+        let _ = (session, act);
+        Err("this session's machine can't be reached from here".into())
+    }
+
+    /// What came from the machines for the sessions followed, since the last call.
+    fn drain(&self) -> Vec<RemoteUpdate> {
+        Vec::new()
+    }
+}
+
+/// The ids of the sessions and runs of other machines start here, so they never meet this
+/// machine's (which count from 1, or from the clock) nor each other's.
+pub const REMOTE_IDS: u64 = 1 << 62;
+
+/// Whether `session` is one of another machine's.
+pub fn is_remote(session: SessionId) -> bool {
+    session.0 >= REMOTE_IDS
+}
+
+/// What the person does in another machine's session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RemoteAct {
+    /// A message (or, with `command`, a command to run there), with the model to answer it.
+    Prompt {
+        text: String,
+        images: Vec<Arc<str>>,
+        provider: String,
+        model: Option<String>,
+        effort: Option<String>,
+        command: bool,
+    },
+    /// Words for the agent at work, read at its next step.
+    Steer(String),
+    Cancel,
+    Approve {
+        run: RunId,
+        call: ToolCallId,
+        decision: Decision,
+    },
+    Reply {
+        run: RunId,
+        call: ToolCallId,
+        reply: Reply,
+    },
+    /// Writes a proposed change there, if the file still holds `expected`.
+    Write {
+        path: String,
+        expected: Option<String>,
+        content: String,
+    },
+    /// Rejects the change proposed for `path`.
+    Discard {
+        path: String,
+    },
+    SetYolo(bool),
+}
+
+/// Something from a machine for a session followed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemoteUpdate {
+    pub session: SessionId,
+    pub what: RemoteWhat,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum RemoteWhat {
+    /// The session whole, as `session` here: it replaces what was shown. `pending` is what still
+    /// waits on the person (approvals, questions, changes), as the events that asked.
+    Snapshot {
+        session: Box<Session>,
+        pending: Vec<AgentEvent>,
+    },
+    Event(AgentEvent),
+    /// A change was written there.
+    Written {
+        path: String,
+    },
+    /// A change couldn't be written there: why.
+    NotWritten {
+        path: String,
+        why: String,
+    },
+    /// Something asked couldn't be done, or the connection dropped: why, for the person.
+    Problem(String),
 }
 
 /// A fixed list, for scenes and tests.
@@ -96,12 +198,34 @@ pub struct FixedMachines {
     statuses: Mutex<Vec<MachineStatus>>,
     notify: Mutex<Option<Notifier>>,
     version: std::sync::atomic::AtomicU64,
+    /// The sessions followed: their machine and id there, by their id here.
+    followed: Mutex<Vec<(SessionId, String, u64)>>,
+    /// What was asked of them, in order.
+    acts: Mutex<Vec<(SessionId, RemoteAct)>>,
+    /// What `drain` gives next.
+    updates: Mutex<Vec<RemoteUpdate>>,
 }
 
 impl FixedMachines {
     pub fn new(statuses: Vec<MachineStatus>) -> Self {
         FixedMachines { statuses: Mutex::new(statuses), ..Self::default() }
     }
+}
+
+impl FixedMachines {
+    /// What `drain` gives next, as if a machine sent it.
+    pub fn push(&self, update: RemoteUpdate) {
+        lock(&self.updates).push(update);
+    }
+
+    /// What was asked of the sessions followed, in order, taken.
+    pub fn take_acts(&self) -> Vec<(SessionId, RemoteAct)> {
+        std::mem::take(&mut *lock(&self.acts))
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Machines for FixedMachines {
@@ -135,5 +259,32 @@ impl Machines for FixedMachines {
         self.statuses.lock().unwrap_or_else(PoisonError::into_inner).retain(|s| s.address != address);
         self.version.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok(())
+    }
+
+    /// Follows it (it never connects: what it sends is what [`FixedMachines::push`] was given).
+    fn attach(&self, address: &str, session: u64) -> Result<SessionId, String> {
+        let mut followed = lock(&self.followed);
+        if let Some((here, ..)) = followed.iter().find(|(_, a, t)| a == address && *t == session) {
+            return Ok(*here);
+        }
+        let here = SessionId(REMOTE_IDS + followed.len() as u64 + 1);
+        followed.push((here, address.to_owned(), session));
+        Ok(here)
+    }
+
+    fn detach(&self, session: SessionId) {
+        lock(&self.followed).retain(|(here, ..)| *here != session);
+    }
+
+    fn act(&self, session: SessionId, act: RemoteAct) -> Result<(), String> {
+        if !lock(&self.followed).iter().any(|(here, ..)| *here == session) {
+            return Err("this session isn't followed".into());
+        }
+        lock(&self.acts).push((session, act));
+        Ok(())
+    }
+
+    fn drain(&self) -> Vec<RemoteUpdate> {
+        std::mem::take(&mut *lock(&self.updates))
     }
 }

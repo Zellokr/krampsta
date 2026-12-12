@@ -399,7 +399,7 @@ mod tests {
 
     fn send(app: &mut KrampstaApp) -> Result<krampsta_core::RunId, SendError> {
         app.set_draft("hello");
-        app.send()
+        app.send().map(|run| run.expect("a run here"))
     }
 
     #[test]

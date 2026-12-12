@@ -100,7 +100,10 @@ fn machine(s: &KrampstaApp, m: &Machine, k: &Kit) -> El {
                 vec![text(none).font(k.ty.small).color(k.c.text_faint).px(12.0).py(5.0)]
             }
         } else {
-            m.folders.iter().map(|(folder, sessions)| folder_block(&address, folder.as_deref(), sessions, k)).collect()
+            m.folders
+                .iter()
+                .map(|(folder, sessions)| folder_block(s, &address, folder.as_deref(), sessions, k))
+                .collect()
         };
         if !rows.is_empty() {
             let guide = col().w_full().gap(2.0).border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_weak).children(rows);
@@ -138,7 +141,7 @@ fn status(m: &Machine, k: &Kit) -> Option<RowStatus> {
 }
 
 /// A folder of the machine and its sessions.
-fn folder_block(address: &str, folder: Option<&str>, sessions: &[RemoteSession], k: &Kit) -> El {
+fn folder_block(s: &KrampstaApp, address: &str, folder: Option<&str>, sessions: &[RemoteSession], k: &Kit) -> El {
     let name = folder.unwrap_or("No folder");
     let heading = row()
         .w_full()
@@ -149,12 +152,18 @@ fn folder_block(address: &str, folder: Option<&str>, sessions: &[RemoteSession],
         .items_center()
         .child(rune::icon(&icons::FOLDER, 12.0).color(k.c.text_faint))
         .child(text(name.to_owned()).font(k.ty.small_medium).color(k.c.text_muted).shrink().truncate());
-    col().w_full().gap(2.0).child(heading).children(sessions.iter().map(|x| session_row(address, x, k)))
+    col().w_full().gap(2.0).child(heading).children(sessions.iter().map(|x| session_row(s, address, x, k)))
 }
 
-/// A session there. Following it from here comes next: for now it shows what it does.
-fn session_row(address: &str, x: &RemoteSession, k: &Kit) -> El {
-    let mut row_ = SidebarRow::new(x.title.clone()).height(28.0);
+/// A session there: pressed, it opens in a tab, followed (`remote.rs`).
+fn session_row(s: &KrampstaApp, address: &str, x: &RemoteSession, k: &Kit) -> El {
+    let here = s.remote.here(address, x.id);
+    let selected = here.is_some_and(|h| s.screen == crate::state::Screen::Chat && s.selected == h);
+    let (machine, there, title) = (address.to_owned(), x.id, x.title.clone());
+    let mut row_ = SidebarRow::new(x.title.clone())
+        .height(28.0)
+        .selected(selected)
+        .on_select(move |s: &mut KrampstaApp, _: &mut Tx| s.open_remote(&machine, there, &title));
     if x.waiting {
         row_ = row_.status(RowStatus::Attention);
     } else if x.status.is_running() {
@@ -214,4 +223,56 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
         .child(body)
         .on_close(|s: &mut KrampstaApp| s.close_add_machine())
         .build(k, layer);
+}
+
+/// Over the composer of another machine's session: where it runs, and the changes its agent
+/// proposed there, each to write or reject there (`remote.rs`). Nothing for this machine's.
+pub fn remote_strip(s: &KrampstaApp, session: krampsta_core::SessionId, k: &Kit) -> Option<El> {
+    let address = s.machine_of(session)?;
+    let name = s.machines.list.iter().find(|m| m.status.address == address).map_or(address, |m| m.status.name());
+    let place = row()
+        .w_full()
+        .px(8.0)
+        .gap(6.0)
+        .items_center()
+        .child(rune::icon(&icons::MACHINE, 12.0).color(k.c.text_faint))
+        .child(text(format!("Runs on {name}")).font(k.ty.small_medium).color(k.c.text_muted))
+        .child(text("· its changes are written there").font(k.ty.small).color(k.c.text_faint).truncate().shrink());
+    let mut strip = col().key(keys::REMOTE_STRIP).w_full().gap(2.0).child(place);
+    if let Some(changes) = s.remote_changes(session) {
+        strip = strip.children(changes.files.iter().map(|c| {
+            let writing = changes.writing.contains(&c.path);
+            let (folder, file) = c.path.rsplit_once('/').map_or(("", c.path.as_str()), |(d, n)| (d, n));
+            let (accept_path, reject_path) = (c.path.clone(), c.path.clone());
+            let accept = Button::new(if writing { "Writing…" } else { "Accept" })
+                .variant(ButtonVariant::Submit)
+                .control_size(ControlSize::Small)
+                .disabled(writing)
+                .on_press(move |s: &mut KrampstaApp| s.accept_remote(session, &accept_path))
+                .build(k)
+                .key(keys::remote_accept(&c.path));
+            let reject = Button::new("Reject")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Small)
+                .disabled(writing)
+                .on_press(move |s: &mut KrampstaApp| s.reject_remote(session, &reject_path))
+                .build(k)
+                .key(keys::remote_reject(&c.path));
+            let what = if c.before.is_none() { "new file" } else { "edited" };
+            row()
+                .w_full()
+                .pl(26.0)
+                .pr(4.0)
+                .py(2.0)
+                .gap(8.0)
+                .items_center()
+                .child(text(file.to_owned()).font(k.ty.small_medium).color(k.c.text_base))
+                .child(text(folder.to_owned()).font(k.ty.small).color(k.c.text_faint).truncate().shrink().min_w(0.0))
+                .child(text(what).font(k.ty.small).color(k.c.warning.icon))
+                .child(el().grow(1.0))
+                .child(reject)
+                .child(accept)
+        }));
+    }
+    Some(strip)
 }
