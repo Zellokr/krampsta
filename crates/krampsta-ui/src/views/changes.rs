@@ -113,7 +113,7 @@ fn comments_bar(s: &KrampstaApp, k: &Kit) -> Option<El> {
         .icon(&icons::ARROW_UP)
         .variant(ButtonVariant::Contrast)
         .control_size(ControlSize::Small)
-        .on_press_tx(|s: &mut KrampstaApp, tx: &mut Tx| s.send_comments(tx))
+        .on_press(|s: &mut KrampstaApp, tx: &mut Tx| s.send_comments(tx))
         .build(k)
         .key(keys::COMMENTS_SEND);
     Some(

@@ -41,7 +41,7 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
                         Button::new("Copy code and open the page")
                             .variant(ButtonVariant::Contrast)
                             .control_size(ControlSize::Regular)
-                            .on_press_tx(|s: &mut KrampstaApp, tx: &mut Tx| s.open_sign_in_page(tx))
+                            .on_press(|s: &mut KrampstaApp, tx: &mut Tx| s.open_sign_in_page(tx))
                             .build(k)
                             .key(keys::SIGN_IN_OPEN),
                     ),

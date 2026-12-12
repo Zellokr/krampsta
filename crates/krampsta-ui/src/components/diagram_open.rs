@@ -162,7 +162,7 @@ fn canvas(
             .control_size(ControlSize::Small)
             .label(label)
             .help(label)
-            .on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| {
+            .on_press(move |s: &mut KrampstaApp, tx: &mut Tx| {
                 s.inline_diagram_mut(session, id, start, tx).zoom_by(factor, tx)
             })
             .build(k)

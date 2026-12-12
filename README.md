@@ -646,12 +646,11 @@ en el árbol JSON.
 ## Actualizar Rune de forma segura
 
 Rune es pre-release: se fija **un único commit** de la rama `dev` (que nunca se reescribe).
-Commit actual: **`29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12`**.
+Commit actual: **`44ca45e882efaaf1c73add90af9e0ef26294b344`**.
 
 1. `git ls-remote https://github.com/anomalyco/rune refs/heads/dev` → nuevo SHA.
 2. Lee el `Cargo.toml` raíz de Rune **en ese SHA**: la tabla `[patch.crates-io]` (hoy `winit`,
-   `parley_engine`, `wgpu-hal`, `naga`, `sctk-adwaita`, `accesskit_windows`, `accesskit_macos`,
-   `accesskit_atspi_common` y `accesskit_unix`) y su `rust-toolchain.toml`.
+   `parley_engine`, `wgpu-hal`, `naga` y `sctk-adwaita`) y su `rust-toolchain.toml`.
 3. En el `Cargo.toml` de Krampsta sustituye el SHA en `rune`, `rune-kit` **y en cada parche**
    (todos iguales); añade o quita parches según la lista de Rune. Cargo no hereda los
    `[patch]` de una dependencia. Ajusta `rust-toolchain.toml` si Rune cambió de versión.

@@ -59,7 +59,7 @@ pub fn dialog(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) {
             .items_center()
             .radius(k.radius.sm)
             .hover(k.c.hover)
-            .on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| s.run_palette(i, tx))
+            .on_press(move |s: &mut KrampstaApp, tx: &mut Tx| s.run_palette(i, tx))
             .child(
                 text(entry.label.clone()).font(k.ty.ui).color(k.c.text_base).truncate().grow(1.0).shrink().min_w(0.0),
             );

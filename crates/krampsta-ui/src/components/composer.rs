@@ -332,7 +332,7 @@ fn attach_button(session: SessionId, k: &Kit) -> El {
         .variant(IconButtonVariant::GhostMuted)
         .label("Attach files")
         .help("Attach files: images, or any text file by its path")
-        .on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| {
+        .on_press(move |s: &mut KrampstaApp, tx: &mut Tx| {
             s.focus_session(session);
             s.pick_attachments(session, tx);
         })
@@ -484,7 +484,7 @@ fn touched(s: &KrampstaApp, session: SessionId, k: &Kit) -> Option<El> {
                 .items_center()
                 .radius(k.radius.sm)
                 .hover(k.c.hover)
-                .on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| s.reveal_touched(session, &path, tx))
+                .on_press(move |s: &mut KrampstaApp, tx: &mut Tx| s.reveal_touched(session, &path, tx))
                 .child(text(name.to_owned()).font(k.ty.small_medium).color(k.c.text_base))
                 .child(text(folder.to_owned()).font(k.ty.small).color(k.c.text_faint).truncate().shrink().min_w(0.0))
                 .child(el().grow(1.0))
@@ -526,7 +526,7 @@ fn slash_list(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>)
             .items_center()
             .radius(k.radius.sm)
             .hover(k.c.hover)
-            .on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| s.pick_slash(session, i, tx))
+            .on_press(move |s: &mut KrampstaApp, tx: &mut Tx| s.pick_slash(session, i, tx))
             .child(text(item.name.clone()).font(k.ty.ui_medium).color(k.c.text_base))
             .child(text(item.detail.clone()).font(k.ty.small).color(k.c.text_faint).truncate().shrink().min_w(0.0))
             .child(el().grow(1.0))

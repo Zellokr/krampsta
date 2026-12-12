@@ -67,7 +67,7 @@ fn jump_to_latest(id: SessionId, k: &Kit) -> El {
         .control_size(ControlSize::ExtraLarge)
         .label("Go to the latest messages")
         .help("Go to the latest messages")
-        .on_press_tx(move |_: &mut KrampstaApp, tx: &mut Tx| tx.scroll_to_bottom(scroll.clone()))
+        .on_press(move |_: &mut KrampstaApp, tx: &mut Tx| tx.scroll_to_bottom(scroll.clone()))
         .build(k)
         .key(keys::JUMP_TO_LATEST)
         .radius(999.0);

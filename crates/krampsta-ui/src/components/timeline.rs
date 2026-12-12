@@ -176,7 +176,7 @@ fn list(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
                 .child(text(format!("−{dels}")).font(k.ty.small).color(k.c.danger.icon));
         }
         let target = step.target;
-        let line = line.on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| {
+        let line = line.on_press(move |s: &mut KrampstaApp, tx: &mut Tx| {
             s.view_mut(session).timeline_open = false;
             tx.scroll_into_view(target.clone());
         });

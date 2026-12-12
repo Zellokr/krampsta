@@ -38,12 +38,12 @@ krampsta-ui = { path = "crates/krampsta-ui" }
 # Rune and rune-kit are pinned to ONE commit of Rune's `dev` branch (never a floating branch).
 # When bumping, change RUNE_REV everywhere in this file at once — including every entry in
 # [patch.crates-io] below — and re-read Rune's root Cargo.toml at the new revision. See README.md.
-rune = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12", features = ["native-file-dialog"] }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12", features = ["markdown", "mermaid"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "44ca45e882efaaf1c73add90af9e0ef26294b344", features = ["native-file-dialog"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "44ca45e882efaaf1c73add90af9e0ef26294b344", features = ["markdown", "mermaid"] }
 # OpenCode's design language (tokens, Inter + IBM Plex Mono, icons) — the theme Rugents uses.
-rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
+rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "44ca45e882efaaf1c73add90af9e0ef26294b344" }
 # System notifications (toasts on Windows, Notification Center on macOS, freedesktop on Linux).
-rune-notify = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "44ca45e882efaaf1c73add90af9e0ef26294b344" }
 
 thiserror = "2"
 # HTTP for real providers: rustls (no system OpenSSL), HTTP/2, streamed bodies.
@@ -63,15 +63,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Cargo does not inherit a dependency's [patch] table, so an app that builds Rune repeats it.
 # Same revision as `rune` above.
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "29e7a4e78d10f964cbd3c3bc0f9e7cf159596b12" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "44ca45e882efaaf1c73add90af9e0ef26294b344" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "44ca45e882efaaf1c73add90af9e0ef26294b344" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "44ca45e882efaaf1c73add90af9e0ef26294b344" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "44ca45e882efaaf1c73add90af9e0ef26294b344" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "44ca45e882efaaf1c73add90af9e0ef26294b344" }
 
 # Full debug info for Rune makes test builds enormous; line tables keep backtraces useful.
 [profile.dev]

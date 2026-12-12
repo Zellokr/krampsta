@@ -139,7 +139,7 @@ fn heading(k: &Kit) -> El {
         .control_size(ControlSize::Small)
         .label("Open a folder")
         .help(format!("Open a folder ({OPEN_SHORTCUT})"))
-        .on_press_tx(|s: &mut KrampstaApp, tx: &mut Tx| s.choose_project(tx))
+        .on_press(|s: &mut KrampstaApp, tx: &mut Tx| s.choose_project(tx))
         .build(k)
         .key(keys::PROJECT);
     row()

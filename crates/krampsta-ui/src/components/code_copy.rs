@@ -45,7 +45,7 @@ pub fn frame(card: El, c: &CodeFrame<'_>, message: MessageId, part: usize, copie
         .icon(if done { &icons::CHECK } else { &icons::COPY })
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
-        .on_press_tx(move |s: &mut KrampstaApp, tx: &mut Tx| s.copy_code(block, &code, tx))
+        .on_press(move |s: &mut KrampstaApp, tx: &mut Tx| s.copy_code(block, &code, tx))
         .build(k)
         .key(keys::code_copy(block))
         .label("Copy the code");
