@@ -48,10 +48,14 @@ se guardan.
     16 K de ventana obliga a compactar a mitad de ejecución; en la ventana de ChatGPT o Anthropic cabe
     entera y lo que mide es el tope de 50 pasos (leer y escribir cada uno por separado ya son 48).
   - Puede pasar de los 600.000 tokens por defecto, que cuentan también los de la caché: para que el
-    tope no corte el intento, `--max-tokens 2000000`. Es una estimación, aún no se ha lanzado.
-
-Falta la corrección visual de un diálogo.
+    tope no corte el intento, `--max-tokens 2000000`. El primero gastó 1,1 millones en 42 peticiones.
+- `cut-dialog`: un diálogo de Rune que una ventana pequeña corta. El encargo cuenta lo que se ve y la
+  comprobación mide lo dibujado a tres tamaños, sin mirar cómo está escrito. Compila Rune antes de
+  empezar (unos 2 minutos y 1,7 GB en la carpeta temporal, que no cuentan como tiempo del agente);
+  lánzala sin `CARGO_TARGET_DIR`, o el agente compilaría en otra carpeta y desde cero.
 
 Una tarea nueva es una carpeta en `bench/tasks/` con `task.json`, `project/` (lo que recibe el
 agente), `check/` (lo que se pone encima para comprobar) y `solution/` (una solución). Un test
-verifica que la comprobación falla sin hacer nada y pasa con la solución.
+verifica que la comprobación falla sin hacer nada y pasa con la solución. Si las dependencias tardan
+minutos en compilar, `prepare` en `task.json` es la orden que lo hace antes de que empiece el agente; el
+test de esas tareas es lento y va aparte: `cargo test -p krampsta-bench -- --ignored`.

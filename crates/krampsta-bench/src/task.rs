@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Deserialize;
 
@@ -14,6 +14,8 @@ use crate::BenchError;
 
 /// The longest a check may take.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(300);
+/// The longest getting a project ready may take: it builds all it depends on.
+const PREPARE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// What building leaves in a project, which is nobody's change.
 const BUILT: &str = "target";
 
@@ -23,6 +25,10 @@ pub struct Spec {
     /// What it measures, for people.
     pub about: String,
     pub prompt: String,
+    /// A command to run over the project before the agent gets it, such as building what it depends
+    /// on when that takes minutes. None of it counts as the agent's time.
+    #[serde(default)]
+    pub prepare: Vec<String>,
     /// The command that tells right from wrong: it must exit with 0.
     pub check: Vec<String>,
     /// Where changes belong (a file, or a folder ending in `/`). Others are reported.
@@ -87,6 +93,15 @@ impl Task {
         copy(&self.folder.join("project"), root)
     }
 
+    /// Gets the project in `root` ready to work on, if the task says how.
+    pub fn prepare(&self, root: &Path) -> Result<(), BenchError> {
+        let command = &self.spec.prepare;
+        if command.is_empty() || passes(command, root, PREPARE_TIMEOUT)? {
+            return Ok(());
+        }
+        Err(BenchError::Prepare(command.join(" ")))
+    }
+
     /// Puts the reference solution over the project in `root`.
     pub fn solve(&self, root: &Path) -> Result<(), BenchError> {
         copy(&self.folder.join("solution"), root)
@@ -101,7 +116,7 @@ impl Task {
         let broke = changed.iter().filter(|f| within(&self.spec.must_keep, f)).cloned().collect();
         let strays = changed.iter().filter(|f| !within(&self.spec.may_change, f)).cloned().collect();
         copy(&self.folder.join("check"), root)?;
-        let check_passed = passes(&self.spec.check, root)?;
+        let check_passed = passes(&self.spec.check, root, CHECK_TIMEOUT)?;
         Ok(Verdict { check_passed, changed, broke, strays })
     }
 }
@@ -111,8 +126,8 @@ fn within(list: &[String], file: &str) -> bool {
     list.iter().any(|at| at == file || (at.ends_with('/') && file.starts_with(at.as_str())))
 }
 
-/// Whether `command` exits with 0 in `root`.
-fn passes(command: &[String], root: &Path) -> Result<bool, BenchError> {
+/// Whether `command` exits with 0 in `root` before `timeout`.
+fn passes(command: &[String], root: &Path, timeout: Duration) -> Result<bool, BenchError> {
     let failed = |e: std::io::Error| BenchError::Check(format!("{}: {e}", command.join(" ")));
     let (program, args) = command.split_first().ok_or_else(|| BenchError::Check("no command".into()))?;
     let mut child = Command::new(program)
@@ -130,7 +145,7 @@ fn passes(command: &[String], root: &Path) -> Result<bool, BenchError> {
         if let Some(status) = child.try_wait().map_err(failed)? {
             return Ok(status.success());
         }
-        if started.elapsed() > CHECK_TIMEOUT {
+        if started.elapsed() > timeout {
             // Work that never ends is wrong work.
             child.kill().and_then(|()| child.wait()).map_err(failed)?;
             return Ok(false);
@@ -171,6 +186,9 @@ fn copy(from: &Path, to: &Path) -> Result<(), BenchError> {
             copy(&source, &target)?;
         } else {
             std::fs::copy(&source, &target).map_err(|e| BenchError::file(&source, e))?;
+            // Windows copies its date too, and Cargo doesn't build again what is older than its last build.
+            let copied = std::fs::OpenOptions::new().write(true).open(&target);
+            copied.and_then(|f| f.set_modified(SystemTime::now())).map_err(|e| BenchError::file(&target, e))?;
         }
     }
     Ok(())
