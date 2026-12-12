@@ -116,6 +116,7 @@ pub fn view(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>) -> El {
     crate::questions::dialog(s, k, &mut layer);
     crate::views::skills::dialog(s, k, &mut layer);
     crate::views::machines::dialog(s, k, &mut layer);
+    crate::views::new_remote::dialog(s, k, &mut layer);
     crate::views::palette::dialog(s, k, &mut layer);
     crate::views::diagram::dialog(s, cx, k, &mut layer);
     crate::views::shot_compare::dialog(s, cx, k, &mut layer);
@@ -528,6 +529,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("skill-review", crate::skills::scene_review),
     ("machines", crate::machines::scene),
     ("machine-add", crate::machines::scene_add),
+    ("machine-new-session", crate::new_remote::scene),
     ("remote-session", crate::machines::scene_session),
     ("remote-provider-picker", crate::machines::scene_session_picker),
     ("sessions", crate::palette::sessions_scene),

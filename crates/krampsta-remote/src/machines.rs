@@ -13,10 +13,13 @@ use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use krampsta_agent::{MachineState, MachineStatus, Machines, Notifier, RemoteAct, RemoteSession, RemoteUpdate};
+use krampsta_agent::{
+    MachineAnswer, MachineState, MachineStatus, Machines, Notifier, RemoteAct, RemoteSession, RemoteUpdate,
+};
 use krampsta_core::SessionId;
 use serde::{Deserialize, Serialize};
 
+use crate::asks::Asks;
 use crate::follow::{Following, Runs};
 use crate::{ClientMsg, Model, ProtocolError, Provider, ServerMsg, SessionInfo, VERSION, encode, read};
 
@@ -200,6 +203,7 @@ struct Shared {
     version: AtomicU64,
     notify: Mutex<Option<Notifier>>,
     following: Mutex<Following>,
+    asks: Mutex<Asks>,
 }
 
 impl Shared {
@@ -211,6 +215,17 @@ impl Shared {
 
     fn following(&self) -> std::sync::MutexGuard<'_, Following> {
         self.following.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn asks(&self) -> std::sync::MutexGuard<'_, Asks> {
+        self.asks.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Sends the question `ask` makes; one that can't go now isn't waited for.
+    fn ask(&self, address: &str, ask: impl FnOnce(&mut Asks) -> (String, ClientMsg)) -> Result<(), String> {
+        // Kept before it goes: its answer may come at once.
+        let (id, message) = ask(&mut self.asks());
+        self.send(address, &message).inspect_err(|_| self.asks().unsent(&id))
     }
 
     /// Changes the machine at `address`, if it is still there, and wakes the window.
@@ -262,6 +277,7 @@ impl RemoteMachines {
             version: AtomicU64::new(0),
             notify: Mutex::new(None),
             following: Mutex::new(Following::default()),
+            asks: Mutex::new(Asks::default()),
         });
         let machines = RemoteMachines { shared, connector, file, slots: AtomicU64::new(0) };
         for text in saved.machines {
@@ -387,6 +403,18 @@ impl Machines for RemoteMachines {
         std::mem::take(&mut self.shared.following().updates)
     }
 
+    fn folders(&self, address: &str, path: &str) -> Result<(), String> {
+        self.shared.ask(address, |asks| asks.folders(address, path))
+    }
+
+    fn open(&self, address: &str, folder: &str) -> Result<(), String> {
+        self.shared.ask(address, |asks| asks.open(address, folder))
+    }
+
+    fn answers(&self) -> Vec<MachineAnswer> {
+        std::mem::take(&mut self.shared.asks().answers)
+    }
+
     fn models(&self, address: &str, provider: &str) -> Result<(), String> {
         let id = format!("{MODELS}{provider}");
         self.shared.send(address, &ClientMsg::Models { id, provider: provider.to_owned() })
@@ -424,6 +452,7 @@ fn follow(shared: &Shared, connector: &dyn Connector, c: &Connection<'_>) {
                 // The sessions followed there hear it too.
                 if let Some(why) = state.problem() {
                     shared.following().lost(&shown, why);
+                    shared.asks().lost(&shown, why);
                 }
                 state
             }
@@ -513,6 +542,10 @@ fn talk(
             }
             Ok(Some(ServerMsg::Error { id: None, message })) => return Ended::Refused(message),
             Ok(Some(message)) => {
+                let Some(message) = shared.asks().heard(message) else {
+                    shared.wake();
+                    continue;
+                };
                 if shared.following().heard(shown, c.runs, message) {
                     shared.wake();
                 }

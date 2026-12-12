@@ -19,6 +19,8 @@ use krampsta_remote::{
     WireStatus, check_version, encode,
 };
 
+use crate::folders::{self, expand, shown};
+
 /// Lines a client may have waiting before it is dropped.
 pub const CLIENT_QUEUE: usize = 256;
 
@@ -181,6 +183,10 @@ impl Hub {
             ClientMsg::Open { id, folder, title } => {
                 Some(answered(id.clone(), self.open(&folder, title), |session| ServerMsg::Opened { id, session }))
             }
+            ClientMsg::Folders { id, path } => {
+                self.list_folders(client, id, path);
+                None
+            }
             ClientMsg::Attach { id, session } => Some(self.attach(client, id, SessionId(session))),
             ClientMsg::Detach { session } => {
                 if let Some(c) = self.clients.get_mut(&client) {
@@ -269,6 +275,16 @@ impl Hub {
         self.sessions.insert(0, Live { session, pending: Vec::new() });
         self.broadcast_list();
         Ok(id.0)
+    }
+
+    /// Lists a folder for `client` on a thread of its own (a slow disk never holds the hub), and
+    /// answers from there. A client too far behind misses it, and is dropped at its next line.
+    fn list_folders(&self, client: ClientId, id: String, path: String) {
+        let Some(lines) = self.clients.get(&client).map(|c| c.lines.clone()) else { return };
+        std::thread::spawn(move || match encode(&folders::answer(id, &path)) {
+            Ok(line) => _ = lines.try_send(line),
+            Err(e) => crate::log::say(format_args!("a folder's listing couldn't be written: {e}")),
+        });
     }
 
     /// The tools of `folder`, opened the first time, and the folder as they resolved it.
@@ -642,15 +658,6 @@ fn proposes(event: &WireEvent, path: &str) -> bool {
     matches!(event, WireEvent::ChangeProposed { change, .. } if change.path == path)
 }
 
-/// `folder` with a leading `~` as the home folder.
-fn expand(folder: &str) -> PathBuf {
-    let rest = folder.strip_prefix("~/").or_else(|| (folder == "~").then_some(""));
-    match (rest, dirs::home_dir()) {
-        (Some(rest), Some(home)) => home.join(rest),
-        _ => PathBuf::from(folder),
-    }
-}
-
 /// A session id no session has: random, so one that is gone is never taken for another.
 fn fresh_id(taken: impl Fn(u64) -> bool) -> u64 {
     use std::hash::{BuildHasher, RandomState};
@@ -679,25 +686,9 @@ fn machine_name() -> String {
         .unwrap_or_else(|| "this machine".into())
 }
 
-/// `path` as a person reads it: without the `\\?\` Windows puts before a path it resolved.
-fn shown(path: &Path) -> String {
-    let text = path.to_string_lossy();
-    match text.strip_prefix(r"\\?\") {
-        Some(rest) if !rest.starts_with("UNC\\") => rest.to_owned(),
-        _ => text.into_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_resolved_windows_path_is_shown_plain() {
-        assert_eq!(shown(Path::new(r"\\?\C:\Users\ana\app")), r"C:\Users\ana\app");
-        assert_eq!(shown(Path::new(r"\\?\UNC\server\share")), r"\\?\UNC\server\share");
-        assert_eq!(shown(Path::new("/home/ana/app")), "/home/ana/app");
-    }
 
     #[test]
     fn a_folder_starting_with_a_tilde_is_in_the_home() {

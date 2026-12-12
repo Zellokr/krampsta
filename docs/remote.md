@@ -34,8 +34,8 @@ imágenes dentro). Los mensajes se distinguen por `type`; los eventos de una eje
 sequenceDiagram
   participant App as Krampsta
   participant Server as krampsta-server
-  App->>Server: {"type":"hello","version":1,"client":"Krampsta 0.1.0"}
-  Server-->>App: {"type":"hello","version":1,"server":"0.1.0","machine":"buildbox"}
+  App->>Server: {"type":"hello","version":2,"client":"Krampsta 0.1.0"}
+  Server-->>App: {"type":"hello","version":2,"server":"0.1.0","machine":"buildbox"}
   App->>Server: {"type":"list","id":"l1"}
   Server-->>App: {"type":"sessions","id":"l1","sessions":[…]}
   App->>Server: {"type":"open","id":"o1","folder":"~/code/app"}
@@ -59,6 +59,7 @@ sequenceDiagram
 | `hello` | `version`, `client` | `hello`, o `error` y cierra |
 | `list` | `id` | `sessions` |
 | `open` | `id`, `folder` (ruta de la otra máquina), `title?` | `opened` |
+| `folders` | `id`, `path` (entera, o desde `~`) | `folders`, o `error` si no se puede leer |
 | `attach` | `id`, `session` | `snapshot`, y luego sus `event` |
 | `detach` | `session` | — (el agente sigue) |
 | `prompt` | `id`, `session`, `text`, `images?`, `selection` {`provider`, `model?`, `effort?`}, `command?` | `started` {`run`} |
@@ -80,6 +81,7 @@ sequenceDiagram
 | `hello` | `version`, `server` (su versión), `machine` (su nombre) |
 | `sessions` | `id?`, `sessions`: [{`session`, `title`, `folder?`, `status`, `waiting?`, `preview?`}] |
 | `opened` | `id`, `session` |
+| `folders` | `id`, `path` (entera), `parent?`, `folders`: [{`name`, `path`}], `more` (las que no caben en la lista) |
 | `snapshot` | `id?`, `session` (la sesión entera), `pending` (lo que espera a la persona) |
 | `event` | `session`, `event` (uno de `AgentEvent`, por `kind`) |
 | `started` | `id`, `run` |
@@ -141,6 +143,8 @@ Lo que hace con cada mensaje:
   no dice cuál; si a ese proveedor le falta la clave en esa máquina, lo dice), añade el mensaje a
   la sesión y arranca la ejecución con las herramientas de su carpeta, como la ventana. Con
   `command`, el texto es un comando del usuario (no pregunta, porque lo escribió él).
+- **`folders`**: lee la carpeta en un hilo aparte (`folders.rs`; un disco lento no para el servidor)
+  y manda hasta 300 carpetas por nombre, sin archivos ni ocultas.
 - **`models`**: pide la lista al catálogo de esa máquina en el `AgentHost` (sin esperar en su
   hilo) y la manda, con los esfuerzos de cada modelo, a todos los que la pidieron mientras
   llegaba; si no se puede leer, `error` con el motivo.
@@ -159,7 +163,7 @@ Lo que hace con cada mensaje:
 Probarlo a mano, en una carpeta de prueba:
 
 ```sh
-printf '%s\n' '{"type":"hello","version":1,"client":"a mano"}' '{"type":"list","id":"l"}' \
+printf '%s\n' '{"type":"hello","version":2,"client":"a mano"}' '{"type":"list","id":"l"}' \
   | krampsta-server stdio --data /tmp/krampsta-server
 ```
 
@@ -206,6 +210,17 @@ este ordenador ni con las de otra máquina. No se guarda en el historial de aqu�
 workspaces, la búsqueda, `Ctrl+Shift+O` o «Agents». Lo que sólo se puede hacer con una sesión de
 aquí (bifurcar, volver atrás, resumir, renombrar) lo dice en vez de hacerlo, y aún no se pueden
 mandar imágenes.
+
+## Una sesión nueva en otra máquina
+
+El «+» de una máquina conectada abre un diálogo (`krampsta-ui/src/new_remote.rs`) con una ruta de
+allí y las carpetas que hay en ella, que esa máquina lista (`folders`): pulsar una entra en ella, la
+flecha sale, y una ruta se puede escribir (Enter va a ella y, si ya está allí, empieza). Se abre en
+la carpeta de la última sesión de esa máquina, o en su `~` si no hay o ya no existe. «Start
+session» pide la sesión (`open`), que se abre en una pestaña. Las preguntas a una máquina, no a una
+sesión, las lleva `krampsta-remote/src/asks.rs`: cada una se contesta una vez, y si la conexión se
+corta antes, falla con su motivo. Cerrar el diálogo mientras empieza no la deshace: queda en la
+lista de su máquina.
 
 ## El proveedor y el modelo de otra máquina
 

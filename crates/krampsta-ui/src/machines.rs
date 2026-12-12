@@ -23,6 +23,8 @@ pub struct MachineList {
     pub folded: HashSet<String>,
     /// The dialog that adds one; `None`: closed.
     pub adding: Option<AddMachine>,
+    /// The dialog that starts a session on one; `None`: closed.
+    pub starting: Option<crate::new_remote::NewRemote>,
     /// Where an edit lands if the dialog closed under it (it never shows).
     pub(crate) spare: TextEdit,
 }

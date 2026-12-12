@@ -7,6 +7,7 @@
 //! to `krampsta-server stdio`, a local socket. The client speaks first ([`ClientMsg::Hello`]);
 //! both sides check [`VERSION`].
 
+mod asks;
 mod follow;
 pub mod machines;
 mod messages;
@@ -14,7 +15,7 @@ mod wire;
 
 use std::io::BufRead;
 
-pub use messages::{ClientMsg, Decision, Kind, Level, Model, Provider, Selection, ServerMsg, SessionInfo};
+pub use messages::{ClientMsg, Decision, Folder, Kind, Level, Model, Provider, Selection, ServerMsg, SessionInfo};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 pub use wire::{
@@ -24,7 +25,7 @@ pub use wire::{
 
 /// The protocol's version: bumped when a side of an older one couldn't read a message.
 /// Adding an optional field or a message the other side may ignore doesn't bump it.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// The longest line read: a session's snapshot carries its images inline.
 pub const MAX_LINE: usize = 64 * 1024 * 1024;
@@ -241,6 +242,9 @@ mod tests {
     fn another_version_says_which_to_update() {
         assert!(check_version(VERSION).is_ok());
         let error = check_version(VERSION + 1).unwrap_err().to_string();
-        assert!(error.contains("version 2") && error.contains("update the older one"), "{error}");
+        assert!(
+            error.contains(&format!("version {}", VERSION + 1)) && error.contains("update the older one"),
+            "{error}"
+        );
     }
 }

@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use common::SCRIPT;
 use krampsta_agent::{
-    Decision, MOCK_PROVIDER, Machines, MemoryStore, REMOTE_IDS, RemoteAct, RemoteUpdate, RemoteWhat, is_remote,
+    Decision, MOCK_PROVIDER, MachineSaid, Machines, MemoryStore, REMOTE_IDS, RemoteAct, RemoteUpdate, RemoteWhat,
+    is_remote,
 };
 use krampsta_core::{AgentEvent, MessageRole};
 use krampsta_remote::machines::{Address, Connector, Control, Link, RemoteMachines};
@@ -146,4 +147,51 @@ fn a_session_there_is_followed_asked_and_answered_from_here() {
 
     machines.detach(here);
     assert!(machines.act(here, RemoteAct::Cancel).is_err(), "no longer followed");
+}
+
+/// The next answer of `machines`.
+fn answer(machines: &RemoteMachines) -> MachineSaid {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(answer) = machines.answers().into_iter().next() {
+            assert_eq!(answer.address, "box");
+            return answer.what;
+        }
+        assert!(Instant::now() < deadline, "no answer came");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_session_starts_there_in_a_folder_found_from_here() {
+    let (dir, project) = common::start(Arc::new(MemoryStore::new()));
+    std::fs::create_dir(project.path().join("api")).unwrap();
+    let machines = RemoteMachines::open(None, Arc::new(Endpoint(dir.path().to_path_buf()))).unwrap();
+    machines.add("box").unwrap();
+    let root = project.path().to_string_lossy().into_owned();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while machines.folders("box", &root).is_err() {
+        assert!(Instant::now() < deadline, "never connected");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let MachineSaid::Folders { path, listed: Ok(listed) } = answer(&machines) else { panic!("not listed") };
+    assert_eq!((path.as_str(), listed.path.as_str()), (root.as_str(), root.as_str()));
+    assert!(listed.parent.is_some());
+    let [(name, api)] = &listed.folders[..] else { panic!("{:?}", listed.folders) };
+    assert_eq!(name, "api");
+
+    machines.open("box", api).unwrap();
+    let MachineSaid::Opened { session: Ok(there), .. } = answer(&machines) else { panic!("not opened") };
+    let listed = || machines.statuses()[0].sessions.iter().any(|s| s.id == there);
+    while !listed() {
+        assert!(Instant::now() < deadline, "never listed");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    machines.open("box", &format!("{api}-gone")).unwrap();
+    let said = answer(&machines);
+    assert!(
+        matches!(&said, MachineSaid::Opened { session: Err(why), .. } if why.contains("isn't a folder")),
+        "{said:?}"
+    );
 }

@@ -653,6 +653,7 @@ impl KrampstaApp {
         changed |= self.land_images();
         changed |= self.land_servers();
         changed |= self.land_machines();
+        changed |= self.land_machine_answers();
         changed |= self.land_browser();
         changed |= self.land_terminal();
         // Runs that ended, for their queues, once every event has landed.

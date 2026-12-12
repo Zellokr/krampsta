@@ -4,6 +4,7 @@
 
 pub mod bridge;
 pub mod endpoint;
+mod folders;
 pub mod hub;
 pub mod log;
 

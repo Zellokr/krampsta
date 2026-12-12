@@ -53,6 +53,7 @@ pub mod md_media;
 pub mod mentions;
 pub mod menus;
 pub mod module_graph;
+pub mod new_remote;
 pub mod pace;
 pub mod palette;
 pub mod panes;

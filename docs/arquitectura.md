@@ -184,6 +184,8 @@ lee aquí la sección de lo que vayas a tocar.
   seguidas (`attach`, `act`, `drain` del contrato), con ids de aquí (`REMOTE_IDS` en adelante; las
   ejecuciones de cada máquina en un rango propio, `Runs`) y lo que se pregunta por `id`; cada
   conexión las vuelve a seguir al abrirse, y lo que se manda pasa por un hilo escritor con su cola.
+  `asks.rs`: lo que se pregunta a la máquina misma (sus carpetas, una sesión nueva), contestado una
+  vez por ella o por el corte de la conexión.
   No depende de Rune.
 - `crates/krampsta-server` — el binario `krampsta-server` (`docs/remote.md`): `hub.rs` (`Hub`, el
   dueño de las sesiones en un hilo, que recibe `Input` en orden: mensajes, conexiones y avisos del
@@ -362,7 +364,9 @@ lee aquí la sección de lo que vayas a tocar.
     (`land_event`: cómo cae un evento de un agente, de aquí o de otra máquina, y `Landing`, lo que
     deja a `pump`). `remote_engine.rs` (`MachineEngines`: el `EngineChoice` de cada máquina, sobre
     sus proveedores, y `At`, de quién son los que muestra un selector: el composer de una sesión
-    de otra máquina elige entre los de esa). Cada acción sobre una sesión (enviar, parar,
+    de otra máquina elige entre los de esa). `new_remote.rs` (`NewRemote`, con su vista: el diálogo
+    que busca una carpeta de otra máquina y empieza una sesión en ella). Cada acción sobre una
+    sesión (enviar, parar,
     aprobar, responder, yolo, steer) mira `is_remote` y va al `AgentHost` o a su máquina.
   - `center.rs` (`Center`: qué ocupa el centro, la conversación, «Agents» o el mapa) y
     `repo_map.rs` (el árbol de tamaños del mapa del repositorio, rehecho en `land_files` con los

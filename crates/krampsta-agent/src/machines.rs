@@ -140,12 +140,60 @@ pub trait Machines: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// Asks the machine at `address` for the folders in `path` (`~` is its home). They come by
+    /// [`answers`](Self::answers). Err: why it can't be asked now (not connected).
+    fn folders(&self, address: &str, path: &str) -> Result<(), String> {
+        let _ = path;
+        Err(format!("{address}'s folders can't be listed here"))
+    }
+
+    /// Asks the machine at `address` to start a session in its `folder`. It comes by
+    /// [`answers`](Self::answers). Err: why it can't be asked now (not connected).
+    fn open(&self, address: &str, folder: &str) -> Result<(), String> {
+        let _ = folder;
+        Err(format!("{address} can't start sessions from here"))
+    }
+
+    /// What the machines answered to [`folders`](Self::folders) and [`open`](Self::open),
+    /// since the last call.
+    fn answers(&self) -> Vec<MachineAnswer> {
+        Vec::new()
+    }
+
     /// Asks the machine at `address` for the models of its `provider`: they come in its
     /// [`MachineStatus::models`]. Err: why it can't be asked now (not connected).
     fn models(&self, address: &str, provider: &str) -> Result<(), String> {
         let _ = provider;
         Err(format!("{address}'s models can't be listed here"))
     }
+}
+
+/// A folder of another machine, as that machine writes its paths.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteFolder {
+    /// Whole, from its root.
+    pub path: String,
+    /// The folder it is in; `None` for a root.
+    pub parent: Option<String>,
+    /// The folders in it, by name: name and whole path. Hidden ones are left out.
+    pub folders: Vec<(String, String)>,
+    /// How many more it has than `folders` lists.
+    pub more: usize,
+}
+
+/// What the machine at `address` answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MachineAnswer {
+    pub address: String,
+    pub what: MachineSaid,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MachineSaid {
+    /// The folders in `path`, as it was asked; or why they can't be listed.
+    Folders { path: String, listed: Result<RemoteFolder, String> },
+    /// The session started in `folder`, as it was asked: its id there; or why none was.
+    Opened { folder: String, session: Result<u64, String> },
 }
 
 /// The ids of the sessions and runs of other machines start here, so they never meet this
@@ -238,6 +286,11 @@ pub struct FixedMachines {
     updates: Mutex<Vec<RemoteUpdate>>,
     /// The model lists asked for: machine and provider, in order.
     models_asked: Mutex<Vec<(String, String)>>,
+    /// The folders listed and the sessions asked for: machine and path, in order.
+    folders_asked: Mutex<Vec<(String, String)>>,
+    opens_asked: Mutex<Vec<(String, String)>>,
+    /// What `answers` gives next.
+    answers: Mutex<Vec<MachineAnswer>>,
 }
 
 impl FixedMachines {
@@ -260,6 +313,21 @@ impl FixedMachines {
     /// The model lists asked for (machine, provider), in order, taken.
     pub fn take_models_asked(&self) -> Vec<(String, String)> {
         std::mem::take(&mut *lock(&self.models_asked))
+    }
+
+    /// The folders asked for (machine, path), in order, taken.
+    pub fn take_folders_asked(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut *lock(&self.folders_asked))
+    }
+
+    /// The sessions asked for (machine, folder), in order, taken.
+    pub fn take_opens_asked(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut *lock(&self.opens_asked))
+    }
+
+    /// What `answers` gives next, as if a machine sent it.
+    pub fn answer(&self, address: &str, what: MachineSaid) {
+        lock(&self.answers).push(MachineAnswer { address: address.to_owned(), what });
     }
 
     /// Sets what a machine says of its `provider`'s models, as if it answered.
@@ -333,6 +401,22 @@ impl Machines for FixedMachines {
 
     fn drain(&self) -> Vec<RemoteUpdate> {
         std::mem::take(&mut *lock(&self.updates))
+    }
+
+    /// Notes it (the answer is what [`FixedMachines::answer`] is given).
+    fn folders(&self, address: &str, path: &str) -> Result<(), String> {
+        lock(&self.folders_asked).push((address.to_owned(), path.to_owned()));
+        Ok(())
+    }
+
+    /// Notes it, as `folders`.
+    fn open(&self, address: &str, folder: &str) -> Result<(), String> {
+        lock(&self.opens_asked).push((address.to_owned(), folder.to_owned()));
+        Ok(())
+    }
+
+    fn answers(&self) -> Vec<MachineAnswer> {
+        std::mem::take(&mut *lock(&self.answers))
     }
 
     /// Notes it (the answer is what [`FixedMachines::set_models`] sets).

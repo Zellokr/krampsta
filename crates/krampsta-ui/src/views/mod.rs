@@ -15,6 +15,7 @@ pub mod machines;
 pub mod map_replay;
 pub mod mcp;
 pub mod module_graph;
+pub mod new_remote;
 pub mod palette;
 pub mod rail;
 pub mod repo_map;

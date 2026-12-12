@@ -80,6 +80,18 @@ fn machine(s: &KrampstaApp, m: &Machine, k: &Kit) -> El {
     if let Some(status) = status(m, k) {
         heading = heading.status(status);
     }
+    if matches!(m.status.state, MachineState::Connected { .. }) {
+        let there = address.clone();
+        let new = IconButton::new(&icons::PLUS)
+            .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Small)
+            .label(format!("New session on {}", m.status.name()))
+            .help(format!("New session on {}", m.status.name()))
+            .on_press(move |s: &mut KrampstaApp| s.open_new_remote(&there))
+            .build(k)
+            .key(keys::machine_new(&address));
+        heading = heading.trailing(new);
+    }
     let heading = heading.build(k).key(keys::machine(&address)).grow(1.0).min_w(0.0);
     let mut block = col()
         .role("group")

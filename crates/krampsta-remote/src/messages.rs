@@ -24,6 +24,9 @@ pub enum ClientMsg {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
     },
+    /// The folders in `path`, a folder of the server's machine (`~` works), to choose one for a
+    /// session. Answered with [`ServerMsg::Folders`], or `error` if it can't be read.
+    Folders { id: String, path: String },
     /// Follows `session`: answered with [`ServerMsg::Snapshot`], then each of its events.
     Attach { id: String, session: u64 },
     /// Stops following `session`. Its agent goes on.
@@ -136,6 +139,17 @@ pub enum ServerMsg {
         id: String,
         session: u64,
     },
+    /// The folders in `path` (as that machine writes it, whole), by name, without the hidden
+    /// ones. `parent` holds `path`, unless it is a root; `more` are left out of a long list.
+    Folders {
+        id: String,
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent: Option<String>,
+        folders: Vec<Folder>,
+        #[serde(default)]
+        more: usize,
+    },
     /// A session whole: for the client that attached (with its `id`), then its events; and, with
     /// no `id`, to every client attached when it takes a message (`prompt`), which no event says.
     Snapshot {
@@ -178,6 +192,14 @@ pub enum ServerMsg {
         id: Option<String>,
         message: String,
     },
+}
+
+/// A folder of the server's machine.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Folder {
+    pub name: String,
+    /// Whole, as that machine writes it: what `open` and `folders` take.
+    pub path: String,
 }
 
 /// One session in the server's list.

@@ -739,6 +739,29 @@ pub fn machine(address: &str) -> String {
     format!("krampsta-machine-{address}")
 }
 
+/// Starts a session on a machine, from its row in the sidebar, by the machine's address.
+pub fn machine_new(address: &str) -> String {
+    format!("krampsta-machine-new-{address}")
+}
+
+/// The dialog that starts a session on another machine (`views/new_remote.rs`).
+pub const NEW_REMOTE_DIALOG: &str = "krampsta-new-remote-dialog";
+pub const NEW_REMOTE_PATH: &str = "krampsta-new-remote-path";
+pub const NEW_REMOTE_UP: &str = "krampsta-new-remote-up";
+pub const NEW_REMOTE_START: &str = "krampsta-new-remote-start";
+pub const NEW_REMOTE_CANCEL: &str = "krampsta-new-remote-cancel";
+pub const NEW_REMOTE_ERROR: &str = "krampsta-new-remote-error";
+
+/// The list of the folders in `path`.
+pub fn new_remote_list(path: &str) -> String {
+    format!("krampsta-new-remote-list-{path}")
+}
+
+/// The folder `path` of that list.
+pub fn new_remote_folder(path: &str) -> String {
+    format!("krampsta-new-remote-folder-{path}")
+}
+
 /// A session of a machine, by the machine's address and the session's id there.
 pub fn remote_session(address: &str, id: u64) -> String {
     format!("krampsta-remote-session-{address}-{id}")

@@ -56,8 +56,8 @@ pub use host::{
     RepoDiffList, Restored, SkillAnswer, TitleAnswer, Written,
 };
 pub use machines::{
-    FixedMachines, MachineState, MachineStatus, Machines, REMOTE_IDS, RemoteAct, RemoteModel, RemoteSession,
-    RemoteUpdate, RemoteWhat, is_remote,
+    FixedMachines, MachineAnswer, MachineSaid, MachineState, MachineStatus, Machines, REMOTE_IDS, RemoteAct,
+    RemoteFolder, RemoteModel, RemoteSession, RemoteUpdate, RemoteWhat, is_remote,
 };
 pub use mock::MockAgent;
 pub use mock::MockConfig;
