@@ -124,7 +124,10 @@ impl AgentEngine for ResponsesEngine {
                 }
                 let req = req.body(body);
                 let mut step = Step::default();
-                http::stream_sse(req, &ctx, |event| on_event(&event, &ctx, &mut step, &mut paragraphs)).await?;
+                let result =
+                    http::stream_sse(req, &ctx, |event| on_event(&event, &ctx, &mut step, &mut paragraphs)).await;
+                ctx.usage(step.usage);
+                result?;
 
                 if step.calls.is_empty() {
                     return Ok(());
@@ -157,6 +160,7 @@ impl AgentEngine for ResponsesEngine {
 struct Step {
     items: Vec<Value>,
     calls: Vec<WireCall>,
+    usage: Usage,
     /// The call whose arguments are arriving.
     writing: Option<Writing>,
 }
@@ -376,6 +380,10 @@ fn on_event(
         .map_err(|e| AgentError::Provider(format!("the provider sent an event Krampsta could not read ({e})")))?;
     let kind = v["type"].as_str().unwrap_or(event.event.as_str());
     trace(kind, &v);
+    let response = &v["response"];
+    if response["usage"].is_object() {
+        step.usage = usage(response);
+    }
     match kind {
         "response.output_text.delta" => {
             if let Some(text) = v["delta"].as_str().filter(|t| !t.is_empty()) {
@@ -425,13 +433,14 @@ fn on_event(
             }
             Ok(Flow::Continue)
         }
-        "response.completed" => {
-            ctx.usage(usage(&v["response"]));
-            Ok(Flow::Done)
-        }
-        "response.failed" | "response.incomplete" => {
-            let response = &v["response"];
-            ctx.usage(usage(response));
+        "response.completed" | "response.failed" | "response.incomplete" => {
+            if kind == "response.completed"
+                && response["status"].as_str().is_none_or(|status| status == "completed")
+                && response["incomplete_details"].is_null()
+                && !step.items.iter().any(|item| item["status"] == "incomplete")
+            {
+                return Ok(Flow::Done);
+            }
             let why = response["error"]["message"]
                 .as_str()
                 .or_else(|| response["incomplete_details"]["reason"].as_str())
@@ -446,7 +455,7 @@ fn on_event(
     }
 }
 
-/// The tokens a finished response counted (`usage.input_tokens`, `usage.output_tokens`), and how
+/// The tokens a response counted (`usage.input_tokens`, `usage.output_tokens`), and how
 /// many of its input came from the cache (`usage.input_tokens_details.cached_tokens`).
 fn usage(response: &Value) -> Usage {
     let usage = &response["usage"];

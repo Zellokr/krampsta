@@ -339,6 +339,7 @@ struct Step {
     open: Option<(Value, String)>,
     /// That `tool_use` block, as the UI is told of it.
     writing: Option<Writing>,
+    truncated_input: bool,
     stop_reason: Option<String>,
     refusal: Option<String>,
     usage: Usage,
@@ -371,6 +372,7 @@ impl Step {
             Some("model_context_window_exceeded") => Err(AgentError::Provider(
                 "the conversation no longer fits the model's context; start a new session".into(),
             )),
+            _ if self.truncated_input => Err(steps::cut_arguments()),
             _ => Ok(()),
         }
     }
@@ -378,11 +380,14 @@ impl Step {
     fn close_block(&mut self) {
         let Some((mut block, input)) = self.open.take() else { return };
         if block["type"] == "tool_use" {
-            // Input that doesn't parse (cut short) goes as an empty object: the tool says it's wrong.
             block["input"] = if input.trim().is_empty() {
                 json!({})
             } else {
-                serde_json::from_str(&input).unwrap_or_else(|_| json!({}))
+                serde_json::from_str(&input).unwrap_or_else(|error| {
+                    // Wait for message_delta's usage and stop reason before failing the step.
+                    self.truncated_input |= error.is_eof();
+                    json!({})
+                })
             };
         }
         self.blocks.push(block);

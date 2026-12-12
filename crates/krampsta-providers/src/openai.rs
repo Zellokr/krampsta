@@ -241,7 +241,11 @@ impl OpenAiEngine {
         let result = http::stream_sse(req, ctx, |event| on_event(&event, ctx, &mut step, paragraphs)).await;
         // Tokens a request read are spent even when it fails or is stopped after the count.
         ctx.usage(step.counted.usage());
-        result.map(|()| step)
+        result?;
+        if let Some(reason) = step.interrupted {
+            return Err(AgentError::Provider(reason.into()));
+        }
+        Ok(step)
     }
 }
 
@@ -254,6 +258,8 @@ struct Step {
     /// The last of `calls` to grow, by its place, as the UI is told of it.
     writing: Option<(usize, Writing)>,
     counted: Counted,
+    /// Keep reading through `[DONE]`: the usage chunk can follow the finish reason.
+    interrupted: Option<&'static str>,
 }
 
 /// A tool call as its pieces arrive: the id and name first, the arguments in fragments.
@@ -360,6 +366,11 @@ fn on_event(
         counted.timings = Some(Usage::new(t.prompt_n.saturating_add(t.cache_n), t.predicted_n).with_cached(t.cache_n));
     }
     for choice in chunk.choices {
+        match choice.finish_reason.as_deref() {
+            Some("length") => step.interrupted = Some("the reply reached the token limit before it finished"),
+            Some("content_filter") => step.interrupted = Some("the provider's content filter stopped the reply"),
+            _ => {}
+        }
         let Delta { content, reasoning_content, reasoning, tool_calls } = choice.delta;
         if let Some(thought) = reasoning_content.or(reasoning).filter(|t| !t.is_empty()) {
             ctx.reasoning(thought);
@@ -603,6 +614,7 @@ struct Timings {
 
 #[derive(Deserialize)]
 struct Choice {
+    finish_reason: Option<String>,
     #[serde(default)]
     delta: Delta,
 }

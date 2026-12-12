@@ -111,8 +111,20 @@ pub fn too_many_steps() -> AgentError {
     ))
 }
 
+pub fn cut_arguments() -> AgentError {
+    AgentError::Provider("the provider cut off the tool's arguments".into())
+}
+
 /// Runs one step's calls at the same time (they only read), their results in the calls' order.
 pub async fn run_calls(ctx: &RunContext, calls: &[ToolCall]) -> Result<Vec<ToolResult>, AgentError> {
+    // Check the whole batch before starting any call. Leave empty arguments and other
+    // validation errors to the tools, as before.
+    for call in calls {
+        let args = call.arguments.trim();
+        if !args.is_empty() && serde_json::from_str::<serde::de::IgnoredAny>(args).is_err_and(|e| e.is_eof()) {
+            return Err(cut_arguments());
+        }
+    }
     try_join_all(calls.iter().cloned().map(|call| ctx.run_tool(call))).await
 }
 

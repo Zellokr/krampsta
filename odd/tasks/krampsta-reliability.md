@@ -1,0 +1,15 @@
+# Fiabilidad de Krampsta
+Base c92911b · fix/krampsta-reliability · previsión 500 líneas, cortes por tarea, ask-on-risk.
+## Specs
+S1 «arreglalo» — BUG-01: no finalizar con éxito ni ejecutar herramientas ante EOF prematuro, truncamiento o filtrado. Mantener texto parcial, uso y finalizaciones válidas.
+S2 «arreglalo» — BUG-02 y BUG-03: al rebobinar, no recuperar mensajes descartados tras reiniciar ni reutilizar imágenes antiguas al sustituir un turno. Conservar otras sesiones.
+S3 «arreglalo» — BUG-04: entregar éxitos y errores de commit y cambio de rama al workspace propietario aunque esté inactivo, sin alterar el visible.
+S4 «arreglalo» — BUG-05: conservar is_error de resultados de herramientas en historial Anthropic.
+## Tasks
+T1 S1 worker · pendiente · commit: —
+T2 S2 worker · pendiente · commit: —
+T3 S3 worker · pendiente · commit: —
+T4 S4 worker · pendiente · commit: —
+## Log
+L1 arreglalo
+L2 Referencia: los cinco fallos de la auditoría anterior. Pruebas de regresión antes de corregir; verificar los comandos de AGENTS.md al cierre.

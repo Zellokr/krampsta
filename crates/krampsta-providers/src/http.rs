@@ -51,7 +51,7 @@ impl From<HttpError> for AgentError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flow {
     Continue,
-    /// The stream said it is finished (`data: [DONE]`); stop reading.
+    /// The provider sent its terminal event (e.g. `data: [DONE]`); stop reading.
     Done,
 }
 
@@ -65,9 +65,9 @@ pub fn client() -> Result<reqwest::Client, HttpError> {
         .map_err(|e| HttpError::Client(chain(&e)))
 }
 
-/// Sends `request`, then feeds each SSE event of the reply to `on_event` until the body ends,
-/// the handler returns [`Flow::Done`], or the run is cancelled. Cancelling drops the response,
-/// which closes the connection: the provider stops generating.
+/// Feeds each SSE event to `on_event`. Only [`Flow::Done`] completes a reply: even a clean
+/// HTTP EOF can leave the model's answer or tool calls unfinished. Cancelling drops the
+/// response, which closes the connection: the provider stops generating.
 pub async fn stream_sse(
     request: reqwest::RequestBuilder,
     ctx: &RunContext,
@@ -109,7 +109,7 @@ async fn stream_into(
             }
         }
     }
-    Ok(())
+    Err(AgentError::Provider("the provider closed the stream before the reply finished".into()))
 }
 
 /// `KRAMPSTA_RECORD_SSE=<folder>`: a development mode that saves every streamed reply byte for

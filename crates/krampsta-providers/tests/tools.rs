@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use krampsta_agent::{AgentEngine, AgentHost, Call, RunRequest, ToolOutput, ToolSpec, Toolbox};
 use krampsta_core::{AgentEvent, Message, MessageId, SessionId, Usage};
 use krampsta_providers::access::StaticAccess;
-use krampsta_providers::{OpenAiConfig, OpenAiEngine, ResponsesEngine};
+use krampsta_providers::{AnthropicEngine, OpenAiConfig, OpenAiEngine, ResponsesEngine};
 use serde_json::{Value, json};
 
 /// Answers `replies.len()` requests, one per connection, each with the next stream; hands out
@@ -147,6 +147,192 @@ fn results(events: &[AgentEvent]) -> Vec<(String, String, bool)> {
 
 fn sse(events: &[Value]) -> String {
     events.iter().map(|e| format!("data: {e}\n\n")).collect()
+}
+
+const EOF: &str = "the provider closed the stream before the reply finished";
+const PARTIAL: &str = "Let me check.";
+
+fn assert_reply(events: &[AgentEvent]) {
+    assert_eq!(text(events), PARTIAL);
+    let usage: Vec<_> = events
+        .iter()
+        .filter_map(|e| if let AgentEvent::Usage { usage, .. } = e { Some(*usage) } else { None })
+        .collect();
+    assert_eq!(usage, [Usage::new(30, 12)]);
+}
+
+fn assert_incomplete(events: &[AgentEvent], reason: &str) {
+    assert_reply(events);
+    for event in events {
+        assert!(
+            !matches!(
+                event,
+                AgentEvent::Completed { .. } | AgentEvent::ToolCallStarted { .. } | AgentEvent::ToolCallFinished { .. }
+            ),
+            "{events:?}"
+        );
+    }
+    let Some(AgentEvent::Failed { error, .. }) = events.last() else { panic!("{events:?}") };
+    assert_eq!(error, &format!("provider error: {reason}"));
+}
+
+fn chat_reply(reason: Option<&str>, arguments: Option<&str>) -> String {
+    let calls = arguments.map(|args| json!([{"id": "c", "function": {"name": "echo", "arguments": args}}]));
+    sse(&[
+        json!({"choices": [{"delta": {"content": PARTIAL, "tool_calls": calls}, "finish_reason": reason}]}),
+        // The usage may arrive after the finish reason.
+        json!({"choices": [], "usage": {"prompt_tokens": 30, "completion_tokens": 12}}),
+    ])
+}
+
+fn chat(reply: String) -> Vec<AgentEvent> {
+    let (url, _) = serve(vec![reply]);
+    let config = OpenAiConfig { base_url: url, api_key: None, model: "m".into() };
+    run(Arc::new(OpenAiEngine::new(config).unwrap()))
+}
+
+#[test]
+fn chat_eof_is_not_done_even_with_a_call_ready() {
+    assert_incomplete(&chat(chat_reply(None, Some("{}"))), EOF);
+}
+
+#[test]
+fn chat_eof_after_text_is_not_success() {
+    assert_incomplete(&chat(chat_reply(None, None)), EOF);
+}
+
+#[test]
+fn chat_length_fails_before_tools_and_keeps_the_final_usage() {
+    let events = chat(chat_reply(Some("length"), Some("{}")) + "data: [DONE]\n\n");
+    assert_incomplete(&events, "the reply reached the token limit before it finished");
+}
+
+#[test]
+fn chat_content_filter_fails_even_with_done() {
+    let events = chat(chat_reply(Some("content_filter"), Some("{}")) + "data: [DONE]\n\n");
+    assert_incomplete(&events, "the provider's content filter stopped the reply");
+}
+
+#[test]
+fn chat_done_works_with_or_without_a_finish_reason() {
+    for reason in [None, Some("stop")] {
+        let events = chat(chat_reply(reason, None) + "data: [DONE]\n\n");
+        assert_reply(&events);
+        assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
+    }
+}
+
+fn responses(arguments: Option<&str>, end: impl IntoIterator<Item = Value>) -> Vec<AgentEvent> {
+    let mut stream = vec![
+        json!({"type": "response.in_progress", "response": {"usage": {"input_tokens": 30, "output_tokens": 12}}}),
+        json!({"type": "response.output_text.delta", "delta": PARTIAL}),
+    ];
+    if let Some(args) = arguments {
+        stream.push(json!({"type": "response.output_item.done", "item": {
+            "type": "function_call", "call_id": "c", "name": "echo", "arguments": args
+        }}));
+    }
+    stream.extend(end);
+    let (url, _) = serve(vec![sse(&stream)]);
+    let access = Arc::new(StaticAccess::new(&url, None).unwrap());
+    run(Arc::new(ResponsesEngine::new(access, "m", reqwest::Client::new(), "ChatGPT")))
+}
+
+#[test]
+fn responses_eof_after_an_output_item_is_not_response_completed() {
+    assert_incomplete(&responses(Some("{}"), None), EOF);
+    assert_incomplete(&responses(None, None), EOF);
+}
+
+#[test]
+fn responses_incomplete_keeps_the_reason_and_counts_usage_only_once() {
+    for kind in ["response.incomplete", "response.completed"] {
+        let end = json!({"type": kind, "response": {
+            "status": "incomplete", "incomplete_details": {"reason": "content_filter"},
+            "usage": {"input_tokens": 30, "output_tokens": 12}
+        }});
+        assert_incomplete(&responses(Some("{}"), Some(end)), "content_filter");
+    }
+}
+
+#[test]
+fn responses_an_incomplete_item_blocks_the_whole_batch() {
+    let end = [
+        json!({"type": "response.output_item.done", "item": {
+            "type": "function_call", "status": "incomplete", "call_id": "d", "name": "echo", "arguments": "{}"
+        }}),
+        json!({"type": "response.completed", "response": {"status": "completed"}}),
+    ];
+    assert_incomplete(&responses(Some("{}"), end), "the provider stopped the reply");
+}
+
+#[test]
+fn responses_completed_needs_no_done_marker() {
+    let events = responses(None, Some(json!({"type": "response.completed", "response": {"status": "completed"}})));
+    assert_reply(&events);
+    assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
+}
+
+fn anthropic(arguments: Option<&str>, reason: &str, stopped: bool) -> Vec<AgentEvent> {
+    let mut stream = vec![
+        json!({"type": "message_start", "message": {"usage": {"input_tokens": 30}}}),
+        json!({"type": "content_block_start", "content_block": {"type": "text"}}),
+        json!({"type": "content_block_delta", "delta": {"type": "text_delta", "text": PARTIAL}}),
+        json!({"type": "content_block_stop"}),
+    ];
+    if let Some(args) = arguments {
+        stream.extend([
+            json!({"type": "content_block_start", "content_block": {"type": "tool_use", "id": "c", "name": "echo"}}),
+            json!({"type": "content_block_delta", "delta": {"type": "input_json_delta", "partial_json": args}}),
+            json!({"type": "content_block_stop"}),
+        ]);
+    }
+    stream.push(json!({"type": "message_delta", "delta": {"stop_reason": reason}, "usage": {"output_tokens": 12}}));
+    if stopped {
+        stream.push(json!({"type": "message_stop"}));
+    }
+    let (url, _) = serve(vec![sse(&stream)]);
+    let engine = AnthropicEngine::new(&url, "k", "m", reqwest::Client::new(), "Anthropic").unwrap();
+    run(Arc::new(engine))
+}
+
+#[test]
+fn anthropic_eof_after_message_delta_is_not_message_stop() {
+    assert_incomplete(&anthropic(Some("{}"), "tool_use", false), EOF);
+    assert_incomplete(&anthropic(None, "end_turn", false), EOF);
+}
+
+#[test]
+fn anthropic_refusal_and_token_limit_still_prevent_calls() {
+    assert_incomplete(&anthropic(Some("{}"), "refusal", true), "Claude declined this request");
+    assert_incomplete(
+        &anthropic(Some("{}"), "max_tokens", true),
+        "the reply reached the 64000-token limit before it finished; ask for less at a time",
+    );
+}
+
+#[test]
+fn anthropic_message_stop_completes_the_turn() {
+    let events = anthropic(None, "end_turn", true);
+    assert_reply(&events);
+    assert!(matches!(events.last(), Some(AgentEvent::Completed { .. })), "{events:?}");
+}
+
+#[test]
+fn chat_rejects_truncated_arguments_even_with_done() {
+    let events = chat(chat_reply(Some("tool_calls"), Some("{\"x\":")) + "data: [DONE]\n\n");
+    assert_incomplete(&events, "the provider cut off the tool's arguments");
+}
+
+#[test]
+fn responses_rejects_truncated_arguments_even_with_response_completed() {
+    let end = json!({"type": "response.completed", "response": {"status": "completed"}});
+    assert_incomplete(&responses(Some("{\"x\":"), Some(end)), "the provider cut off the tool's arguments");
+}
+
+#[test]
+fn anthropic_rejects_truncated_arguments_even_with_message_stop() {
+    assert_incomplete(&anthropic(Some("{\"x\":"), "tool_use", true), "the provider cut off the tool's arguments");
 }
 
 #[test]
