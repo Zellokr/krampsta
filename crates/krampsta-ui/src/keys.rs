@@ -632,10 +632,15 @@ pub fn agent_diff(id: krampsta_core::SessionId) -> String {
     format!("krampsta-agent-diff-{id}")
 }
 
-/// The chip with the skills the session's agent read (`components/skills_menu.rs`), its popover,
-/// and in it each skill's row with its buttons.
-pub const LOADED_SKILLS: &str = "krampsta-loaded-skills";
-pub const LOADED_SKILLS_MENU: &str = "krampsta-loaded-skills-menu";
+/// The chip with the skills a session's agent read (`components/skills_menu.rs`), over its
+/// composer and on its card, its popover, and in it each skill's row with its buttons.
+pub fn loaded_skills(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-loaded-skills-{id}")
+}
+
+pub fn loaded_skills_menu(id: krampsta_core::SessionId) -> String {
+    format!("krampsta-loaded-skills-menu-{id}")
+}
 
 pub fn loaded_skill(index: usize) -> String {
     format!("krampsta-loaded-skill-{index}")

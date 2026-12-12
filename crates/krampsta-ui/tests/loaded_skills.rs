@@ -58,7 +58,8 @@ fn a_skill_goes_to_where_it_was_read_and_closes_the_menu() {
     click(&mut rt, &keys::loaded_skill(2));
     assert!(rt.find(&keys::loaded_skill(0)).is_none(), "the menu closed");
     assert!(in_view(&rt, &keys::tool(&first.1)), "its card is in sight");
-    click(&mut rt, keys::LOADED_SKILLS);
+    let chip = keys::loaded_skills(rt.state.selected);
+    click(&mut rt, &chip);
     assert!(rt.find(&keys::loaded_skill(0)).is_some(), "the chip opens it again");
 }
 
@@ -94,5 +95,49 @@ fn a_guide_out_of_context_can_be_asked_for_again_keeping_the_draft() {
 
 #[test]
 fn a_session_that_read_no_skill_shows_no_chip() {
-    assert!(scene("tools").find(keys::LOADED_SKILLS).is_none());
+    let rt = scene("tools");
+    assert!(rt.find(&keys::loaded_skills(rt.state.selected)).is_none());
+}
+
+/// The agent of the `agent-skills` scene that read skills.
+fn reader(rt: &Runtime<KrampstaApp>) -> krampsta_core::SessionId {
+    rt.state.agent_sessions().iter().map(|x| x.id).find(|id| !rt.state.loaded_skills(*id).is_empty()).unwrap()
+}
+
+#[test]
+fn a_card_opens_the_skills_of_its_agent_and_one_goes_to_its_conversation() {
+    let mut rt = scene("agent-skills");
+    let id = reader(&rt);
+    assert_eq!(rt.state.loaded_skills(id).len(), 2);
+    // Closed with a press outside, and opened again from the card's button.
+    rt.pointer_down(1100.0, 760.0);
+    rt.pointer_up(1100.0, 760.0);
+    settle(&mut rt);
+    assert!(rt.find(&keys::loaded_skill(0)).is_none());
+    click(&mut rt, &keys::loaded_skills(id));
+    let read = rt.state.loaded_skills(id)[1].at.clone();
+    click(&mut rt, &keys::loaded_skill(1));
+    assert!(!rt.state.agents_shown());
+    assert_eq!(rt.state.selected, id);
+    assert!(in_view(&rt, &keys::tool(&read.1)), "where it was read is in sight");
+}
+
+#[test]
+fn asking_again_from_a_card_writes_on_the_card() {
+    let mut rt = scene("agent-skills");
+    let id = reader(&rt);
+    rt.update(|s, _| s.ask_skill_again(id, "changelog", ".agents/skills/changelog/SKILL.md"));
+    settle(&mut rt);
+    assert!(rt.state.agents_shown());
+    assert_eq!(rt.state.draft_of(id).text, "", "the composer's draft stays as it was");
+    let texts: Vec<String> = rt.elements().iter().filter_map(|e| e.text.clone()).collect();
+    assert!(texts.iter().any(|t| t.starts_with("Read the changelog skill again")), "{texts:?}");
+}
+
+#[test]
+fn a_guide_opened_from_a_card_leaves_the_agents_in_view() {
+    let mut rt = scene("agent-skills");
+    click(&mut rt, &keys::loaded_skill_guide(0));
+    assert!(rt.state.agents_shown());
+    assert_eq!(rt.state.inspector, Inspector::Docs);
 }

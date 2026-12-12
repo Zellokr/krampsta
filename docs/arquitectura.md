@@ -429,7 +429,7 @@ lee aquí la sección de lo que vayas a tocar.
     cuánto de cada guía recibe el modelo (`Reach`) con `replay::calls` a la edad que encontrará el
     próximo prompt, `replay::next_ages`; lo que leyó la ejecución en curso va entero, salvo tras un
     resumen a mitad de ejecución. Se calcula en `pump` y al mostrar la sesión, con sello, en
-    `SessionView::skills`) y `components/skills_menu.rs` (su chip y su `Popover`); `names` titula
+    `SessionView::skills`) y `components/skills_menu.rs` (su chip y su `Popover`, junto al composer y en la tarjeta de «Agents», `card_chip`); `names` titula
     la tarjeta de la llamada en `components/tool_card.rs`.
   - `components/timeline.rs` (la línea de tiempo junto al anillo: `steps` recorre los mensajes en
     `Popover` abierto en `SessionView::timeline_open`, sólo construido abierto; cada paso hace

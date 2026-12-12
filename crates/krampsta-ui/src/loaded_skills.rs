@@ -212,6 +212,10 @@ impl KrampstaApp {
     /// follow the card's growth and push its header out.
     pub fn show_skill_read(&mut self, session: SessionId, at: &(MessageId, ToolCallId), tx: &mut Tx) {
         self.view_mut(session).skills.open = false;
+        // From a card of the "Agents" view, into the conversation first.
+        if self.selected != session || self.agents_shown() {
+            self.open_agent(session);
+        }
         self.open_tools.insert(at.1.clone());
         tx.scroll_center(format!("{}/{}", crate::keys::message(at.0), crate::keys::tool(&at.1)));
     }
@@ -222,21 +226,30 @@ impl KrampstaApp {
         if self.here_only(session) {
             return;
         }
+        // Its workspace comes on screen for the guide; from a card, the "Agents" view stays.
+        let center = self.center;
         self.focus_session(session);
+        self.center = center;
         self.open_doc(path);
     }
 
-    /// Starts the draft with the request to read a skill again, before what was typed. The
-    /// person sends it, as any message.
+    /// Starts the draft with the request to read a skill again, before what was typed: the
+    /// composer's or, with the "Agents" view up, its card's. The person sends it, as any message.
     pub fn ask_skill_again(&mut self, session: SessionId, name: &str, path: &str) {
         let line = format!("Read the {name} skill again ({path}) and follow it: ");
+        let card = self.agents_shown();
         let view = self.view_mut(session);
         view.skills.open = false;
-        if !view.draft.text.starts_with(&line) {
-            view.draft = TextEdit::new(format!("{line}{}", view.draft.text));
+        let draft = if card { &mut view.card_draft } else { &mut view.draft };
+        if !draft.text.starts_with(&line) {
+            *draft = TextEdit::new(format!("{line}{}", draft.text));
         }
-        view.draft.set_caret(view.draft.text.len());
-        self.focus_composer(session);
+        draft.set_caret(draft.text.len());
+        if card {
+            draft.focused = true;
+        } else {
+            self.focus_composer(session);
+        }
     }
 }
 
@@ -285,6 +298,26 @@ pub(crate) fn scene(s: &mut KrampstaApp) {
     s.refresh_context();
     s.refresh_loaded_skills();
     s.view_mut(id).skills.open = true;
+}
+
+/// The `agent-skills` scene: the "Agents" view with the skills one of its agents read, open from
+/// its card (the first, in sight in the smallest window too); the others read none.
+pub(crate) fn scene_card(s: &mut KrampstaApp) {
+    use krampsta_core::{AgentEvent, ToolResult};
+
+    crate::agents::scene(s);
+    let Some((id, run)) = s.agent_sessions().iter().find_map(|x| Some((x.id, x.active_run()?))) else { return };
+    let Some(x) = s.session_mut(id) else { return };
+    for name in ["changelog", "snapshots"] {
+        let call_id = ToolCallId(format!("scene-card-{name}"));
+        let arguments = format!(r#"{{"path": ".agents/skills/{name}/SKILL.md"}}"#);
+        let call = ToolCall { id: call_id.clone(), name: READ.into(), arguments };
+        let result = ToolResult { call_id, output: "     1\t# Guide\n".into(), is_error: false, image: None };
+        x.apply(&AgentEvent::ToolCallStarted { run, call });
+        x.apply(&AgentEvent::ToolCallFinished { run, result });
+    }
+    s.view_mut(id).skills.open = true;
+    s.refresh_loaded_skills();
 }
 
 #[cfg(test)]

@@ -196,7 +196,7 @@ fn workspace(s: &KrampstaApp, cx: &mut Cx<KrampstaApp>, k: &Kit, layer: &mut Vec
     // The "Agents" view stands in for the conversation; the side panes stay.
     let center = match s.center {
         crate::center::Center::Conversation => crate::panes::view(s, k, layer),
-        crate::center::Center::Agents => crate::views::agents::view(s, k),
+        crate::center::Center::Agents => crate::views::agents::view(s, k, layer),
         crate::center::Center::Map => crate::views::repo_map::view(s, k),
     };
     let split = SplitView::new(center)
@@ -527,6 +527,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("context-menu", crate::context::menu_scene),
     ("slash", crate::slash::scene),
     ("loaded-skills", crate::loaded_skills::scene),
+    ("agent-skills", crate::loaded_skills::scene_card),
     ("skills", crate::skills::scene),
     ("skill-url", crate::skills::scene_url),
     ("skill-review", crate::skills::scene_review),

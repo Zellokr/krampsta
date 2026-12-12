@@ -5,14 +5,14 @@
 
 use krampsta_agent::Decision;
 use krampsta_core::Session;
-use rune::{El, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Progress, ScrollBar, ScrollBarStyle, Spinner, TextInput};
 
 use crate::agents::{current_call, last_line, latest_change};
 use crate::card_branch::Checkout;
 use crate::components::empty::Empty;
 use crate::components::tool_card::summary;
-use crate::components::{icons, inline_diff};
+use crate::components::{icons, inline_diff, skills_menu};
 use crate::keys;
 use crate::state::KrampstaApp;
 use crate::theme;
@@ -24,7 +24,7 @@ const CARD_W: f32 = 340.0;
 const FILES: usize = 4;
 const DIFF_LINES: usize = 8;
 
-pub fn view(s: &KrampstaApp, k: &Kit) -> El {
+pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     let shown = s.agent_sessions();
     let content = if shown.is_empty() {
         let empty = Empty::new(&icons::AGENTS, "No agents at work")
@@ -67,7 +67,7 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
                     .gap(12.0)
                     .flex_wrap()
                     .items_start()
-                    .children(shown.iter().map(|x| card(s, x, k))),
+                    .children(shown.iter().map(|x| card(s, x, k, layer))),
             )
     };
     col()
@@ -81,7 +81,7 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         .scroll_bar_styled(ScrollBarStyle::from_kit(k).thumb(k.c.border_strong).thumb_hover(k.c.text_faint))
 }
 
-fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
+fn card(s: &KrampstaApp, x: &Session, k: &Kit, layer: &mut Vec<El>) -> El {
     let id = x.id;
     let asking = s.asking_in(x);
     let running = x.status.is_running();
@@ -239,8 +239,9 @@ fn card(s: &KrampstaApp, x: &Session, k: &Kit) -> El {
         body = body.child(text(why.clone()).font(k.ty.small).color(k.c.danger.icon).wrap());
     }
 
-    // Into the conversation, or stop it.
-    let mut actions = row().w_full().gap(6.0).justify_end().child(
+    // The skills it read; into the conversation, or stop it.
+    let skills = skills_menu::card_chip(s, id, k, layer);
+    let mut actions = row().w_full().gap(6.0).items_center().child(skills).child(el().grow(1.0)).child(
         Button::new("Open")
             .variant(ButtonVariant::Ghost)
             .control_size(ControlSize::Small)

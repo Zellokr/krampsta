@@ -1,7 +1,8 @@
-//! The chip beside the composer with how many skills the session's agent read, and the menu it
-//! opens: each one, how much of its guide the model still gets (`loaded_skills.rs`) and when it was
-//! read. A press goes to that read in the conversation and unfolds it; its buttons open the guide, and ask
-//! for it again once the model no longer has it whole.
+//! The chip with how many skills a session's agent read, beside its composer and on its card in
+//! the "Agents" view, and the menu it opens: each one, how much of its guide the model still gets
+//! (`loaded_skills.rs`) and when it was read. A press goes to that read in the conversation and
+//! unfolds it; its buttons open the guide, and ask for it again once the model no longer has it
+//! whole.
 
 use krampsta_core::SessionId;
 use rune::{Color, El, Icon, Tx, col, icon, row, text};
@@ -24,20 +25,32 @@ fn reach(reach: Reach, k: &Kit) -> (&'static str, Color, &'static str) {
     }
 }
 
-/// The chip, and its menu when open; nothing until a skill is read.
+/// The composer's chip: its count alone, for the room there is.
 pub fn chip(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
+    let count = s.loaded_skills(session).len().to_string();
+    menu(s, session, count, k, layer)
+}
+
+/// A card's: in words, and said too when there are none.
+pub fn card_chip(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>) -> El {
+    let count = counted(s.loaded_skills(session).len());
+    menu(s, session, count, k, layer).unwrap_or_else(|| text("No skills loaded").font(k.ty.small).color(k.c.text_faint))
+}
+
+fn counted(skills: usize) -> String {
+    if skills == 1 { "1 skill".to_owned() } else { format!("{skills} skills") }
+}
+
+/// The chip, showing `shown`, and its menu when open; nothing until a skill is read.
+fn menu(s: &KrampstaApp, session: SessionId, shown: String, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     let skills = s.loaded_skills(session);
     if skills.is_empty() {
         return None;
     }
-    let count = match skills.len() {
-        1 => "1 skill".to_owned(),
-        n => format!("{n} skills"),
-    };
     let whole = skills.iter().filter(|s| s.reach == Reach::Whole).count();
-    let help = format!("{count} loaded, {whole} whole in context. Press to see them.");
+    let help = format!("{} loaded, {whole} whole in context. Press to see them.", counted(skills.len()));
     let trigger = row()
-        .key(keys::LOADED_SKILLS)
+        .key(keys::loaded_skills(session))
         .role("button")
         .label(help.clone())
         .help(help)
@@ -48,10 +61,10 @@ pub fn chip(s: &KrampstaApp, session: SessionId, k: &Kit, layer: &mut Vec<El>) -
         .radius(k.radius.sm)
         .hover(k.c.hover)
         .child(icon(&icons::SKILL, 14.0).color(k.c.text_faint))
-        .child(text(skills.len().to_string()).font(k.ty.small).color(k.c.text_faint));
+        .child(text(shown).font(k.ty.small).color(k.c.text_faint));
     let open = s.views.get(&session).is_some_and(|v| v.skills.open);
     let body = if open { list(session, skills, k) } else { col() };
-    let built = Popover::new(keys::LOADED_SKILLS_MENU)
+    let built = Popover::new(keys::loaded_skills_menu(session))
         .trigger(trigger)
         .title("Skills loaded")
         .placement(Placement::TopStart)
