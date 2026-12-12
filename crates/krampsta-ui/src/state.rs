@@ -479,7 +479,7 @@ impl KrampstaApp {
         self.add_session(None)
     }
 
-    fn add_session(&mut self, project: Option<std::path::PathBuf>) -> SessionId {
+    pub(crate) fn add_session(&mut self, project: Option<std::path::PathBuf>) -> SessionId {
         // A new session matches no query: it shows, so the search goes.
         self.clear_search();
         let id = SessionId(self.ids.next());
@@ -506,12 +506,12 @@ impl KrampstaApp {
             self.screen = Screen::Chat;
             // Chosen from the sidebar or a tab: its conversation, not the "Agents" view.
             self.center = crate::center::Center::Conversation;
+            // Clear the old session's notice before the incoming workspace shows any Git error.
+            self.notice = self.foreign_project(id).map(|name| SendError::OtherProject(name).to_string());
             // Its workspace comes on screen, so the panels show its folder.
             if let Some(root) = self.root_of(id) {
                 self.show_workspace(&root);
             }
-            // Say up front when it can't go on here, rather than on the next send.
-            self.notice = self.foreign_project(id).map(|name| SendError::OtherProject(name).to_string());
             self.focus_composer(id);
             // Its context ring, worked out now rather than in the view.
             self.refresh_context();

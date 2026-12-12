@@ -10,6 +10,7 @@ use krampsta_agent::{Branch, GitAnswer, GitAsk, GitDone};
 use rune::TextEdit;
 
 use crate::files::Listing;
+use crate::git::RepoView;
 use crate::menus::Confirm;
 use crate::state::KrampstaApp;
 
@@ -22,14 +23,25 @@ pub struct Branches {
     pub switching: Option<String>,
     /// The branch picker is open.
     pub picking: bool,
-    /// The number of the last request for the list or a switch.
+    /// Refreshing the list (e.g. on returning to this folder) must not supersede a switch.
     ask: u64,
+    switch_ask: u64,
 }
 
 impl Branches {
     /// The branch checked out, if any (none: a detached `HEAD`, or not read yet).
     pub fn current(&self) -> Option<&str> {
         self.all.iter().find(|b| b.current).map(|b| b.name.as_str())
+    }
+
+    /// A list already in flight may still name the previous checkout. Keep the picker
+    /// accurate until the next refresh, even if the workspace is off screen.
+    fn switched(&mut self, name: &str) {
+        self.ask = 0;
+        self.listing = Listing::Stale;
+        for branch in &mut self.all {
+            branch.current = branch.name == name;
+        }
     }
 }
 
@@ -46,7 +58,23 @@ pub struct WorktreeForm {
     pub(crate) removing: Option<(u64, PathBuf)>,
 }
 
+/// Only the owner of a Git request gets its result. Off screen, the panels will refresh
+/// when the workspace is shown, and errors wait for it rather than replacing a visible notice.
+pub(crate) struct GitTarget<'a> {
+    pub repo: &'a mut RepoView,
+    pub notice: &'a mut Option<String>,
+    pub shown: bool,
+}
+
 impl KrampstaApp {
+    pub(crate) fn git_target(&mut self, owns: impl Fn(&RepoView) -> bool) -> Option<GitTarget<'_>> {
+        if owns(&self.repo) {
+            return Some(GitTarget { repo: &mut self.repo, notice: &mut self.notice, shown: true });
+        }
+        let owner = self.parked.iter_mut().find(|w| owns(&w.repo))?;
+        Some(GitTarget { repo: &mut owner.repo, notice: &mut owner.git_notice, shown: false })
+    }
+
     /// Reads the branches again.
     pub fn refresh_branches(&mut self) {
         let ask = self.next_ask();
@@ -75,7 +103,7 @@ impl KrampstaApp {
             return;
         }
         let ask = self.next_ask();
-        self.repo.branches.ask = ask;
+        self.repo.branches.switch_ask = ask;
         self.repo.branches.switching = Some(branch.to_owned());
         if let Err(e) = self.agent.git(self.tools.clone(), ask, GitAsk::Switch(branch.to_owned())) {
             self.repo.branches.switching = None;
@@ -116,7 +144,7 @@ impl KrampstaApp {
         }
     }
 
-    /// Lands what Git answered; only the last request of each kind counts. True if one did.
+    /// Lands what Git answered; only the last request of each kind counts. True for a visible change.
     pub(crate) fn land_git(&mut self, answers: Vec<GitAnswer>) -> bool {
         let mut changed = false;
         for GitAnswer { ask, result } in answers {
@@ -137,8 +165,8 @@ impl KrampstaApp {
                 changed = true;
                 continue;
             }
-            if self.land_commit(ask, &result) {
-                changed = true;
+            if let Some(shown) = self.land_commit(ask, &result) {
+                changed |= shown;
                 continue;
             }
             if self.worktree.making.as_ref().is_some_and(|(made, _)| *made == ask) {
@@ -157,37 +185,37 @@ impl KrampstaApp {
                 }
                 continue;
             }
-            if ask != self.repo.branches.ask {
+            let switching = |r: &RepoView| r.branches.switching.is_some() && r.branches.switch_ask == ask;
+            if let Some(target) = self.git_target(switching) {
+                changed |= target.shown;
+                target.repo.branches.switching = None;
+                match result {
+                    Ok(GitDone::Switched(name)) => {
+                        target.repo.branches.switched(&name);
+                        if target.shown {
+                            self.notice = None;
+                            self.disk_changed();
+                            self.refresh_branches();
+                            if self.agents_shown() {
+                                self.read_card_branches();
+                            }
+                        }
+                    }
+                    Err(why) => *target.notice = Some(why),
+                    Ok(_) => {}
+                }
                 continue;
             }
-            changed = true;
-            match result {
-                Ok(GitDone::Branches(all)) => {
-                    self.repo.branches.all = all;
-                    self.repo.branches.listing = Listing::Ready;
-                }
-                Ok(GitDone::Switched(_)) => {
-                    self.repo.branches.switching = None;
-                    self.notice = None;
-                    // Other files now: the tree, the diff and the list read again.
-                    self.disk_changed();
-                    self.refresh_branches();
-                    if self.agents_shown() {
-                        self.read_card_branches();
+            if ask == self.repo.branches.ask {
+                changed = true;
+                match result {
+                    Ok(GitDone::Branches(all)) => {
+                        self.repo.branches.all = all;
+                        self.repo.branches.listing = Listing::Ready;
                     }
+                    Err(why) => self.repo.branches.listing = Listing::Failed(why),
+                    Ok(_) => {}
                 }
-                Ok(
-                    GitDone::Worktree(_)
-                    | GitDone::Committed(_)
-                    | GitDone::Versions(..)
-                    | GitDone::Message(..)
-                    | GitDone::WorktreeRemoved(_)
-                    | GitDone::History(_)
-                    | GitDone::Shown(..)
-                    | GitDone::Acted(_),
-                ) => {}
-                Err(why) if self.repo.branches.switching.take().is_some() => self.notice = Some(why),
-                Err(why) => self.repo.branches.listing = Listing::Failed(why),
             }
         }
         changed
@@ -280,6 +308,149 @@ mod tests {
         Branch { name: name.into(), current, elsewhere: false }
     }
 
+    /// Leave an unrelated operation of each kind pending on screen while the first folder's
+    /// answer arrives. No tools: the tests supply the host's answers in a chosen order.
+    fn answer_off_screen(app: &mut KrampstaApp, result: Result<GitDone, String>) {
+        let ask = app.asks;
+        let owner = app.selected;
+        app.add_workspace(crate::workspaces::Workspace {
+            project: Some(crate::projects::ProjectInfo { root: "/code/other".into(), name: "other".into() }),
+            ..Default::default()
+        });
+        let other = app.new_session();
+        app.commit_message().text = "Other draft".into();
+        app.commit_changes();
+        app.switch_branch("other-branch");
+        app.notice = Some("Other notice".into());
+        app.repo.listing = Listing::Ready;
+        app.files.listing = Listing::Ready;
+        let last = app.asks;
+
+        assert!(!app.land_git(vec![GitAnswer { ask, result }]), "no visible change");
+        assert_eq!(app.selected, other);
+        assert!(app.is_shown(Path::new("/code/other")));
+        assert_eq!(app.notice.as_deref(), Some("Other notice"));
+        assert_eq!(app.repo.commit.message.text, "Other draft");
+        assert!(app.repo.commit.is_committing());
+        assert_eq!(app.repo.commit.done, None);
+        assert_eq!(app.repo.branches.switching.as_deref(), Some("other-branch"));
+        assert_eq!(app.repo.listing, Listing::Ready);
+        assert_eq!(app.files.listing, Listing::Ready);
+        assert_eq!(app.asks, last, "no refresh of the visible panels");
+        app.select(owner);
+        assert!(app.is_shown(&crate::sample::project().root));
+    }
+
+    #[test]
+    fn workspace_git_commit_success() {
+        let mut app = app().with_sample_project();
+        app.commit_message().text = "Add jitter".into();
+        app.commit_changes();
+        answer_off_screen(&mut app, Ok(GitDone::Committed("abc Add jitter".into())));
+        assert!(!app.repo.commit.is_committing());
+        assert_eq!(app.repo.commit.done.as_deref(), Some("abc Add jitter"));
+        assert_eq!(app.repo.commit.message.text, "");
+        assert_eq!(app.notice, None);
+    }
+
+    #[test]
+    fn workspace_git_commit_error() {
+        let mut app = app().with_sample_project();
+        app.commit_message().text = "Add jitter".into();
+        app.commit_changes();
+        answer_off_screen(&mut app, Err("commit refused".into()));
+        assert!(!app.repo.commit.is_committing());
+        assert_eq!(app.repo.commit.done, None);
+        assert_eq!(app.repo.commit.message.text, "Add jitter");
+        assert_eq!(app.notice.as_deref(), Some("commit refused"));
+    }
+
+    #[test]
+    fn workspace_git_switch_success() {
+        let mut app = app().with_sample_project();
+        app.repo.branches.all = vec![branch("main", true), branch("topic", false)];
+        app.refresh_branches();
+        let old_list = app.asks;
+        app.switch_branch("topic");
+        answer_off_screen(&mut app, Ok(GitDone::Switched("topic".into())));
+        assert!(!app.land_git(vec![GitAnswer { ask: old_list, result: Ok(GitDone::Branches(vec![])) }]));
+        assert_eq!(app.repo.branches.switching, None);
+        assert_eq!(app.repo.branches.current(), Some("topic"));
+        assert_eq!(app.notice, None);
+    }
+
+    #[test]
+    fn workspace_git_switch_error() {
+        let mut app = app().with_sample_project();
+        app.repo.branches.all = vec![branch("main", true), branch("topic", false)];
+        app.switch_branch("topic");
+        answer_off_screen(&mut app, Err("switch refused".into()));
+        assert_eq!(app.repo.branches.switching, None);
+        assert_eq!(app.repo.branches.current(), Some("main"));
+        assert_eq!(app.notice.as_deref(), Some("switch refused"));
+    }
+
+    #[test]
+    fn workspace_git_commit_message_counts_usage_for_the_owner() {
+        let mut app = app().with_sample_project();
+        app.write_commit_message();
+        let usage = krampsta_core::Usage::new(17, 3);
+        answer_off_screen(&mut app, Ok(GitDone::Message("Add jitter".into(), usage)));
+        assert!(!app.repo.commit.is_writing());
+        assert_eq!(app.repo.commit.message.text, "Add jitter");
+        assert_eq!(app.side_usage.len(), 1);
+        assert_eq!(app.side_usage[0].project, Some(crate::sample::project().root));
+        assert_eq!(app.side_usage[0].usage(), usage);
+    }
+
+    #[test]
+    fn workspace_git_commit_message_error() {
+        let mut app = app().with_sample_project();
+        app.commit_message().text = "Draft".into();
+        app.write_commit_message();
+        answer_off_screen(&mut app, Err("offline".into()));
+        assert!(!app.repo.commit.is_writing());
+        assert_eq!(app.repo.commit.message.text, "Draft");
+        assert!(app.side_usage.is_empty());
+        assert_eq!(app.notice.as_deref(), Some("The commit message couldn't be written: offline"));
+    }
+
+    #[test]
+    fn workspace_git_active_commit_retries_and_refreshes_only_on_success() {
+        let mut app = app().with_sample_project();
+        app.commit_message().text = "Retry".into();
+        app.commit_changes();
+        let ask = app.asks;
+        assert!(app.land_git(vec![GitAnswer { ask, result: Err("refused".into()) }]));
+        assert_eq!(app.notice.as_deref(), Some("refused"));
+        assert_eq!(app.asks, ask);
+        assert!(!app.repo.commit.is_committing());
+        assert_eq!(app.repo.commit.message.text, "Retry");
+
+        app.commit_changes();
+        let ask = app.asks;
+        assert!(app.land_git(vec![GitAnswer { ask, result: Ok(GitDone::Committed("abc Retry".into())) }]));
+        assert_eq!(app.notice, None);
+        assert_eq!(app.repo.commit.done.as_deref(), Some("abc Retry"));
+        assert_eq!(app.repo.commit.message.text, "");
+        assert!(!app.repo.commit.is_committing());
+        assert_eq!(app.repo.branches.listing, Listing::Loading);
+    }
+
+    #[test]
+    fn workspace_git_active_switch_survives_a_branch_refresh() {
+        let mut app = app().with_sample_project();
+        app.switch_branch("topic");
+        let ask = app.asks;
+        app.refresh_branches();
+        let list = app.asks;
+        assert!(app.land_git(vec![GitAnswer { ask, result: Ok(GitDone::Switched("topic".into())) }]));
+        assert_eq!(app.repo.branches.switching, None);
+        assert_eq!(app.repo.branches.listing, Listing::Loading);
+        assert!(!app.land_git(vec![GitAnswer { ask: list, result: Err("stale".into()) }]));
+        assert_eq!(app.notice, None);
+    }
+
     #[test]
     fn the_last_list_lands_and_a_stale_one_does_not() {
         let mut app = app();
@@ -298,10 +469,9 @@ mod tests {
     fn a_failed_switch_says_why_and_keeps_the_list() {
         let mut app = app();
         app.repo.branches.all = vec![branch("main", true), branch("other", false)];
-        app.repo.branches.ask = 3;
-        app.repo.branches.switching = Some("other".into());
+        app.switch_branch("other");
         let refused = "git switch failed: your local changes would be overwritten";
-        app.land_git(vec![GitAnswer { ask: 3, result: Err(refused.into()) }]);
+        assert!(app.land_git(vec![GitAnswer { ask: app.asks, result: Err(refused.into()) }]));
         assert_eq!(app.notice.as_deref(), Some(refused));
         assert_eq!(app.repo.branches.switching, None);
         assert_eq!(app.repo.branches.current(), Some("main"));

@@ -81,49 +81,53 @@ impl KrampstaApp {
         }
     }
 
-    /// `land_git`: an answer about the commit box. False if `ask` isn't one of its requests.
-    pub(crate) fn land_commit(&mut self, ask: u64, result: &Result<GitDone, String>) -> bool {
-        let commit = &mut self.repo.commit;
-        if commit.writing.as_ref().is_some_and(|(asked, _)| *asked == ask) {
-            commit.writing = None;
-            let spent = commit.writing_for.take();
+    /// `land_git`: whether the commit box that asked is on screen, or None for another request.
+    pub(crate) fn land_commit(&mut self, ask: u64, result: &Result<GitDone, String>) -> Option<bool> {
+        let target = self.git_target(|r| {
+            r.commit.committing == Some(ask) || r.commit.writing.as_ref().is_some_and(|(asked, _)| *asked == ask)
+        })?;
+        let shown = target.shown;
+        let commit = &mut target.repo.commit;
+        if commit.committing == Some(ask) {
+            commit.committing = None;
             match result {
-                Ok(GitDone::Message(message, usage)) => {
-                    // No session counts these tokens: they go to the usage lists apart.
-                    if let Some((root, provider, model)) = spent {
-                        self.count_side_usage(root, provider, model, *usage);
+                Ok(GitDone::Committed(made)) => {
+                    commit.message = TextEdit::new("");
+                    commit.done = Some(made.clone());
+                    if shown {
+                        self.notice = None;
+                        // The diff empties and the branch moves on: read both again.
+                        self.disk_changed();
+                        self.refresh_branches();
                     }
-                    let commit = &mut self.repo.commit;
-                    let focused = commit.message.focused;
-                    commit.message = TextEdit::new(message.as_str());
-                    commit.message.set_caret(message.len());
-                    commit.message.focused = focused;
-                    self.notice = None;
                 }
                 Ok(_) => {}
-                // Stopped on purpose: nothing to say.
-                Err(why) if why.contains("cancelled") => {}
-                Err(why) => self.notice = Some(format!("The commit message couldn't be written: {why}")),
+                Err(why) => *target.notice = Some(why.clone()),
             }
-            return true;
+            return Some(shown);
         }
-        if commit.committing != Some(ask) {
-            return false;
-        }
-        commit.committing = None;
+        commit.writing = None;
+        let spent = commit.writing_for.take();
         match result {
-            Ok(GitDone::Committed(made)) => {
-                commit.message = TextEdit::new("");
-                commit.done = Some(made.clone());
-                self.notice = None;
-                // The diff empties and the branch moves on: read both again.
-                self.disk_changed();
-                self.refresh_branches();
+            Ok(GitDone::Message(message, usage)) => {
+                let focused = commit.message.focused;
+                commit.message = TextEdit::new(message.as_str());
+                commit.message.set_caret(message.len());
+                commit.message.focused = focused;
+                if shown {
+                    self.notice = None;
+                }
+                // No session counts these tokens: they go to the usage lists apart.
+                if let Some((root, provider, model)) = spent {
+                    self.count_side_usage(root, provider, model, *usage);
+                }
             }
             Ok(_) => {}
-            Err(why) => self.notice = Some(why.clone()),
+            // Stopped on purpose: nothing to say.
+            Err(why) if why.contains("cancelled") => {}
+            Err(why) => *target.notice = Some(format!("The commit message couldn't be written: {why}")),
         }
-        true
+        Some(shown)
     }
 }
 

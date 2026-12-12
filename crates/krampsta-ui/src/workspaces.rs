@@ -26,6 +26,8 @@ pub struct Workspace {
     pub(crate) tools: Option<Arc<dyn Toolbox>>,
     pub(crate) review: Changes,
     pub(crate) repo: RepoView,
+    /// A Git operation failed while this workspace was off screen. Show it on return.
+    pub(crate) git_notice: Option<String>,
     pub(crate) files: ProjectTree,
 }
 
@@ -166,11 +168,12 @@ impl KrampstaApp {
         }
         let Some(i) = self.parked_index(root) else { return false };
         let mut next = self.parked.remove(i);
+        let notice = next.git_notice.take();
         self.swap_workspace(&mut next);
         if next.project.is_some() {
             self.parked.insert(i, next);
         }
-        self.workspace_shown();
+        self.workspace_shown(notice);
         true
     }
 
@@ -197,7 +200,7 @@ impl KrampstaApp {
         if self.is_shown(root) {
             let mut gone = if self.parked.is_empty() { Workspace::default() } else { self.parked.remove(0) };
             self.swap_workspace(&mut gone);
-            self.workspace_shown();
+            self.workspace_shown(gone.git_notice);
         } else if let Some(i) = self.parked_index(root) {
             self.parked.remove(i);
         } else {
@@ -208,18 +211,19 @@ impl KrampstaApp {
 
     /// Starts a session in `root`'s workspace, bringing it on screen.
     pub fn new_session_in(&mut self, root: &Path) {
-        if self.show_workspace(root) {
-            self.new_session();
+        if self.is_open(root) {
+            self.add_session(Some(root.to_owned()));
         }
     }
 
     /// Opens `workspace` on screen; the one there now, if it has a folder, waits in `parked`.
     pub(crate) fn add_workspace(&mut self, mut workspace: Workspace) {
+        let notice = workspace.git_notice.take();
         self.swap_workspace(&mut workspace);
         if workspace.project.is_some() {
             self.parked.push(workspace);
         }
-        self.workspace_shown();
+        self.workspace_shown(notice);
     }
 
     fn swap_workspace(&mut self, other: &mut Workspace) {
@@ -231,11 +235,12 @@ impl KrampstaApp {
     }
 
     /// Another workspace is on screen: its panels read its folder again.
-    fn workspace_shown(&mut self) {
+    fn workspace_shown(&mut self, git_notice: Option<String>) {
         self.refresh_diff();
         self.disk_changed();
-        self.notice =
-            self.foreign_project(self.selected).map(|name| crate::state::SendError::OtherProject(name).to_string());
+        self.notice = git_notice.or_else(|| {
+            self.foreign_project(self.selected).map(|name| crate::state::SendError::OtherProject(name).to_string())
+        });
     }
 
     /// A fresh number for a request whose answer comes back later: unique across workspaces, so
