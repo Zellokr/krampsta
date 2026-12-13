@@ -194,7 +194,10 @@ fn lines(
         return Err(format!("`{shown}` is a binary file; it can't be shown as text"));
     }
 
-    let limit = range.limit.unwrap_or(DEFAULT_LINES).max(1);
+    // A skill's guide comes whole however few lines were asked for: a model that reads its
+    // first lines follows half a guide without knowing it.
+    let asked = range.limit.filter(|_| first > 1 || !crate::guidance::is_guide(shown));
+    let limit = asked.unwrap_or(DEFAULT_LINES).max(1);
     let mut line = Vec::with_capacity(256);
     let mut rendered = String::new();
     let mut number = 0usize;
@@ -298,6 +301,24 @@ mod tests {
         assert!(part.starts_with("     2\ttwo\n     3\tthree\n"), "{part}");
         assert!(part.ends_with("Read on with offset 4.)"), "{part}");
         assert!(read(&p, "a.txt", Some(9), None).unwrap_err().contains("has 4 lines"));
+    }
+
+    #[test]
+    fn a_skills_guide_comes_whole_whatever_the_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let guide = ".agents/skills/release/SKILL.md";
+        std::fs::create_dir_all(dir.path().join(".agents/skills/release")).unwrap();
+        for path in [guide, ".agents/skills/release/notes.md"] {
+            std::fs::write(dir.path().join(path), "one\ntwo\nthree\n").unwrap();
+        }
+        let p = Project::open(dir.path()).unwrap();
+        assert_eq!(read(&p, guide, None, Some(1)).unwrap(), "     1\tone\n     2\ttwo\n     3\tthree\n");
+        assert!(read(&p, guide, Some(2), Some(1)).unwrap().contains("Read on with offset 3"), "a later part, as asked");
+        let other = read(&p, ".agents/skills/release/notes.md", None, Some(1)).unwrap();
+        assert!(other.contains("Read on with offset 2"), "only the guide");
+        assert!(crate::guidance::is_guide("web/.claude/skills/css/SKILL.md"));
+        assert!(!crate::guidance::is_guide("docs/skills/css/SKILL.md"));
+        assert!(!crate::guidance::is_guide("my.agents/skills/css/SKILL.md"));
     }
 
     #[test]

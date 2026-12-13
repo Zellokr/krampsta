@@ -272,7 +272,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   guía: «In context» (entera), «In part» (recortada, o leída a medias) u «Out of context» (ya no
   le llega: quedó vieja o dentro de un resumen). Pulsar una lleva a donde la leyó, con la tarjeta desplegada; sus botones
   abren la guía en «Docs» y, si ya no la tiene entera, empiezan el mensaje que le pide releerla.
-  Una guía leída con un comando (`cat`) no cuenta. Cada tarjeta de la vista «Agents» tiene el
+  Una guía leída con un comando (`cat`) no cuenta. Se lee siempre entera, aunque el modelo pida
+  sólo sus primeras líneas (hasta 2000 líneas o 256 KB). Cada tarjeta de la vista «Agents» tiene el
   mismo menú abajo, con las skills de su agente.
 - **Contexto usado**: junto al interruptor «Yolo», un anillo con el porcentaje del contexto que ocupa
   la conversación (desde el último resumen). A partir del 75 % se pone en amarillo: es donde se

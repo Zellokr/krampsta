@@ -113,7 +113,8 @@ lee aquí la sección de lo que vayas a tocar.
   modelo lee con `read_file` antes de trabajar en ellas: así las instrucciones no cambian a mitad
   de ejecución ni rompen la caché del proveedor; y lista las skills de
   `.agents/skills/*/SKILL.md` y `.claude/skills/` sólo por nombre, descripción y ruta; el modelo
-  abre la guía con `read_file` cuando la necesita; `Workspace` las guarda en un `RwLock` y las
+  abre la guía con `read_file` cuando la necesita, y `read` se la da entera desde la línea 1
+  aunque pida un `limit` (`guidance::is_guide`); `Workspace` las guarda en un `RwLock` y las
   vuelve a leer al instalar una). `skill_install.rs`: `Toolbox::fetch_skill` descarga una skill de
   una carpeta de GitHub (el árbol por la API, cada archivo de `raw.githubusercontent.com`; rama
   con `/` probada en cada corte; sólo texto, con topes `MAX_FILES`, `MAX_FILE` y `MAX_TOTAL`) sin
@@ -428,7 +429,7 @@ lee aquí la sección de lo que vayas a tocar.
     `read_file` de un `SKILL.md` bajo `.agents/skills` o `.claude/skills`, por su ruta, y dice
     cuánto de cada guía recibe el modelo (`Reach`) con `replay::calls` a la edad que encontrará el
     próximo prompt, `replay::next_ages`; lo que leyó la ejecución en curso va entero, salvo tras un
-    resumen a mitad de ejecución. Se calcula en `pump` y al mostrar la sesión, con sello, en
+    resumen a mitad de ejecución. Suma los trozos (`Piece`) de una guía leída por partes. Se calcula en `pump` y al mostrar la sesión, con sello, en
     `SessionView::skills`) y `components/skills_menu.rs` (su chip y su `Popover`, junto al composer y en la tarjeta de «Agents», `card_chip`); `names` titula
     la tarjeta de la llamada en `components/tool_card.rs`.
   - `components/timeline.rs` (la línea de tiempo junto al anillo: `steps` recorre los mensajes en

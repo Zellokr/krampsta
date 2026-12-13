@@ -517,7 +517,8 @@ fn specs() -> Arc<[ToolSpec]> {
             "read_file",
             "Read numbered lines from the project. Pass path/offset/limit for one read, or ranges \
              for up to 32 reads in order, sharing one text budget. Batch results show actual lines, \
-             disk/proposal source and next_offset when there is more. A png, jpeg, gif or webp file \
+             disk/proposal source and next_offset when there is more. A skill's SKILL.md comes whole, \
+             whatever the limit. A png, jpeg, gif or webp file \
              read alone (path) comes back as the picture itself, up to 5 MB, for models that see images.",
             json!({
                 "type": "object",

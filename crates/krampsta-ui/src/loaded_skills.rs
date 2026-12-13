@@ -42,7 +42,7 @@ pub struct LoadedSkill {
     /// Its guide, as the agent read it.
     pub path: String,
     pub reach: Reach,
-    /// How many times it was read.
+    /// How many times it was read, from its start: reading on counts as the same read.
     pub reads: usize,
     /// The prompt of the last read, counting from 1.
     pub prompt: usize,
@@ -77,8 +77,8 @@ fn skill_at(path: &str) -> Option<&str> {
 /// One file a `read_file` call asks for.
 struct Asked {
     path: String,
-    /// It asked from the first line.
-    from_start: bool,
+    /// The first line it asked for.
+    from: usize,
     /// It came in a list (`ranges`), whose output has a header for each.
     listed: bool,
 }
@@ -91,8 +91,8 @@ fn asked(call: &ToolCall) -> Vec<Asked> {
     let Ok(args) = serde_json::from_str::<serde_json::Value>(&call.arguments) else { return Vec::new() };
     let one = |v: &serde_json::Value, listed: bool| {
         let path = v.get("path")?.as_str()?.to_owned();
-        let from_start = v.get("offset").and_then(serde_json::Value::as_u64).unwrap_or(1) <= 1;
-        Some(Asked { path, from_start, listed })
+        let from = v.get("offset").and_then(serde_json::Value::as_u64).and_then(|n| usize::try_from(n).ok());
+        Some(Asked { path, from: from.unwrap_or(1).max(1), listed })
     };
     match args.get("ranges").and_then(|r| r.as_array()) {
         Some(ranges) => ranges.iter().filter_map(|r| one(r, true)).collect(),
@@ -108,11 +108,24 @@ pub fn names(call: &ToolCall) -> Option<String> {
     (!names.is_empty()).then(|| names.join(", "))
 }
 
-/// How reading `file` went, from what the call returned: `None` when it failed, else whether it
-/// got to the file's end. `krampsta-tools/src/read.rs` writes what this looks for.
-fn reached_end(output: &str, file: &Asked) -> Option<bool> {
+/// The lines of a guide one read returned.
+#[derive(Clone, Copy, Debug)]
+struct Piece {
+    from: usize,
+    /// The last line, or `None` when it got to the file's end.
+    to: Option<usize>,
+    /// How much of it still goes back to the model.
+    sent: Reach,
+}
+
+/// The last line reading `file` returned, from the call's output: `None` when it failed, else
+/// `Some(None)` at the file's end. `krampsta-tools/src/read.rs` writes what this looks for.
+fn last_line(output: &str, file: &Asked) -> Option<Option<usize>> {
     if !file.listed {
-        return Some(!output.lines().next_back().is_some_and(|l| l.contains("; there is more. Read on with offset ")));
+        let more = output.lines().next_back().is_some_and(|l| l.contains("; there is more. Read on with offset "));
+        // Each line of the file comes as its number, a tab and the line.
+        let numbered = || output.lines().rev().find_map(|l| l.split_once('\t')?.0.trim().parse().ok());
+        return Some(more.then(|| numbered().unwrap_or(file.from)));
     }
     let failed = format!("{:?}: ", file.path);
     if output.lines().any(|l| l.starts_with(&failed)) {
@@ -120,8 +133,31 @@ fn reached_end(output: &str, file: &Asked) -> Option<bool> {
     }
     let shown = file.path.replace('\\', "/");
     let header = format!("{:?} (", shown.trim_start_matches("./"));
-    let mut about = output.lines().skip_while(|l| !l.starts_with(&header)).skip(1).take(2);
-    Some(!about.any(|l| l.starts_with("next_offset: ")))
+    // The same file may come twice in a list: this part is the one that starts where it asked.
+    let lines = format!("lines: {}–", file.from);
+    let mut about =
+        output.lines().skip_while(|l| !l.starts_with(&header)).skip_while(|l| !l.starts_with(&lines)).take(2);
+    let to = about.next().and_then(|l| l.strip_prefix(&lines)?.parse().ok());
+    let more = about.next().is_some_and(|l| l.starts_with("next_offset: "));
+    Some(more.then(|| to.unwrap_or(file.from)))
+}
+
+/// How much of a guide the model gets from every `piece` of it read: all, when those that go back
+/// whole run from its first line to its end.
+fn reach(pieces: &[Piece]) -> Reach {
+    let mut whole: Vec<&Piece> = pieces.iter().filter(|p| p.sent == Reach::Whole).collect();
+    whole.sort_by_key(|p| p.from);
+    let mut next = 1;
+    for p in whole {
+        if p.from > next {
+            break;
+        }
+        match p.to {
+            None => return Reach::Whole,
+            Some(to) => next = next.max(to + 1),
+        }
+    }
+    if pieces.iter().any(|p| p.sent != Reach::Gone) { Reach::Part } else { Reach::Gone }
 }
 
 /// How much of what `call` returned goes back with `m` at `age`.
@@ -146,7 +182,7 @@ pub fn loaded(x: &Session) -> Vec<LoadedSkill> {
     let summed_mid_run = run.is_some()
         && history.get(start).is_some_and(|m| m.role == MessageRole::Summary)
         && !history[start..].iter().any(|m| m.role == MessageRole::Assistant && m.run != run);
-    let mut out: Vec<LoadedSkill> = Vec::new();
+    let mut out: Vec<(LoadedSkill, Vec<Piece>)> = Vec::new();
     let mut prompt = 0;
     for (m, age) in history.iter().zip(ages) {
         prompt += usize::from(m.role == MessageRole::User);
@@ -163,19 +199,19 @@ pub fn loaded(x: &Session) -> Vec<LoadedSkill> {
             };
             for file in &files {
                 let Some(name) = skill_at(&file.path) else { continue };
-                let Some(ended) = reached_end(&result.output, file) else { continue };
-                let reach = if ended && file.from_start { sent } else { sent.min(Reach::Part) };
+                let Some(to) = last_line(&result.output, file) else { continue };
                 let path = file.path.replace('\\', "/");
-                // Read again, it shows at its last read, but an earlier one may reach further.
-                let before = out.iter().position(|s| s.path == path).map(|i| out.remove(i));
-                let (reads, reach) = before.map_or((1, reach), |b| (b.reads + 1, b.reach.max(reach)));
-                let at = (m.id, call.id.clone());
-                out.push(LoadedSkill { name: name.to_owned(), path, reach, reads, prompt, at });
+                // Read again, it shows at its last read, but every read may add to what it has.
+                let before = out.iter().position(|(s, _)| s.path == path).map(|i| out.remove(i));
+                let (reads, mut pieces) = before.map_or((0, Vec::new()), |(s, pieces)| (s.reads, pieces));
+                let reads = (reads + usize::from(file.from == 1)).max(1);
+                pieces.push(Piece { from: file.from, to, sent });
+                let (reach, at) = (reach(&pieces), (m.id, call.id.clone()));
+                out.push((LoadedSkill { name: name.to_owned(), path, reach, reads, prompt, at }, pieces));
             }
         }
     }
-    out.reverse();
-    out
+    out.into_iter().rev().map(|(skill, _)| skill).collect()
 }
 
 impl KrampstaApp {
@@ -426,6 +462,31 @@ mod tests {
         turn(&mut x, 1, &[(&arguments, output, false)], false);
         let got: Vec<_> = loaded(&x).into_iter().map(|s| (s.name, s.reach)).collect();
         assert_eq!(got, [("b".to_owned(), Reach::Part), ("a".to_owned(), Reach::Whole)]);
+    }
+
+    #[test]
+    fn a_guide_read_in_pieces_is_whole_once_they_join_up() {
+        let part = |offset: u64| serde_json::json!({ "path": PATH, "offset": offset, "limit": 2 }).to_string();
+        let first = "     1\ta\n     2\tb\n\n(Lines 1–2 of `x`; there is more. Read on with offset 3.)";
+        let mut x = session();
+        turn(&mut x, 1, &[(&part(1), first, false), (&part(4), "     4\td\n", false)], false);
+        assert_eq!(loaded(&x)[0].reach, Reach::Part, "line 3 is missing");
+        let mut x = session();
+        turn(&mut x, 1, &[(&part(1), first, false), (&part(3), "     3\tc\n", false)], false);
+        let got = loaded(&x);
+        assert_eq!((got[0].reach, got[0].reads), (Reach::Whole, 1), "read once, in two pieces");
+    }
+
+    #[test]
+    fn a_list_may_hold_two_pieces_of_one_guide() {
+        let arguments =
+            serde_json::json!({ "ranges": [{ "path": PATH, "offset": 3 }, { "path": PATH, "limit": 2 }] }).to_string();
+        let output = format!(
+            "{PATH:?} (disk)\nlines: 3–4\n     3\tc\n     4\td\n\n{PATH:?} (disk)\nlines: 1–2\nnext_offset: 3\n     1\ta\n     2\tb\n\n"
+        );
+        let mut x = session();
+        turn(&mut x, 1, &[(&arguments, &output, false)], false);
+        assert_eq!(loaded(&x)[0].reach, Reach::Whole);
     }
 
     #[test]

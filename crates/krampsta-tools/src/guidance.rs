@@ -19,6 +19,14 @@ pub const RULES: &str = "AGENTS.md";
 pub const MAX_RULES: usize = 32 * 1024;
 /// Where skills live, each in a folder of its own with its `SKILL.md`.
 pub const SKILL_DIRS: [&str; 2] = [".agents/skills", ".claude/skills"];
+/// Whether `path`, as the tools show it, is a skill's guide, at the root or in a subfolder.
+pub(crate) fn is_guide(path: &str) -> bool {
+    let Some(folder) = path.strip_suffix("/SKILL.md") else { return false };
+    let Some((dir, name)) = folder.rsplit_once('/') else { return false };
+    !name.is_empty()
+        && SKILL_DIRS.iter().any(|d| dir.strip_suffix(d).is_some_and(|up| up.is_empty() || up.ends_with('/')))
+}
+
 /// Most skills listed; a project with more is unusual, and the list goes with every request.
 pub const MAX_SKILLS: usize = 64;
 /// Most characters of a skill's description in the list.
@@ -90,7 +98,7 @@ pub fn compose(rules: Option<&str>, nested: &[String], skills: &[Skill]) -> Opti
         }
         out.push_str(
             "The project's skills: guides for particular tasks. When a task is one a skill \
-             covers, or the user names it, read its guide with read_file first and follow it. A \
+             covers, or the user names it, read its whole guide with read_file first (no limit) and follow it. A \
              skill may say which command to run; the user still allows it.",
         );
         for s in skills {
