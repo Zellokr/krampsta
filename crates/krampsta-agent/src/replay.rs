@@ -76,21 +76,35 @@ pub fn start(history: &[Message]) -> usize {
 /// About how many bytes `history` takes as the engines send it (from [`start`], earlier calls
 /// shortened by age), before their JSON framing.
 pub fn estimated_bytes(history: &[Message]) -> usize {
+    estimated_pieces(history).map(|(_, bytes)| bytes).sum()
+}
+
+/// What [`estimated_bytes`] counts, piece by piece: each message that goes, then each call of
+/// its that goes back, as it goes back (shortened when old), with its size in bytes.
+pub fn estimated_pieces(history: &[Message]) -> impl Iterator<Item = (Piece<'_>, usize)> {
     let from = start(history);
     history
         .iter()
         .zip(ages(history))
         .enumerate()
-        .filter(|(index, (m, _))| *index >= from || m.role == MessageRole::System)
-        .map(|(_, (m, age))| {
-            let calls: usize = if m.role == MessageRole::Assistant {
-                calls(m, age).map(|r| 96 + r.call.name.len() + r.arguments.len() + r.output.len()).sum()
-            } else {
-                0
-            };
-            48 + m.content.len() + calls
+        .filter(move |(index, (m, _))| *index >= from || m.role == MessageRole::System)
+        .flat_map(|(_, (m, age))| {
+            let replayed = (m.role == MessageRole::Assistant).then(|| calls(m, age)).into_iter().flatten();
+            let calls = replayed.map(|r| {
+                let bytes = 96 + r.call.name.len() + r.arguments.len() + r.output.len();
+                (Piece::Call(r.call), bytes)
+            });
+            std::iter::once((Piece::Message(m), 48 + m.content.len())).chain(calls)
         })
-        .sum()
+}
+
+/// A piece of the conversation as it is sent ([`estimated_pieces`]).
+#[derive(Clone, Copy, Debug)]
+pub enum Piece<'a> {
+    /// A message's own text.
+    Message(&'a Message),
+    /// A call and what it returned.
+    Call(&'a ToolCall),
 }
 
 /// How old each message of `history` is, as [`calls`] reads it: 0 for the current prompt and

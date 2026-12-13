@@ -278,7 +278,10 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
 - **Contexto usado**: junto al interruptor «Yolo», un anillo con el porcentaje del contexto que ocupa
   la conversación (desde el último resumen). A partir del 75 % se pone en amarillo: es donde se
   resume sola antes de la siguiente ejecución. Pulsarlo abre un menú con el contexto (cuánto
-  ocupa y cuántos mensajes van desde el último resumen), la **caché de prompts** (qué parte de la
+  ocupa y cuántos mensajes van desde el último resumen), de qué está hecho («What fills it»: una
+  barra por colores con tus mensajes, las respuestas, las herramientas, las skills y el resumen,
+  cada una con su parte; bajo las herramientas y las skills, las que más ocupan por nombre; sin
+  contar las instrucciones ni las descripciones de las herramientas, que van en cada petición), la **caché de prompts** (qué parte de la
   entrada de la última petición y de toda la sesión leyó el proveedor de su caché, que cobra a
   una fracción) y los tokens de la sesión. Su «Sum up now» la resume ya, dejando entera la última
   vuelta; los mensajes siguen a la vista y el chat marca dónde empieza el resumen. Si el

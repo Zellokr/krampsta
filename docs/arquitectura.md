@@ -421,8 +421,10 @@ lee aquí la sección de lo que vayas a tocar.
   - `context.rs` (el anillo de contexto junto al composer: `replay::estimated_bytes` frente a
     `HISTORY_BUDGET`, calculado en `pump` y al seleccionar una sesión cuando cambian sus mensajes o
     su estado, en `SessionView::context`; pulsarlo abre su menú, `components/context_menu.rs`
-    (`Popover`, abierto en `SessionView::context_open`): el contexto, la caché de prompts de la
-    última petición y de la sesión, y los tokens; su «Sum up now» llama a `AgentHost::compact`,
+    (`Popover`, abierto en `SessionView::context_open`; su cuerpo hace scroll en una ventana baja):
+    el contexto, de qué está hecho (`ContextUse::parts`: `replay::estimated_pieces` agrupado por
+    `Kind`, con las herramientas por nombre y la lectura de un `SKILL.md` como skill según
+    `loaded_skills::names`), la caché de prompts de la última petición y de la sesión, y los tokens; su «Sum up now» llama a `AgentHost::compact`,
     una ejecución que sólo resume, `compact::now_run`, sobre `Session::reserve`, sin mensaje del
     usuario).
   - `loaded_skills.rs` (las skills que leyó el agente: `loaded` busca en los mensajes los
