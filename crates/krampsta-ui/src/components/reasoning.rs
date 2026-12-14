@@ -41,7 +41,8 @@ pub fn view(m: &Message, streaming: bool, open: bool, k: &Kit) -> El {
         .child(icon(&icons::BRAIN, 14.0).color(k.c.icon_muted))
         .child(title)
         .child(icon(chevron, 14.0).color(k.c.icon_weaker));
-    let mut out = col().w_full().gap(4.0).child(row().child(header));
+    // Keyed: it can arrive after the reply's first cards, ahead of them (`message.rs`).
+    let mut out = col().key(keys::reasoning_block(id)).w_full().gap(4.0).child(row().child(header));
     if open {
         let style = MarkdownStyle::from_kit(k).text(k.c.text_muted).body_font(k.ty.ui);
         let body = Markdown::new(m.reasoning.clone())

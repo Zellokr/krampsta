@@ -451,6 +451,16 @@ pub fn message_part(id: krampsta_core::MessageId, part: usize) -> String {
     format!("krampsta-message-{id}-part-{part}")
 }
 
+/// A reply's header (the agent's name over it).
+pub fn message_header(id: krampsta_core::MessageId) -> String {
+    format!("krampsta-message-{id}-header")
+}
+
+/// A reply's reasoning block: its header ([`reasoning`]) and, when open, the text.
+pub fn reasoning_block(id: krampsta_core::MessageId) -> String {
+    format!("krampsta-reasoning-{id}-block")
+}
+
 /// The diagram viewer: its dialog, the zoom-and-pan canvas and the line under it.
 pub const DIAGRAM: &str = "krampsta-diagram";
 pub const DIAGRAM_CANVAS: &str = "krampsta-diagram-canvas";

@@ -123,7 +123,10 @@ fn fold_button(session: SessionId, id: MessageId, f: crate::fold::Fold, open: bo
 }
 
 fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, by_user: bool, k: &Kit) -> El {
+    // Every child here is keyed: the reasoning can arrive in a later round, ahead of the parts
+    // already shown, and must not take over their state.
     let header = row()
+        .key(keys::message_header(m.id))
         .gap(8.0)
         .items_center()
         .child(icon(&icons::KRAMPSTA, 16.0).color(theme::accent(k.dark)))
@@ -147,7 +150,7 @@ fn assistant(s: &KrampstaApp, session: SessionId, m: &Message, streaming: bool, 
     if !parts.iter().any(|p| matches!(p, Part::Text(_))) && streaming && m.reasoning.is_empty() {
         // Still waiting for words (with reasoning streaming, its "Thinking" header says so).
         // Cards come first, as they did before any text.
-        out = out.children(parts.iter().map(|p| part(s, session, m, p, 0, false, k)));
+        out = out.children(parts.iter().enumerate().map(|(i, p)| part(s, session, m, p, i, false, k)));
         return out.child(writing.unwrap_or_else(|| working(k)));
     }
     let last = parts.len().saturating_sub(1);
@@ -167,7 +170,7 @@ fn part(s: &KrampstaApp, session: SessionId, m: &Message, p: &Part<'_>, index: u
                 let open = s.open_tools.contains(&c.id);
                 tool_card::view(c, m.result_for(c), m.live_output_for(c), open, pending, change, k)
             });
-            col().w_full().gap(8.0).children(cards)
+            col().key(keys::message_part(m.id, index)).w_full().gap(8.0).children(cards)
         }
         Part::Text(shown) => {
             // A diagram still arriving, too wide for the column, shrinks until it fits whole.
