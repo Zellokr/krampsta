@@ -52,6 +52,69 @@ pub fn table(outcomes: &[Outcome]) -> String {
             of(|o| o.metrics.compactions as u64),
         );
     }
+    out.push_str(
+        "\n| Task | Label | Provider | Model | Tokens | Min | Max | Uncached input | Calls | Commands |\n\
+         |---|---|---|---|--:|--:|--:|--:|--:|--:|\n",
+    );
+    let mut quality = String::new();
+    let mut scores = String::new();
+    for (first, group) in groups {
+        let who = &first.who;
+        let effort = who.effort.as_deref().map_or_else(String::new, |e| format!(" ({e})"));
+        let calls =
+            |name: &str| median(group.iter().map(|o| o.metrics.tools.get(name).copied().unwrap_or(0) as u64).collect());
+        let totals: Vec<_> = group.iter().map(|o| o.input.saturating_add(o.output)).collect();
+        let min = totals.iter().copied().min().unwrap_or_default();
+        let max = totals.iter().copied().max().unwrap_or_default();
+        let _ = writeln!(
+            out,
+            "| {} | {} | {} | {}{effort} | {} | {min} | {max} | {} | {} | {} |",
+            first.task,
+            who.label,
+            who.provider,
+            who.model,
+            median(totals),
+            median(group.iter().map(|o| o.input.saturating_sub(o.cached)).collect()),
+            median(group.iter().map(|o| o.metrics.tools.values().map(|n| *n as u64).sum()).collect()),
+            calls("run_command"),
+        );
+        let mut counts = std::collections::BTreeMap::new();
+        for (field, correct) in group.iter().flat_map(|o| &o.fields) {
+            let (hits, total) = counts.entry(field).or_insert((0usize, 0usize));
+            *hits += usize::from(*correct);
+            *total += 1;
+        }
+        if !counts.is_empty() {
+            let replies = group.iter().filter(|o| !o.fields.is_empty());
+            let n = replies.clone().count();
+            let strict = replies.clone().filter(|o| o.right).count();
+            let facts = replies.clone().filter(|o| o.fields.values().all(|v| *v)).count();
+            let measured = replies.filter_map(|o| o.format_ok);
+            let known = measured.clone().count();
+            let format =
+                if known == 0 { "N/A".to_owned() } else { format!("{}/{known}", measured.filter(|ok| *ok).count()) };
+            let _ = writeln!(
+                quality,
+                "| {} | {} | {} | {}{effort} | {facts}/{n} | {format} | {strict}/{n} |",
+                first.task, who.label, who.provider, who.model,
+            );
+        }
+        for (field, (hits, total)) in counts {
+            let _ = writeln!(
+                scores,
+                "| {} | {} | {} | {}{effort} | {field} | {hits}/{total} |",
+                first.task, who.label, who.provider, who.model,
+            );
+        }
+    }
+    if !scores.is_empty() {
+        out.push_str(
+            "\n| Task | Label | Provider | Model | All facts | Format | Strict |\n|---|---|---|---|--:|--:|--:|\n",
+        );
+        out.push_str(&quality);
+        out.push_str("\n| Task | Label | Provider | Model | Field | Right |\n|---|---|---|---|---|--:|\n");
+        out.push_str(&scores);
+    }
     out
 }
 

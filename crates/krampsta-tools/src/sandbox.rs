@@ -82,6 +82,7 @@ impl Places {
 /// Where a command may write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sandbox {
+    pub(crate) required: bool,
     /// The project first, then the other folders.
     writable: Vec<PathBuf>,
     /// The commands' own temporary folder (`TEMP`, `TMP`).
@@ -121,10 +122,10 @@ impl Sandbox {
             let mut writable = writable;
             let temp = commands_temp();
             writable.extend(temp.clone());
-            Sandbox { writable, temp, sids: None }
+            Sandbox { required: false, writable, temp, sids: None }
         }
         #[cfg(not(windows))]
-        Sandbox { writable }
+        Sandbox { required: false, writable }
     }
 
     /// Adds the temporary folders, `/dev` and the cache folder.
@@ -137,7 +138,7 @@ impl Sandbox {
         }
         writable.extend([temp, "/tmp".into(), "/var/tmp".into(), "/dev".into()]);
         writable.extend(places.cache.clone());
-        Sandbox { writable }
+        Sandbox { required: false, writable }
     }
 
     /// Adds the commands' own temporary folder and npm's cache. Not the user's temporary
@@ -148,7 +149,7 @@ impl Sandbox {
         let temp = commands_temp();
         writable.extend(temp.clone());
         writable.extend(places.cache.as_ref().map(|c| c.join("npm-cache")));
-        Sandbox { writable, temp, sids: places.config.as_ref().map(|c| c.join("sandbox-sids.json")) }
+        Sandbox { required: false, writable, temp, sids: places.config.as_ref().map(|c| c.join("sandbox-sids.json")) }
     }
 }
 
@@ -225,10 +226,13 @@ fn confined<T: Send>(
         scope
             .spawn(|| {
                 let confinement = landlock(&sandbox.writable);
-                (spawn(cmd), confinement)
+                if sandbox.required && confinement != Confinement::Full {
+                    return Err("command refused: Landlock not fully enforced".to_owned());
+                }
+                Ok((spawn(cmd), confinement))
             })
             .join()
-            .map_err(|_| "the sandboxed start of the command failed".to_owned())
+            .map_err(|_| "the sandboxed start of the command failed".to_owned())?
     })
 }
 
@@ -266,6 +270,9 @@ fn confined<T: Send>(
     spawn: impl FnOnce(Command) -> T + Send,
 ) -> Result<(T, Confinement), String> {
     if !Path::new(SANDBOX_EXEC).exists() {
+        if sandbox.required {
+            return Err("command refused: sandbox-exec unavailable".into());
+        }
         return Ok((spawn(cmd), Confinement::Unavailable));
     }
     let mut sandboxed = Command::new(SANDBOX_EXEC);
@@ -291,6 +298,9 @@ fn confined<T: Spawned>(
     spawn: impl FnOnce(Command) -> T,
 ) -> Result<(T, Confinement), String> {
     let Some((project, others)) = sandbox.writable.split_first() else {
+        if sandbox.required {
+            return Err("command refused: missing sandbox project".into());
+        }
         return Ok((spawn(cmd), Confinement::Off));
     };
     match krampsta_sandbox_windows::prepare(project, others, sandbox.sids.as_deref()) {
@@ -298,6 +308,7 @@ fn confined<T: Spawned>(
             let started = crate::restricted::spawn(&token, &cmd, sandbox.temp.as_deref());
             Ok((T::restricted(started), Confinement::Full))
         }
+        Err(e) if sandbox.required => Err(format!("command refused: sandbox unavailable: {e}")),
         Err(e) => {
             eprintln!("krampsta: the command runs without a sandbox: {e}");
             Ok((spawn(cmd), Confinement::Unavailable))
@@ -333,6 +344,15 @@ fn profile(writable: &[PathBuf]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn required_sandbox_never_starts_an_unrestricted_shell() {
+        let sandbox = Sandbox { required: true, writable: Vec::new(), temp: None, sids: None };
+        type Child = std::io::Result<Box<dyn process_wrap::std::ChildWrapper>>;
+        let result = confined::<Child>(&sandbox, Command::new("cmd"), |_| panic!("unrestricted spawn"));
+        assert!(result.is_err());
+    }
 
     #[test]
     fn rules_default_to_on_and_read_from_json() {

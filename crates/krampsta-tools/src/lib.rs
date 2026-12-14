@@ -96,6 +96,10 @@ pub struct Workspace {
     /// The user's folders commands' sandbox lets them write in (their tool caches), and where
     /// it keeps its own; none in tests.
     places: sandbox::Places,
+    /// Commands refuse to run without their sandbox ([`Workspace::require_sandbox`]).
+    require_sandbox: bool,
+    /// Tools left out ([`Workspace::without`]).
+    hidden: Vec<String>,
 }
 
 impl Workspace {
@@ -126,6 +130,8 @@ impl Workspace {
             specs: specs(),
             pending: edit::Pending::default(),
             places: sandbox::Places { config: config.clone(), ..sandbox::Places::default() },
+            require_sandbox: false,
+            hidden: Vec::new(),
             rules: Permissions::open_with(config),
             check_target: None,
             guide,
@@ -172,7 +178,7 @@ impl Workspace {
         if !context.is_empty() {
             (call.output)(&context);
         }
-        let sandbox = self.sandbox(project.root(), target.as_deref());
+        let sandbox = self.sandbox(project.root(), target.as_deref())?;
         let (mut output, outcome, confinement) =
             command::run(project, args, target.as_deref(), sandbox.as_ref(), call)?;
         self.log(&args.command, args.pending, call.approval, &outcome.describe(), &confinement);
@@ -190,7 +196,7 @@ impl Workspace {
         if args.pending {
             return Err("a background command runs on the project on disk: pending can't be true".into());
         }
-        let sandbox = self.sandbox(self.project.root(), None);
+        let sandbox = self.sandbox(self.project.root(), None)?;
         let id = self.outputs.next_id();
         let started = self.background.start(&self.project, sandbox.as_ref(), &args.command, id, call)?;
         self.log(&args.command, false, call.approval, &started.outcome, &started.confinement);
@@ -250,10 +256,29 @@ impl Workspace {
         }
     }
 
+    /// Leaves out the tools `names`: the model is not offered them, and a call to one fails as
+    /// a call to a tool there is not. For measuring what a tool adds.
+    pub fn without(mut self, names: &[String]) -> Self {
+        self.specs = self.specs.iter().filter(|s| !names.contains(&s.name)).cloned().collect();
+        self.hidden = names.to_vec();
+        self
+    }
+
+    /// Commands refuse to run rather than fall back to running unconfined when their sandbox
+    /// can't be set up (or is turned off). For the bench, whose tries run unattended.
+    pub fn require_sandbox(mut self) -> Self {
+        self.require_sandbox = true;
+        self
+    }
+
     /// The sandbox for a command in `root` (building in `cargo_target`), as the user's rules
-    /// say: None if they turned it off.
-    fn sandbox(&self, root: &Path, cargo_target: Option<&Path>) -> Option<sandbox::Sandbox> {
-        sandbox::Sandbox::for_command(root, cargo_target, &self.rules.sandbox(), &self.places)
+    /// say: None if they turned it off; an error if it is required and they did.
+    fn sandbox(&self, root: &Path, cargo_target: Option<&Path>) -> Result<Option<sandbox::Sandbox>, String> {
+        let mut sandbox = sandbox::Sandbox::for_command(root, cargo_target, &self.rules.sandbox(), &self.places);
+        if self.require_sandbox {
+            sandbox.as_mut().ok_or("command refused: sandbox disabled or unsupported")?.required = true;
+        }
+        Ok(sandbox)
     }
 
     /// Appends one line to `commands.log`: when, where, what ran, who allowed it, how it ended.
@@ -329,6 +354,9 @@ impl Toolbox for Workspace {
 
     fn run(&self, name: &str, arguments: &str, call: &Call<'_>) -> Result<ToolOutput, String> {
         let (project, pending, cancel) = (&self.project, &self.pending, call.cancel);
+        if self.hidden.iter().any(|h| h == name) {
+            return Err(format!("there is no tool `{name}`"));
+        }
         match name {
             "read_file" => {
                 let args: read::Args = parse(arguments)?;
@@ -732,6 +760,17 @@ mod tests {
         assert_eq!(run(&tools, "read_file", r#"{"path":"hello.txt"}"#, &cancel).unwrap().text, "     1\thi\n");
         assert!(run(&tools, "read_file", "{}", &cancel).unwrap_err().contains("missing field `path`"));
         assert!(run(&tools, "delete_everything", "{}", &cancel).unwrap_err().contains("no tool named"));
+    }
+
+    #[test]
+    fn a_tool_left_out_is_neither_offered_nor_run() {
+        let (_dir, _config, tools) = workspace(&[("a.txt", "a")]);
+        let tools = tools.without(&["search".to_owned()]);
+        let names: Vec<String> = tools.specs().iter().map(|s| s.name.clone()).collect();
+        assert!(!names.contains(&"search".to_owned()) && names.contains(&"list_files".to_owned()));
+        let cancel = CancellationToken::new();
+        assert!(run(&tools, "search", r#"{"pattern":"a"}"#, &cancel).unwrap_err().contains("there is no tool"));
+        assert_eq!(run(&tools, "list_files", "", &cancel).unwrap().text, "a.txt\n");
     }
 
     #[test]

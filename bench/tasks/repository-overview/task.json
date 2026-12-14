@@ -1,0 +1,6 @@
+{
+  "about": "Inventory a small workspace without confusing folders with members.",
+  "prompt": "Explora el proyecto con el mínimo de herramientas y contexto. No modifiques archivos. Responde solo con una línea clave=valor por dato, sin Markdown: files (total de archivos), folders (directorios sin contar la raíz), members (número de miembros declarados en el workspace raíz), rust (archivos .rs), dirs (directorios inmediatos de raíz en orden alfabético separados por coma sin espacios).",
+  "answer": {"files":"4", "folders":"3", "members":"1", "rust":"1", "dirs":"app,docs"},
+  "may_change": []
+}

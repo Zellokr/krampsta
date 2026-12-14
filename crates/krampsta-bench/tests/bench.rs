@@ -45,10 +45,79 @@ fn check_tasks(which: fn(&Task) -> bool) {
 
         task.lay_out(&solved).unwrap();
         task.prepare(&solved).unwrap();
-        task.solve(&solved).unwrap();
-        let verdict = task.judge(&solved).unwrap();
+        let verdict = if task.spec.answer.is_empty() {
+            task.solve(&solved).unwrap();
+            task.judge(&solved).unwrap()
+        } else {
+            let reply = task.spec.answer.iter().map(|(k, v)| format!("{k}={v}\n")).collect::<String>();
+            task.judge_reply(&solved, &reply).unwrap()
+        };
         assert!(verdict.is_right() && verdict.strays.is_empty(), "{name} solved: {verdict:?}");
     }
+}
+
+struct Answer(String);
+
+impl AgentEngine for Answer {
+    fn name(&self) -> &str {
+        "answer"
+    }
+
+    fn run(self: Arc<Self>, _: RunRequest, ctx: RunContext) -> BoxFuture<'static, Result<(), AgentError>> {
+        Box::pin(async move {
+            ctx.text(&self.0);
+            Ok(())
+        })
+    }
+}
+
+#[test]
+fn inventory_scores_each_field_and_requires_an_unchanged_tree() {
+    let task = Task::open(&folder().join("repository-overview")).unwrap();
+    let reply = "dirs=app,docs\nfiles=4\nfolders=3\nrust=1\nmembers=1";
+    let run = |text: String| once(&task, Arc::new(Answer(text)), &who(), Limits::default()).unwrap();
+    let good = run(reply.into());
+    assert!(good.right, "{good:?}");
+    let bad = run(format!("{reply}\nmembers=2"));
+    assert!(!bad.right && !bad.fields["members"] && bad.fields["files"]);
+    let missing = run("files=4".into());
+    assert!(!missing.right && !missing.fields["members"]);
+    let table = report::table(&[good, bad, missing]);
+    assert!(table.contains("| members | 1/3 |") && table.contains("| files | 3/3 |"));
+    let extra = run(format!("{reply}\nextra=1"));
+    let wrong = run(reply.replace("files=4", "files=9"));
+    assert!(!extra.right && !wrong.right);
+    assert_eq!(extra.format_ok, Some(false));
+    assert_eq!(wrong.format_ok, Some(true));
+    let mut legacy = run(reply.into());
+    legacy.format_ok = None;
+    assert!(report::table(&[extra, wrong, legacy]).contains("| 2/3 | 1/2 | 1/3 |"));
+    let temp = tempfile::tempdir().unwrap();
+    task.lay_out(temp.path()).unwrap();
+    std::fs::write(temp.path().join("extra.txt"), "extra").unwrap();
+    assert!(!task.judge_reply(temp.path(), reply).unwrap().is_right());
+}
+
+#[test]
+fn statistics_match_the_actual_fixture() {
+    let task = Task::open(&folder().join("repository-statistics")).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    task.lay_out(temp.path()).unwrap();
+    let read = |path| std::fs::read_to_string(temp.path().join(path)).unwrap();
+    let py = read("src/menu.py");
+    let all = [read("README.md"), read("data/prices.csv"), py.clone()];
+    let lines: Vec<_> = all.iter().flat_map(|s| s.lines()).collect();
+    let blank = lines.iter().filter(|s| s.is_empty()).count();
+    let reply = format!(
+        "files={}\nbytes={}\nlines={}\nblank={blank}\nnonblank={}\npy_lines={}",
+        all.len(),
+        all.iter().map(String::len).sum::<usize>(),
+        lines.len(),
+        lines.len() - blank,
+        py.lines().count()
+    );
+    let result = once(&task, Arc::new(Answer(reply)), &who(), Limits::default()).unwrap();
+    assert!(result.right, "{result:?}");
 }
 
 /// Makes its calls one after another, a request each, then ends (or waits to be stopped).
@@ -116,6 +185,7 @@ fn who() -> Who {
         effort: None,
         label: "test".into(),
         krampsta: "abc".into(),
+        without: Vec::new(),
     }
 }
 
@@ -144,6 +214,15 @@ fn a_try_writes_what_the_agent_edits_and_counts_what_it_took() {
     assert_eq!(report::read(&format!("{line}\n\n")).unwrap(), std::slice::from_ref(&o));
     let table = report::table(&[o.clone(), Outcome { right: false, ..o }]);
     assert!(table.contains("| small | test | script | 1/2 |"), "{table}");
+}
+
+#[test]
+fn exploration_costs_are_computed_per_try_before_grouping() {
+    let o = tried(vec![("list_files", json!({})), ("list_files", json!({}))]);
+    assert_eq!(o.metrics.tool_errors, 0);
+    let other = Outcome { input: 200, output: 500, ..o.clone() };
+    let table = report::table(&[o, other]);
+    assert!(table.contains("| small | test | script | script | 320 | 320 | 700 | 100 | 2 | 0 |"), "{table}");
 }
 
 #[test]

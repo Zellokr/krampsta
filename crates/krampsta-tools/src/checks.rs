@@ -262,7 +262,7 @@ impl Workspace {
                 format!("Running on a temporary copy with {} pending file(s), not the project on disk.\n", s.edits);
             (call.output)(&context);
         }
-        let sandbox = self.sandbox(project.root(), target.as_deref());
+        let sandbox = self.sandbox(project.root(), target.as_deref())?;
         let mut report = Report { plan: steps.from, steps: Vec::new() };
         let mut kept = false;
         let mut stop = false;

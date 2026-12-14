@@ -189,9 +189,11 @@ lee aquí la sección de lo que vayas a tocar.
   vez por ella o por el corte de la conexión.
   No depende de Rune.
 - `crates/krampsta-bench` — el binario `krampsta-bench` (`bench/README.md`), que mide al agente y no
-  forma parte de la app: `task.rs` (una tarea de `bench/tasks` y su comprobación), `run.rs` (un
+  forma parte de la app: `task.rs` (una tarea de `bench/tasks` y su comprobación: un `check` o,
+  con `answer`, los `clave=valor` esperados en la última respuesta), `run.rs` (un
   intento con un `AgentHost` sobre una copia desechable; acepta los cambios, permite sólo los
-  comandos y para en sus límites), `metrics.rs` (llamadas, errores y lecturas repetidas, sacadas
+  comandos, que con `Workspace::require_sandbox` no corren si su sandbox falla, deja fuera las
+  herramientas de `--without` con `Workspace::without` y para en sus límites), `metrics.rs` (llamadas, errores y lecturas repetidas, sacadas
   de los mensajes de una sesión) y `report.rs` (la tabla con las medianas).
 - `crates/krampsta-server` — el binario `krampsta-server` (`docs/remote.md`): `hub.rs` (`Hub`, el
   dueño de las sesiones en un hilo, que recibe `Input` en orden: mensajes, conexiones y avisos del

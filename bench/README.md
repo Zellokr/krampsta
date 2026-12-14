@@ -15,6 +15,18 @@ a los 15 minutos (`--max-tokens`, `--max-minutes`). El tope se mira tras cada pe
 última puede pasarlo. Con ChatGPT, cierra antes Krampsta: los dos renuevan la misma sesión y uno
 podría cerrar la del otro.
 
+## Rondas por perfil
+
+Desde la raíz, con el perfil Qwen4 ya cargado en llama.cpp y su identificador exacto en `$env:QWEN_MODEL` (PowerShell):
+
+```powershell
+cargo run -p krampsta-bench -- run trait-signature,many-manuals --provider llamacpp --model $env:QWEN_MODEL --label normal-512 --times 5 --max-tokens 2000000
+```
+
+Son **10 intentos**: cinco rondas de dos tareas en el orden indicado. Los límites son por intento, no por ronda. Se valida toda la lista antes de contactar al proveedor. Cada resultado se guarda inmediatamente; la tabla final resume sólo esta ejecución. Para comparar perfiles, cambia el perfil en el servidor y la etiqueta al repetir, y usa `report` sobre el JSONL. La etiqueta no configura ni verifica el adaptador o microbatch.
+
+La segunda tabla muestra la mediana de entrada + salida y sus extremos, entrada sin caché, llamadas a herramientas y, de ellas, a `run_command`. Cada cifra se calcula por intento antes de tomar la mediana inferior. Los comandos se cuentan por llamadas, no por procesos ejecutados. Estos datos no miden el coste real de inferencia.
+
 ## Qué hace un intento
 
 El agente recibe una copia desechable del proyecto, con las herramientas, las instrucciones y el
@@ -36,6 +48,28 @@ modelo y esfuerzo, y da los aciertos y la mediana de lo demás:
 Para comparar un cambio, repite la tarea con el mismo modelo y esfuerzo y otra `--label`. Un intento
 suelto dice poco: entre dos iguales ya se midió un 8 % de variación. Los resultados negativos también
 se guardan.
+
+## Medir lo que aporta una herramienta
+
+`--without TOOL,...` le quita al agente esas herramientas: no se le ofrecen y una llamada a una falla como si no existiera. Cada resultado guarda cuáles se quitaron (`without`). Para saber si una herramienta nueva ayuda, repite las mismas tareas con y sin ella, en el mismo perfil y seguidas, con dos etiquetas:
+
+```powershell
+cargo run -p krampsta-bench -- run repository-overview,repository-statistics --provider llamacpp --model $env:QWEN_MODEL --label normal-512 --times 5
+cargo run -p krampsta-bench -- run repository-overview,repository-statistics --provider llamacpp --model $env:QWEN_MODEL --label normal-512-control --times 5 --without search
+```
+
+Así se descartaron `repo_summary` y `repo_stats` (`results/repository-control-01.jsonl`): la vista general acertó lo mismo sin ellas (13/20) y gastó menos tokens.
+
+## Exploración sin modificar archivos
+
+```powershell
+cargo run -p krampsta-bench -- run repository-overview,repository-statistics --provider llamacpp --model $env:QWEN_MODEL --label normal-512 --times 5
+```
+
+- `repository-overview`: distingue directorios, archivos, fuentes Rust y miembros declarados de un workspace pequeño.
+- `repository-statistics`: distingue bytes, líneas físicas, vacías y no vacías en Markdown, CSV y Python. El valor especial `"bytes":"$bytes"` de la referencia suma los tamaños del proyecto original para admitir tanto LF como CRLF.
+
+Estas tareas usan `answer` en `task.json` en lugar de `check`, sin `solution/` ni `check/`. Sólo se entrega `project/`. Se compara el último mensaje del asistente con las líneas `clave=valor` esperadas, sin importar el orden, los blancos exteriores ni las líneas vacías. Cada campo ausente, repetido o incorrecto puntúa como fallo. La tercera tabla muestra los aciertos por campo; el JSONL guarda los booleanos, no el texto. Una línea adicional, cambios finales en archivos detectados por el banco o una ejecución interrumpida impiden el acierto global. No se penaliza automáticamente el uso de comandos: se mide aparte. No es un control de sólo lectura ni una prueba sobre el repositorio completo.
 
 ## Tareas
 

@@ -16,7 +16,7 @@ krampsta-bench: Krampsta's agent on small tasks with a known right answer.
 
 Usage (from the repository's root):
   krampsta-bench tasks                  the tasks there are
-  krampsta-bench run TASK [options]     let a model try one, and keep how it went
+  krampsta-bench run TASK[,TASK...] [options]   run each listed task once per round
   krampsta-bench report FILE...         the results side by side
 
 Options of run:
@@ -25,6 +25,7 @@ Options of run:
   --effort LEVEL   how hard it thinks (by default, as the model does)
   --times N        how many tries (1)
   --label TEXT     what is being tried, to compare by (baseline)
+  --without T,...  tools the agent is not offered, to measure what they add
   --out FILE       where the results are added (bench/results/results.jsonl)
   --max-tokens N   tokens a try may spend before it is stopped (600000)
   --max-minutes N  minutes a try may take before it is stopped (15)
@@ -85,6 +86,7 @@ struct Asked {
     label: String,
     out: PathBuf,
     limits: Limits,
+    without: Vec<String>,
 }
 
 fn asked(args: &[String]) -> Result<Asked, String> {
@@ -98,6 +100,7 @@ fn asked(args: &[String]) -> Result<Asked, String> {
         label: "baseline".into(),
         out: Path::new("bench").join("results").join("results.jsonl"),
         limits: Limits::default(),
+        without: Vec::new(),
     };
     let mut options = options.iter();
     while let Some(option) = options.next() {
@@ -110,6 +113,9 @@ fn asked(args: &[String]) -> Result<Asked, String> {
             "--times" => asked.times = number()?,
             "--label" => asked.label.clone_from(value),
             "--out" => asked.out = value.into(),
+            "--without" => {
+                asked.without = value.split(',').map(str::trim).filter(|n| !n.is_empty()).map(String::from).collect()
+            }
             "--max-tokens" => asked.limits.tokens = number()?.into(),
             "--max-minutes" => asked.limits.time = Duration::from_secs(u64::from(number()?) * 60),
             other => return Err(format!("there is no option {other}")),
@@ -118,9 +124,23 @@ fn asked(args: &[String]) -> Result<Asked, String> {
     Ok(asked)
 }
 
+fn selected(names: &str) -> Result<Vec<Task>, String> {
+    let root = folder();
+    let mut available = Task::names(&root).map_err(|e| e.to_string())?;
+    names
+        .split(',')
+        .map(|name| {
+            if !available.remove(name) {
+                return Err(format!("unknown or repeated task `{name}`"));
+            }
+            Task::open(&root.join(name)).map_err(|e| e.to_string())
+        })
+        .collect()
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     let asked = asked(args)?;
-    let task = Task::open(&folder().join(&asked.task)).map_err(|e| e.to_string())?;
+    let tasks = selected(&asked.task)?;
     let catalog = krampsta_providers::Catalog::from_env().map_err(|e| e.to_string())?;
     let id = asked.provider.unwrap_or_else(|| catalog.initial().provider);
     let provider =
@@ -130,23 +150,32 @@ fn run(args: &[String]) -> Result<(), String> {
     }
     let model =
         asked.model.or(provider.default_model).ok_or_else(|| format!("say a --model for {}", provider.label))?;
-    let who = Who { provider: id, model, effort: asked.effort, label: asked.label, krampsta: commit() };
+    let who = Who {
+        provider: id,
+        model,
+        effort: asked.effort,
+        label: asked.label,
+        krampsta: commit(),
+        without: asked.without,
+    };
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     // As the app does: some providers word a model's requests by what their list says of it.
     let models = runtime.block_on(catalog.models(&who.provider)).map_err(|e| e.to_string())?;
     if !models.contains(&who.model) {
         return Err(format!("{} offers no `{}`; it offers {}", provider.label, who.model, models.join(", ")));
     }
-    for n in 1..=asked.times {
+    let mut results = Vec::new();
+    for (n, task) in (1..=asked.times).flat_map(|n| tasks.iter().map(move |task| (n, task))) {
         let engine = catalog.engine(&who.provider, &who.model).map_err(|e| e.to_string())?;
-        eprintln!("{} with {} ({n} of {})…", task.name, who.model, asked.times);
-        let outcome = once(&task, engine, &who, asked.limits).map_err(|e| e.to_string())?;
+        eprintln!("{} with {} (round {n} of {})…", task.name, who.model, asked.times);
+        let outcome = once(task, engine, &who, asked.limits).map_err(|e| e.to_string())?;
         let line = serde_json::to_string(&outcome).map_err(|e| e.to_string())?;
         // Kept before anything else can fail: it was paid for.
         add(&asked.out, &line).map_err(|e| format!("{}: {e}\n{line}", asked.out.display()))?;
         eprintln!("{}: {}", if outcome.right { "right" } else { "wrong" }, outcome.ended);
-        print!("{}", report::table(std::slice::from_ref(&outcome)));
+        results.push(outcome);
     }
+    print!("{}", report::table(&results));
     Ok(())
 }
 

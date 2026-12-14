@@ -30,7 +30,11 @@ pub struct Spec {
     #[serde(default)]
     pub prepare: Vec<String>,
     /// The command that tells right from wrong: it must exit with 0.
+    #[serde(default)]
     pub check: Vec<String>,
+    /// Alternative to a command: exact key=value lines, without changing the project.
+    #[serde(default)]
+    pub answer: BTreeMap<String, String>,
     /// Where changes belong (a file, or a folder ending in `/`). Others are reported.
     pub may_change: Vec<String>,
     /// Files that must end as they were: changing one fails the task.
@@ -49,6 +53,8 @@ pub struct Task {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Verdict {
     pub check_passed: bool,
+    pub format_ok: Option<bool>,
+    pub fields: BTreeMap<String, bool>,
     /// Every file that isn't as it was given, sorted.
     pub changed: Vec<String>,
     /// Those that had to stay.
@@ -68,9 +74,13 @@ impl Task {
     pub fn open(folder: &Path) -> Result<Task, BenchError> {
         let file = folder.join("task.json");
         let text = std::fs::read_to_string(&file).map_err(|e| BenchError::file(&file, e))?;
-        let spec: Spec = serde_json::from_str(&text).map_err(|e| BenchError::file(&file, e))?;
-        if spec.check.is_empty() {
-            return Err(BenchError::file(&file, "`check` names no command"));
+        let mut spec: Spec = serde_json::from_str(&text).map_err(|e| BenchError::file(&file, e))?;
+        if spec.check.is_empty() == spec.answer.is_empty() {
+            return Err(BenchError::file(&file, "provide exactly one of `check` or `answer`"));
+        }
+        if spec.answer.get("bytes").is_some_and(|v| v == "$bytes") {
+            let size: usize = files(&folder.join("project"))?.values().map(Vec::len).sum();
+            spec.answer.insert("bytes".into(), size.to_string());
         }
         let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         Ok(Task { name, spec, folder: folder.to_owned() })
@@ -109,15 +119,47 @@ impl Task {
 
     /// Judges the work in `root`. The check's own files go over it, so judge it last.
     pub fn judge(&self, root: &Path) -> Result<Verdict, BenchError> {
+        self.judge_reply(root, "")
+    }
+
+    pub fn judge_reply(&self, root: &Path, reply: &str) -> Result<Verdict, BenchError> {
         let given = files(&self.folder.join("project"))?;
         let now = files(root)?;
         let names: BTreeSet<&String> = given.keys().chain(now.keys()).collect();
         let changed: Vec<String> = names.into_iter().filter(|n| given.get(*n) != now.get(*n)).cloned().collect();
         let broke = changed.iter().filter(|f| within(&self.spec.must_keep, f)).cloned().collect();
         let strays = changed.iter().filter(|f| !within(&self.spec.may_change, f)).cloned().collect();
-        copy(&self.folder.join("check"), root)?;
-        let check_passed = passes(&self.spec.check, root, CHECK_TIMEOUT)?;
-        Ok(Verdict { check_passed, changed, broke, strays })
+        let mut fields = BTreeMap::new();
+        let mut format_ok = None;
+        let check_passed = if self.spec.answer.is_empty() {
+            copy(&self.folder.join("check"), root)?;
+            passes(&self.spec.check, root, CHECK_TIMEOUT)?
+        } else {
+            let mut valid = true;
+            for line in reply.lines().map(str::trim).filter(|s| !s.is_empty()) {
+                let Some((key, value)) = line.split_once('=') else {
+                    valid = false;
+                    continue;
+                };
+                let key = key.trim();
+                if let Some(expected) = self.spec.answer.get(key) {
+                    let value = value.trim();
+                    if fields.insert(key.to_owned(), value == expected).is_some() {
+                        fields.insert(key.to_owned(), false);
+                        valid = false;
+                    }
+                    valid &= !value.is_empty();
+                } else {
+                    valid = false;
+                }
+            }
+            format_ok = Some(valid && fields.len() == self.spec.answer.len());
+            for key in self.spec.answer.keys() {
+                fields.entry(key.clone()).or_insert(false);
+            }
+            changed.is_empty() && valid && fields.values().all(|v| *v)
+        };
+        Ok(Verdict { check_passed, format_ok, fields, changed, broke, strays })
     }
 }
 

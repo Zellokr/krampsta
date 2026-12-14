@@ -1,0 +1,6 @@
+{
+  "about": "Distinguish logical bytes, physical lines and nonblank lines across file types.",
+  "prompt": "Mide todo el proyecto usando el mínimo de herramientas y contexto. No modifiques archivos. Responde solo con una línea clave=entero por dato sin Markdown ni separadores de miles: files (archivos), bytes (tamaño lógico), lines (líneas físicas), blank (líneas vacías), nonblank (líneas no vacías), py_lines (líneas físicas de archivos .py).",
+  "answer": {"files":"3", "bytes":"$bytes", "lines":"10", "blank":"3", "nonblank":"7", "py_lines":"5"},
+  "may_change": []
+}

@@ -44,6 +44,9 @@ pub struct Who {
     pub label: String,
     /// The commit of Krampsta it runs, with `+` when there are changes over it.
     pub krampsta: String,
+    /// Tools left out of the try (`--without`), to measure what they add.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub without: Vec<String>,
 }
 
 /// How a try ended, and what it took. One line of a results file.
@@ -56,6 +59,10 @@ pub struct Outcome {
     pub at: u64,
     /// The check passed, and nothing that had to stay was changed.
     pub right: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format_ok: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub fields: std::collections::BTreeMap<String, bool>,
     /// `completed`, or why not.
     pub ended: String,
     pub seconds: u64,
@@ -80,6 +87,14 @@ pub struct Outcome {
     pub broke: Vec<String>,
 }
 
+// One assistant message can span several tool rounds. Never grade the preamble.
+fn final_text<'a>(content: &'a str, offsets: &[usize], calls: usize) -> &'a str {
+    if calls != offsets.len() {
+        return "";
+    }
+    content.get(offsets.last().copied().unwrap_or_default()..).unwrap_or_default()
+}
+
 /// Lets `engine` try `task` once. `Err`: it couldn't be tried.
 pub fn once(task: &Task, engine: Arc<dyn AgentEngine>, who: &Who, limits: Limits) -> Result<Outcome, BenchError> {
     let temp = tempfile::tempdir().map_err(|e| BenchError::Agent(format!("no temporary folder: {e}")))?;
@@ -92,13 +107,32 @@ pub fn once(task: &Task, engine: Arc<dyn AgentEngine>, who: &Who, limits: Limits
     let clock = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     // Its own session id: the provider caches by it, and no try should find another's cache.
     let mut session = Session::new(SessionId(u64::try_from(clock.as_millis()).unwrap_or(1)));
-    let ran = attempt(&mut session, Arc::new(tools), &task.spec.prompt, engine, who, limits)?;
-    let verdict = task.judge(&root)?;
+    let ran = attempt(
+        &mut session,
+        Arc::new(tools.without(&who.without).require_sandbox()),
+        &task.spec.prompt,
+        engine,
+        who,
+        limits,
+    )?;
+    let reply = session
+        .messages
+        .last()
+        .filter(|m| m.role == krampsta_core::MessageRole::Assistant)
+        .map_or("", |m| final_text(&m.content, &m.tool_text_at, m.tool_calls.len()));
+    if !task.spec.answer.is_empty() && std::env::var_os("KRAMPSTA_BENCH_SHOW_REPLY").is_some() {
+        let preview: String = reply.chars().take(2048).collect();
+        eprintln!("Final reply ({} bytes, first 2048 characters): {preview:?}", reply.len());
+    }
+    let verdict = task.judge_reply(&root, reply)?;
+    let completed = ran.stopped.is_none() && matches!(session.status, AgentStatus::Completed);
     Ok(Outcome {
         task: task.name.clone(),
         who: who.clone(),
         at: clock.as_secs(),
-        right: verdict.is_right(),
+        right: verdict.is_right() && (task.spec.answer.is_empty() || completed),
+        format_ok: verdict.format_ok,
+        fields: verdict.fields,
         ended: ran.stopped.unwrap_or_else(|| ended(&session.status)),
         seconds: ran.took.as_secs(),
         requests: ran.requests,
@@ -205,5 +239,18 @@ fn ended(status: &AgentStatus) -> String {
         AgentStatus::Completed => "completed".into(),
         AgentStatus::Failed { error } => format!("failed: {error}"),
         other => other.label().to_lowercase(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::final_text;
+
+    #[test]
+    fn grades_only_text_after_the_last_tool() {
+        assert_eq!(final_text("files=2", &[], 0), "files=2");
+        assert_eq!(final_text("é...files=2", &[2, 5], 2), "files=2");
+        assert_eq!(final_text("files=2", &[7], 1), "");
+        assert_eq!(final_text("files=2", &[], 1), "");
     }
 }
