@@ -138,7 +138,12 @@ pub(super) fn search(
     cancel: &CancellationToken,
 ) -> Result<(Vec<Hits>, bool), String> {
     let name = external.program.display().to_string();
-    let mut cmd = Command::new(&external.program);
+    // Found first, so a missing one says so on every system (macOS starts it through
+    // `sandbox-exec`, which would only exit with an error of its own) and the sandbox gets a
+    // full path.
+    let program = locate(&external.program)
+        .ok_or_else(|| format!("the search program `{name}` could not start: it is not a file, nor on the PATH"))?;
+    let mut cmd = Command::new(&program);
     cmd.args(arguments(project, query));
     crate::command::prepare(&mut cmd, project.root());
     // The user's ripgrep config must not change what the agent sees.
@@ -235,6 +240,24 @@ fn finish(c: Current, project: &Project, overlay: &Overlay) -> Option<Hits> {
     c.last_match?;
     let stamp = stamp(overlay, &c.file);
     Some(Hits { path: project.show(&c.file), lines: c.lines, stamp, file: c.file })
+}
+
+/// `program` as a file: as given if it is a path, else the first in a folder of the `PATH` (on
+/// Windows, with each extension of `PATHEXT` too).
+fn locate(program: &Path) -> Option<PathBuf> {
+    if program.components().count() > 1 || program.is_absolute() {
+        return program.is_file().then(|| program.to_owned());
+    }
+    let extensions: Vec<String> = if cfg!(windows) {
+        let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT;.COM".into());
+        std::iter::once(String::new()).chain(pathext.split(';').filter(|e| !e.is_empty()).map(String::from)).collect()
+    } else {
+        vec![String::new()]
+    };
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).find_map(|dir| {
+        extensions.iter().map(|ext| dir.join(format!("{}{ext}", program.display()))).find(|p| p.is_file())
+    })
 }
 
 fn describe(code: Option<i32>) -> String {
