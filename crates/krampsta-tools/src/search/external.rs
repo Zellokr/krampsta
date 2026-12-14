@@ -180,7 +180,10 @@ pub(super) fn search(
         let Ok(message) = serde_json::from_str::<Message>(&line) else { continue };
         let (lines, line_number, matched) = match message {
             Message::Begin { path } => {
-                current = Some(Current { file: path.path(root), lines: Vec::new(), last_match: None });
+                let file = path.path(root);
+                // A file of secrets is never shown, nor counted against the cap, as built in.
+                current =
+                    (!crate::secrets::is_secret(&file)).then(|| Current { file, lines: Vec::new(), last_match: None });
                 continue;
             }
             Message::End {} => {
@@ -227,11 +230,9 @@ pub(super) fn search(
     Ok((hits, !stopped))
 }
 
-/// A file read to its end, as [`Hits`]: none if it had no match or holds secrets.
+/// A file read to its end, as [`Hits`]: none if it had no match.
 fn finish(c: Current, project: &Project, overlay: &Overlay) -> Option<Hits> {
-    if c.last_match.is_none() || crate::secrets::is_secret(&c.file) {
-        return None;
-    }
+    c.last_match?;
     let stamp = stamp(overlay, &c.file);
     Some(Hits { path: project.show(&c.file), lines: c.lines, stamp, file: c.file })
 }
@@ -247,13 +248,15 @@ mod tests {
     use crate::search::{Args, Searches, run};
     use krampsta_core::SessionId;
 
-    /// ripgrep, the program the others copy, if this machine has it.
+    /// ripgrep, the program the others copy, if this machine has it; or the one
+    /// `KRAMPSTA_TEST_SEARCH_PROGRAM` names (bgrep), to check it against the built-in search.
     fn ripgrep() -> Option<External> {
-        let found = Command::new("rg").arg("--version").output().is_ok_and(|o| o.status.success());
+        let program = std::env::var("KRAMPSTA_TEST_SEARCH_PROGRAM").unwrap_or_else(|_| "rg".into());
+        let found = Command::new(&program).arg("--version").output().is_ok_and(|o| o.status.success());
         if !found {
-            eprintln!("ripgrep (rg) is not installed: skipped");
+            eprintln!("{program} is not installed: skipped");
         }
-        found.then(|| External { program: "rg".into(), sandbox: None })
+        found.then(|| External { program: program.into(), sandbox: None })
     }
 
     fn args(pattern: &str, f: impl FnOnce(&mut Args)) -> Args {
@@ -321,10 +324,13 @@ mod tests {
         for (pattern, f) in cases {
             let built_in = search(&p, None, args(pattern, f)).unwrap();
             let external = search(&p, Some(&rg), args(pattern, f)).unwrap();
-            // Past the cap, which matches were found depends on the threads: only the shape holds.
+            // Past the cap, which files were found depends on the order they come in (bgrep sends
+            // the big file first, ripgrep last): only a full page and the warning hold.
             if built_in.contains("Stopped at") {
-                assert_eq!(built_in.lines().count(), external.lines().count(), "`{pattern}`:\n{external}");
-                assert!(external.contains("Stopped at"), "`{pattern}`:\n{external}");
+                // The page's footer: how many were found, in how many pages, and the warning.
+                let footer = |out: &str| out.lines().filter(|l| l.starts_with('(')).collect::<Vec<_>>().join("\n");
+                assert_eq!(footer(&built_in), footer(&external), "`{pattern}`");
+                assert!(external.contains("Stopped at"), "`{pattern}`");
             } else {
                 assert_eq!(built_in, external, "`{pattern}`");
             }
