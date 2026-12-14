@@ -60,6 +60,8 @@ cargo run -p krampsta-bench -- run repository-overview,repository-statistics --p
 
 Así se descartaron `repo_summary` y `repo_stats` (`results/repository-control-01.jsonl`): la vista general acertó lo mismo sin ellas (13/20) y gastó menos tokens.
 
+`--search-program PROGRAMA` hace que `search` lance un programa compatible con ripgrep (`rg`, `bgrep`…) en vez de buscar por sí mismo; cada resultado lo guarda (`search_program`). Sirve para comparar motores de búsqueda con las mismas tareas: una tanda sin la opción y otra con ella.
+
 ## Exploración sin modificar archivos
 
 ```powershell

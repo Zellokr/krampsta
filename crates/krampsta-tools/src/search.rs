@@ -28,6 +28,9 @@ use crate::overlay::{Overlay, VirtualIgnores};
 use crate::project::Project;
 use crate::read::push_cut;
 
+mod external;
+pub use external::External;
+
 /// The most matching lines one call returns: a page. The rest are read with `page`.
 pub const MAX_MATCHES: usize = 200;
 /// The most matching lines one search collects, for all its pages: past it the search stops, and
@@ -206,6 +209,7 @@ pub fn run(
     searches: &Searches,
     session: SessionId,
     args: Args,
+    external: Option<&External>,
     cancel: &CancellationToken,
 ) -> Result<String, String> {
     if let Some(cursor) = args.cursor {
@@ -238,6 +242,53 @@ pub fn run(
         overrides.add(glob).map_err(|e| format!("the glob `{glob}` is not valid: {e}"))?;
     }
     let overrides = overrides.build().map_err(|e| format!("the glob is not valid: {e}"))?;
+    let glob = args.glob.as_deref().filter(|g| !g.trim().is_empty());
+    // The program sees only the disk: with a pending edit under `base`, the search stays built in.
+    let (found, complete) = match external.filter(|_| base.exists() && overlay.under(&base).next().is_none()) {
+        Some(external) => {
+            let query = external::Query {
+                pattern: &args.pattern,
+                base: &base,
+                literal: args.literal,
+                glob,
+                case_sensitive: args.case_sensitive,
+                context,
+                paths_only: args.paths_only,
+            };
+            external::search(external, project, &overlay, &query, cancel)?
+        }
+        None => walk(project, &overlay, &base, &matcher, overrides, context, args.paths_only, cancel)?,
+    };
+    if cancel.is_cancelled() {
+        return Err("stopped".into());
+    }
+    let mut found = found;
+    if found.is_empty() {
+        return Ok(format!("No matches for `{}`.", args.pattern));
+    }
+    found.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+    let found = Found { hits: found, context, paths_only: args.paths_only, complete };
+    if found.matches() <= MAX_MATCHES {
+        return page(&found, args.page, None, 0);
+    }
+    // More than a page: kept, so the others are read without walking again.
+    let (cursor, found) = searches.keep(session, found);
+    page(&found, args.page, Some(cursor), 0)
+}
+
+/// The built-in search: the files under `base` with matches (not yet sorted), and whether it ran
+/// to its end rather than stopping at [`MAX_FOUND`].
+#[expect(clippy::too_many_arguments, reason = "one search's settings, passed once")]
+fn walk(
+    project: &Project,
+    overlay: &Overlay,
+    base: &Path,
+    matcher: &grep_regex::RegexMatcher,
+    overrides: ignore::overrides::Override,
+    context: usize,
+    paths_only: bool,
+    cancel: &CancellationToken,
+) -> Result<(Vec<Hits>, bool), String> {
     let found = Mutex::new(Vec::<Hits>::new());
     let count = AtomicUsize::new(0);
     let stopped = || cancel.is_cancelled() || count.load(Ordering::Relaxed) >= MAX_FOUND;
@@ -246,33 +297,26 @@ pub fn run(
         if crate::secrets::is_secret(path) {
             return;
         }
-        let mut sink = Collect {
-            count: &count,
-            cancel,
-            context,
-            paths_only: args.paths_only,
-            last_match: None,
-            lines: Vec::new(),
-        };
+        let mut sink = Collect { count: &count, cancel, context, paths_only, last_match: None, lines: Vec::new() };
         let result = match overlay.get(path) {
-            Some(content) => searcher.search_reader(&matcher, content.as_bytes(), &mut sink),
-            None => searcher.search_path(&matcher, path, &mut sink),
+            Some(content) => searcher.search_reader(matcher, content.as_bytes(), &mut sink),
+            None => searcher.search_path(matcher, path, &mut sink),
         };
         // An unreadable file is skipped, as ripgrep does by default.
         if result.is_ok() && sink.last_match.is_some() {
             // Stamped once searched: a change after it shows on a later page.
-            let stamp = stamp(&overlay, path);
+            let stamp = stamp(overlay, path);
             let hits = Hits { path: project.show(path), lines: sink.lines, file: path.to_owned(), stamp };
             found.lock().unwrap_or_else(PoisonError::into_inner).push(hits);
         }
     };
 
-    let mut walk = walker(&base);
+    let mut walk = walker(base);
     walk.overrides(overrides.clone());
     let mut scanned = HashSet::new();
     let mut ignores = None;
     let mut virtual_searcher = make_searcher(context);
-    for (file, _) in overlay.under(&base) {
+    for (file, _) in overlay.under(base) {
         if stopped() {
             break;
         }
@@ -284,7 +328,7 @@ pub fn run(
             if matched.is_ignore()
                 || ignores.get_or_insert_with(|| VirtualIgnores::new(project.root())).skips(
                     file,
-                    &base,
+                    base,
                     false,
                     matched.is_whitelist(),
                 )
@@ -316,20 +360,8 @@ pub fn run(
     if cancel.is_cancelled() {
         return Err("stopped".into());
     }
-
-    let mut found = found.into_inner().unwrap_or_else(PoisonError::into_inner);
-    if found.is_empty() {
-        return Ok(format!("No matches for `{}`.", args.pattern));
-    }
-    found.sort_unstable_by(|a, b| a.path.cmp(&b.path));
     let complete = count.load(Ordering::Relaxed) < MAX_FOUND;
-    let found = Found { hits: found, context, paths_only: args.paths_only, complete };
-    if found.matches() <= MAX_MATCHES {
-        return page(&found, args.page, None, 0);
-    }
-    // More than a page: kept, so the others are read without walking again.
-    let (cursor, found) = searches.keep(session, found);
-    page(&found, args.page, Some(cursor), 0)
+    Ok((found.into_inner().unwrap_or_else(PoisonError::into_inner), complete))
 }
 
 /// Page `number` of `found`: [`MAX_MATCHES`] matches, each with its context, a file's path heading
@@ -456,7 +488,7 @@ mod tests {
             cursor: None,
         };
         f(&mut args);
-        run(p, &Pending::default(), searches, session, args, &CancellationToken::new())
+        run(p, &Pending::default(), searches, session, args, None, &CancellationToken::new())
     }
 
     #[test]
@@ -586,7 +618,7 @@ mod tests {
         let first = search_in(&p, &searches, SessionId(1), "hit", |_| {}).unwrap();
         let read = |json: &str| {
             let args: Args = serde_json::from_str(json).unwrap();
-            run(&p, &Pending::default(), &searches, SessionId(1), args, &CancellationToken::new())
+            run(&p, &Pending::default(), &searches, SessionId(1), args, None, &CancellationToken::new())
         };
         let second = read(&format!(r#"{{"cursor": {}, "page": 2}}"#, cursor_of(&first))).unwrap();
         assert!(second.ends_with("(Page 2 of 2: matching lines 201–201 of 201.)"), "{second}");

@@ -50,6 +50,10 @@ pub use permissions::Permissions;
 pub use policy::{Policy, ToolRules};
 pub use project::Project;
 
+/// The environment variable naming a ripgrep-compatible program (ripgrep, bgrep) for `search` to
+/// run instead of searching itself; see [`Workspace::search_with`].
+pub const SEARCH_PROGRAM: &str = "KRAMPSTA_SEARCH_PROGRAM";
+
 /// Opens projects as [`Workspace`]s, with the user's rules from their config folder.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct WorkspaceOpener;
@@ -100,6 +104,9 @@ pub struct Workspace {
     require_sandbox: bool,
     /// Tools left out ([`Workspace::without`]).
     hidden: Vec<String>,
+    /// The ripgrep-compatible program `search` runs, if not the built-in search
+    /// ([`Workspace::search_with`]).
+    search_program: Option<PathBuf>,
 }
 
 impl Workspace {
@@ -108,6 +115,7 @@ impl Workspace {
     pub fn open(root: impl AsRef<Path>) -> std::io::Result<Self> {
         let mut workspace = Self::open_with(root, dirs::config_dir().map(|d| d.join("krampsta")))?;
         workspace.places = sandbox::Places::user();
+        workspace.search_program = std::env::var_os(SEARCH_PROGRAM).filter(|p| !p.is_empty()).map(PathBuf::from);
         Ok(match dirs::cache_dir() {
             Some(cache) => workspace.with_check_target(cache.join("krampsta").join("check-target")),
             None => workspace,
@@ -132,6 +140,7 @@ impl Workspace {
             places: sandbox::Places { config: config.clone(), ..sandbox::Places::default() },
             require_sandbox: false,
             hidden: Vec::new(),
+            search_program: None,
             rules: Permissions::open_with(config),
             check_target: None,
             guide,
@@ -264,6 +273,21 @@ impl Workspace {
         self
     }
 
+    /// `search` runs `program`, a ripgrep-compatible one (ripgrep, bgrep), instead of searching
+    /// itself: in the commands' sandbox, on the files on disk (with pending edits it searches
+    /// itself). For comparing search engines, as the app does with [`SEARCH_PROGRAM`].
+    pub fn search_with(mut self, program: impl Into<PathBuf>) -> Self {
+        self.search_program = Some(program.into());
+        self
+    }
+
+    /// The program `search` runs, with its sandbox: none when it searches itself.
+    fn search_program(&self) -> Result<Option<search::External>, String> {
+        let Some(program) = &self.search_program else { return Ok(None) };
+        let sandbox = self.sandbox(self.project.root(), None)?;
+        Ok(Some(search::External { program: program.clone(), sandbox }))
+    }
+
     /// Commands refuse to run rather than fall back to running unconfined when their sandbox
     /// can't be set up (or is turned off). For the bench, whose tries run unattended.
     pub fn require_sandbox(mut self) -> Self {
@@ -366,8 +390,19 @@ impl Toolbox for Workspace {
                 }
             }
             "list_files" => list::run(project, pending, parse(arguments)?, cancel).map(ToolOutput::from),
-            "search" => search::run(project, pending, &self.searches, call.session, parse(arguments)?, cancel)
-                .map(ToolOutput::from),
+            "search" => {
+                let external = self.search_program()?;
+                search::run(
+                    project,
+                    pending,
+                    &self.searches,
+                    call.session,
+                    parse(arguments)?,
+                    external.as_ref(),
+                    cancel,
+                )
+                .map(ToolOutput::from)
+            }
             "edit_file" => edit::run(project, pending, parse(arguments)?),
             "run_command" => self.run_command(&parse(arguments)?, call),
             checks::TOOL => self.run_checks(&parse(arguments)?, arguments, call),
@@ -771,6 +806,20 @@ mod tests {
         let cancel = CancellationToken::new();
         assert!(run(&tools, "search", r#"{"pattern":"a"}"#, &cancel).unwrap_err().contains("there is no tool"));
         assert_eq!(run(&tools, "list_files", "", &cancel).unwrap().text, "a.txt\n");
+    }
+
+    #[test]
+    fn with_a_pending_edit_the_search_program_is_not_run() {
+        let (_dir, _config, tools) = workspace(&[("a.txt", "needle on disk\n")]);
+        let tools = tools.search_with("krampsta-no-such-search-program");
+        let cancel = CancellationToken::new();
+        let err = run(&tools, "search", r#"{"pattern":"needle"}"#, &cancel).unwrap_err();
+        assert!(err.contains("could not start"), "the program is run: {err}");
+        run(&tools, "edit_file", r#"{"path":"b.txt","old_string":"","new_string":"needle proposed\n"}"#, &cancel)
+            .unwrap();
+        // The program would see only the disk: the search over the proposal is built in.
+        let found = run(&tools, "search", r#"{"pattern":"needle"}"#, &cancel).unwrap().text;
+        assert_eq!(found, "a.txt\n     1: needle on disk\nb.txt\n     1: needle proposed\n");
     }
 
     #[test]

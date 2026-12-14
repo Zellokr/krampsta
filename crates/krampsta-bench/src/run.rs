@@ -47,6 +47,9 @@ pub struct Who {
     /// Tools left out of the try (`--without`), to measure what they add.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub without: Vec<String>,
+    /// The ripgrep-compatible program `search` ran (`--search-program`), if not the built-in one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_program: Option<String>,
 }
 
 /// How a try ended, and what it took. One line of a results file.
@@ -103,7 +106,10 @@ pub fn once(task: &Task, engine: Arc<dyn AgentEngine>, who: &Who, limits: Limits
     task.lay_out(&root)?;
     task.prepare(&root)?;
     std::fs::create_dir_all(&config).map_err(|e| BenchError::file(&config, e))?;
-    let tools = Workspace::open_with(&root, Some(config)).map_err(|e| BenchError::file(&root, e))?;
+    let mut tools = Workspace::open_with(&root, Some(config)).map_err(|e| BenchError::file(&root, e))?;
+    if let Some(program) = &who.search_program {
+        tools = tools.search_with(program);
+    }
     let clock = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     // Its own session id: the provider caches by it, and no try should find another's cache.
     let mut session = Session::new(SessionId(u64::try_from(clock.as_millis()).unwrap_or(1)));

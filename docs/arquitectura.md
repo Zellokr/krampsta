@@ -65,7 +65,7 @@ lee aquí la sección de lo que vayas a tocar.
   coincidencias, las ordena por ruta y da páginas de `MAX_MATCHES`; con más de una, guarda lo encontrado en `Searches`
   (por sesión, las 16 más recientes y 32 MiB como mucho) y las demás páginas se leen con su `cursor`
   sin recorrer otra vez; la huella de cada archivo con coincidencias (`stamp`: la edición propuesta,
-  o tamaño y fecha) avisa si cambió), `edit` (`edit_file`, que
+  o tamaño y fecha) avisa si cambió; con `KRAMPSTA_SEARCH_PROGRAM` o `Workspace::search_with`, `search/external.rs` lanza en su lugar un programa compatible con ripgrep (rg, bgrep) con `--json`, en la sandbox de los comandos, y convierte su salida en lo mismo; con ediciones propuestas bajo la ruta busca él mismo, y los archivos de secretos se descartan igual), `edit` (`edit_file`, que
   propone, y la escritura al aceptar), `command` (`run_command`; la salida entera, si se omite el medio, va a `outputs`; cada tubería pasa
   por `decode`, que la convierte a UTF-8 si empieza como UTF-16LE: marca de orden o ASCII con un nulo
   tras cada carácter; decide con los dos primeros bytes, o cuatro si el segundo es nulo, para no

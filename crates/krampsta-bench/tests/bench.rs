@@ -186,6 +186,7 @@ fn who() -> Who {
         label: "test".into(),
         krampsta: "abc".into(),
         without: Vec::new(),
+        search_program: None,
     }
 }
 

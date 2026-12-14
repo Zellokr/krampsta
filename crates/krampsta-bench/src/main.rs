@@ -26,6 +26,7 @@ Options of run:
   --times N        how many tries (1)
   --label TEXT     what is being tried, to compare by (baseline)
   --without T,...  tools the agent is not offered, to measure what they add
+  --search-program P  a ripgrep-compatible program (rg, bgrep) for search to run
   --out FILE       where the results are added (bench/results/results.jsonl)
   --max-tokens N   tokens a try may spend before it is stopped (600000)
   --max-minutes N  minutes a try may take before it is stopped (15)
@@ -87,6 +88,7 @@ struct Asked {
     out: PathBuf,
     limits: Limits,
     without: Vec<String>,
+    search_program: Option<String>,
 }
 
 fn asked(args: &[String]) -> Result<Asked, String> {
@@ -101,6 +103,7 @@ fn asked(args: &[String]) -> Result<Asked, String> {
         out: Path::new("bench").join("results").join("results.jsonl"),
         limits: Limits::default(),
         without: Vec::new(),
+        search_program: None,
     };
     let mut options = options.iter();
     while let Some(option) = options.next() {
@@ -116,6 +119,7 @@ fn asked(args: &[String]) -> Result<Asked, String> {
             "--without" => {
                 asked.without = value.split(',').map(str::trim).filter(|n| !n.is_empty()).map(String::from).collect()
             }
+            "--search-program" => asked.search_program = Some(value.clone()),
             "--max-tokens" => asked.limits.tokens = number()?.into(),
             "--max-minutes" => asked.limits.time = Duration::from_secs(u64::from(number()?) * 60),
             other => return Err(format!("there is no option {other}")),
@@ -157,6 +161,7 @@ fn run(args: &[String]) -> Result<(), String> {
         label: asked.label,
         krampsta: commit(),
         without: asked.without,
+        search_program: asked.search_program,
     };
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     // As the app does: some providers word a model's requests by what their list says of it.

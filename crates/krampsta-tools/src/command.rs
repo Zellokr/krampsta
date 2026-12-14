@@ -233,7 +233,7 @@ pub(crate) fn prepare(cmd: &mut Command, root: &Path) {
 
 /// Starts `cmd` (the shell, maybe in its sandbox) with no input and its output on pipes, as a
 /// process tree.
-fn spawn(mut cmd: Command) -> std::io::Result<Box<dyn ChildWrapper>> {
+pub(crate) fn spawn(mut cmd: Command) -> std::io::Result<Box<dyn ChildWrapper>> {
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut wrapped = CommandWrap::from(cmd);
     #[cfg(windows)]
