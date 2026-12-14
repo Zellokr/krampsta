@@ -263,3 +263,39 @@ fn a_try_stops_at_its_limits_and_is_still_judged() {
     let o = once(&task, engine(), &who(), time).unwrap();
     assert!(o.ended.contains("2 s") && o.right, "{o:?}");
 }
+
+/// Calls made at once, as the engines make those of one answer (`steps::run_tools`).
+struct OneAnswer(Vec<(&'static str, Value)>);
+
+impl AgentEngine for OneAnswer {
+    fn name(&self) -> &str {
+        "one answer"
+    }
+
+    fn run(self: Arc<Self>, _: RunRequest, ctx: RunContext) -> BoxFuture<'static, Result<(), AgentError>> {
+        Box::pin(async move {
+            ctx.usage(Usage { input: 100, output: 10, ..Usage::default() });
+            let calls = self.0.iter().enumerate().map(|(i, (name, arguments))| {
+                let id = ToolCallId(i.to_string());
+                ctx.run_tool(ToolCall { id, name: (*name).into(), arguments: arguments.to_string() })
+            });
+            futures_util::future::try_join_all(calls).await?;
+            Ok(())
+        })
+    }
+}
+
+/// Two edits of one file in one answer: the second builds on the first, proposed but not yet
+/// written, and so names the file as it was before both. The bench writes one over the other.
+#[test]
+fn edits_of_one_file_in_one_answer_are_written_one_over_the_other() {
+    for _ in 0..20 {
+        let temp = tempfile::tempdir().unwrap();
+        let engine = Arc::new(OneAnswer(vec![edit("answer.txt", "no", "n-o"), edit("answer.txt", "n-o", "yes")]));
+        let o = once(&small_task(temp.path()), engine, &who(), Limits::default());
+        let o = o.unwrap_or_else(|e| panic!("{e}"));
+        // The second may run before the first, find no `n-o` and fail: then the answer is wrong,
+        // but the try ends and is judged.
+        assert_eq!(o.ended, "completed", "{o:?}");
+    }
+}

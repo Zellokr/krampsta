@@ -1,6 +1,7 @@
 //! One try at a task: the agent alone with a throwaway copy of the project, its edits accepted as
 //! they come and its commands allowed inside the sandbox, until it ends or spends what it may.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -192,6 +193,8 @@ fn attempt(
     let started = Instant::now();
     host.start(request, Some(tools.clone())).map_err(|e| BenchError::Agent(e.to_string()))?;
     let mut ran = Ran::default();
+    // Each file the bench wrote: as the edit named it before, and what it wrote.
+    let mut written: HashMap<String, (Option<Arc<str>>, Arc<str>)> = HashMap::new();
     while session.active_run().is_some() {
         match woken.recv_timeout(Duration::from_millis(200)) {
             Ok(()) | Err(RecvTimeoutError::Timeout) => {}
@@ -210,10 +213,18 @@ fn attempt(
                 }
                 // Accepted at once: the next command has to find it on disk.
                 AgentEvent::ChangeProposed { change, .. } => {
-                    tools
-                        .write(&change.path, change.before.as_deref(), &change.after)
-                        .map_err(|e| BenchError::Agent(format!("an edit couldn't be written: {e}")))?;
+                    // Edits of one file in one answer run together: the second builds on the first
+                    // but names the file as it was before both, which the bench has since
+                    // overwritten. Then it goes over what the bench wrote, as the panel's latest would.
+                    let mut wrote = tools.write(&change.path, change.before.as_deref(), &change.after);
+                    if let (Err(_), Some((before, after))) = (&wrote, written.get(&change.path))
+                        && *before == change.before
+                    {
+                        wrote = tools.write(&change.path, Some(after), &change.after);
+                    }
+                    wrote.map_err(|e| BenchError::Agent(format!("an edit couldn't be written: {e}")))?;
                     tools.set_pending(&change.path, None);
+                    written.insert(change.path.clone(), (change.before.clone(), change.after.clone()));
                 }
                 AgentEvent::Usage { usage, .. } => {
                     ran.requests += 1;
