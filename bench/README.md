@@ -62,6 +62,8 @@ Así se descartaron `repo_summary` y `repo_stats` (`results/repository-control-0
 
 `--search-program PROGRAMA` hace que `search` lance un programa compatible con ripgrep (`rg`, `bgrep`…) en vez de buscar por sí mismo; cada resultado lo guarda (`search_program`). Sirve para comparar motores de búsqueda con las mismas tareas: una tanda sin la opción y otra con ella.
 
+Con bgrep 0.1.7 frente a la búsqueda integrada (`results/search-program-01.jsonl`, Qwen4, 3 rondas de `trait-signature` y `repository-overview`) no hubo diferencia medible: el agente llamó a `search` 5 veces en 12 intentos, sobre proyectos donde una búsqueda tarda milisegundos, y los aciertos variaron como varían entre intentos iguales. bgrep funcionó dentro del sandbox sin errores. Su ventaja (la mitad de tiempo que ripgrep en 891 MB) sólo se notará en repositorios grandes.
+
 ## Exploración sin modificar archivos
 
 ```powershell
