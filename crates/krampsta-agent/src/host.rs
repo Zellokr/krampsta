@@ -49,6 +49,8 @@ pub struct AgentHost {
     titles_rx: Receiver<titles::TitleAnswer>,
     modules_tx: Sender<modules::ModulesAnswer>,
     modules_rx: Receiver<modules::ModulesAnswer>,
+    docs_tx: Sender<docs::DocAnswer>,
+    docs_rx: Receiver<docs::DocAnswer>,
     limits_tx: Sender<limits::LimitsAnswer>,
     limits_rx: Receiver<limits::LimitsAnswer>,
     skills_tx: Sender<skills::SkillAnswer>,
@@ -71,6 +73,7 @@ pub struct Written {
     pub result: Result<(), String>,
 }
 
+mod docs;
 mod files;
 mod git;
 mod limits;
@@ -78,6 +81,7 @@ mod modules;
 mod skills;
 mod titles;
 
+pub use docs::DocAnswer;
 pub use git::{GitAnswer, GitAsk, GitDone};
 pub use limits::LimitsAnswer;
 pub use modules::ModulesAnswer;
@@ -154,6 +158,7 @@ impl AgentHost {
         let (git_tx, git_rx) = channel();
         let (titles_tx, titles_rx) = channel();
         let (modules_tx, modules_rx) = channel();
+        let (docs_tx, docs_rx) = channel();
         let (limits_tx, limits_rx) = channel();
         let (skills_tx, skills_rx) = channel();
         AgentHost {
@@ -161,6 +166,8 @@ impl AgentHost {
             titles_rx,
             modules_tx,
             modules_rx,
+            docs_tx,
+            docs_rx,
             limits_tx,
             limits_rx,
             skills_tx,

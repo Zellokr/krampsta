@@ -267,7 +267,7 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   número dice cuántas cargó la sesión; pulsarlo las lista con lo que el modelo aún recibe de su
   guía: «In context» (entera), «In part» (recortada, o leída a medias) u «Out of context» (ya no
   le llega: quedó vieja o dentro de un resumen). Pulsar una lleva a donde la leyó, con la tarjeta desplegada; sus botones
-  abren la guía con la aplicación del sistema y, si ya no la tiene entera, empiezan el mensaje que le pide releerla.
+  abren la guía en la vista «Skills» del panel derecho (su `SKILL.md` dibujado como Markdown, en lugar de la lista; la flecha vuelve a ella) y, si ya no la tiene entera, empiezan el mensaje que le pide releerla.
   Una guía leída con un comando (`cat`) no cuenta. Se lee siempre entera, aunque el modelo pida
   sólo sus primeras líneas (hasta 2000 líneas o 256 KB). Cada tarjeta de la vista «Agents» tiene el
   mismo menú abajo, con las skills de su agente.

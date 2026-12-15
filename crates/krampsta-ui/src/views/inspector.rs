@@ -53,7 +53,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         Inspector::Files => (None, Some(files::refresh(k))),
         Inspector::Browser => (browser::title(s, k), None),
         Inspector::Terminal => (terminal::title(s, k), Some(terminal::new_button(k))),
-        Inspector::Skills => (skills::title(s, k), Some(skills::actions(k))),
+        Inspector::Skills => (skills::title(s, k), Some(skills::actions(s, k))),
     };
     // In a narrow panel the counts give way (cut at the edge); the switch and the button don't.
     let info = info.map(|i| row().shrink().min_w(0.0).justify_end().clip_rounded(0.0).child(i));

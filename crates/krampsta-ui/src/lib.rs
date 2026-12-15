@@ -39,6 +39,7 @@ mod fork;
 pub mod git;
 pub mod git_actions;
 pub mod graph;
+pub mod guide;
 pub mod history;
 pub mod images;
 pub mod keymap;

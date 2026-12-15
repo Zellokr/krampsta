@@ -1,7 +1,7 @@
 //! The chip with how many skills a session's agent read, beside its composer and on its card in
 //! the "Agents" view, and the menu it opens: each one, how much of its guide the model still gets
 //! (`loaded_skills.rs`) and when it was read. A press goes to that read in the conversation and
-//! unfolds it; its buttons open the guide (with the system's application), and ask for it again
+//! unfolds it; its buttons open the guide (in the Skills view, `guide.rs`), and ask for it again
 //! once the model no longer has it whole. The Skills view of the right panel lists the same rows.
 
 use krampsta_core::SessionId;
@@ -144,9 +144,9 @@ pub fn line(session: SessionId, index: usize, skill: &LoadedSkill, keyed: &RowKe
             .label(label.clone())
             .help(label)
     };
-    let path = skill.path.clone();
-    let guide = button(&icons::DOCS, format!("Open {}", skill.path))
-        .on_press(move |s: &mut KrampstaApp| s.open_loaded_skill(session, &path))
+    let (name, path) = (skill.name.clone(), skill.path.clone());
+    let guide = button(&icons::DOCS, format!("Read {}", skill.path))
+        .on_press(move |s: &mut KrampstaApp| s.open_loaded_skill(session, &name, &path))
         .build(k)
         .key((keyed.guide)(index));
     let (name, path) = (skill.name.clone(), skill.path.clone());

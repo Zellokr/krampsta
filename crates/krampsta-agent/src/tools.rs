@@ -371,6 +371,13 @@ pub trait Toolbox: Send + Sync + 'static {
         Err("no project folder is open".into())
     }
 
+    /// The text of Markdown document `path` of the project, for a skill's guide in the Skills
+    /// view. Blocking, as `repo_diff`.
+    fn read_doc(&self, path: &str) -> Result<String, String> {
+        let _ = path;
+        Err("no project folder is open".into())
+    }
+
     /// Which of the project's source files uses which. Blocking, as `repo_diff`.
     fn module_graph(&self) -> Result<ModuleGraph, String> {
         Err("no project folder is open".into())

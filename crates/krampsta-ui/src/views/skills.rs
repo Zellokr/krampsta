@@ -1,16 +1,19 @@
 //! The Skills view of the right panel: the skills the selected session's agent read, as the
 //! menu beside its composer lists them (`components/skills_menu.rs`), with how much of each it
-//! still has; and the dialog that adds one to the project from GitHub (`skills.rs`): the URL,
+//! still has, or the guide of one drawn as Markdown with an arrow back (`guide.rs`); and the
+//! dialog that adds one to the project from GitHub (`skills.rs`): the URL,
 //! then every file it holds as plain text, so nothing hides in how Markdown draws, before it is
 //! written.
 
 use rune::{El, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, IconButton, IconButtonVariant, Kit, TextInput};
+use rune_kit::markdown::MarkdownStyle;
+use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, IconButton, IconButtonVariant, Kit, Markdown, TextInput};
 
 use crate::components::alert::{Alert, Tone};
 use crate::components::empty::Empty;
 use crate::components::icons;
 use crate::components::skills_menu::{RowKeys, line};
+use crate::guide::{GuideText, OpenGuide, split_front_matter};
 use crate::keys;
 use crate::loaded_skills::Reach;
 use crate::skills::Step;
@@ -18,8 +21,12 @@ use crate::state::KrampstaApp;
 
 const ROWS: RowKeys = RowKeys { row: keys::skill_row, guide: keys::skill_guide, again: keys::skill_again };
 
-/// What the header says: how many the agent read, and how many it has whole.
+/// What the header says: the guide shown, or how many the agent read and how many it has whole.
 pub fn title(s: &KrampstaApp, k: &Kit) -> Option<El> {
+    if let Some(guide) = s.guide(s.selected) {
+        let path = text(guide.path.clone()).font(k.ty.small).color(k.c.text_muted).shrink().truncate();
+        return Some(path.key(keys::GUIDE_TITLE));
+    }
     let skills = s.loaded_skills(s.selected);
     if skills.is_empty() {
         return None;
@@ -29,8 +36,17 @@ pub fn title(s: &KrampstaApp, k: &Kit) -> Option<El> {
     Some(text(said).font(k.ty.small).color(k.c.text_muted).shrink().truncate().key(keys::SKILLS_COUNT))
 }
 
-/// The header's button: adding a skill to the project from GitHub.
-pub fn actions(k: &Kit) -> El {
+/// The header's button: back to the list from a guide, else adding a skill from GitHub.
+pub fn actions(s: &KrampstaApp, k: &Kit) -> El {
+    if s.guide(s.selected).is_some() {
+        return IconButton::new(&icons::ARROW_LEFT)
+            .variant(IconButtonVariant::GhostMuted)
+            .label("Back to the skills")
+            .help("All skills loaded")
+            .on_press(|s: &mut KrampstaApp| s.close_guide())
+            .build(k)
+            .key(keys::GUIDE_BACK);
+    }
     IconButton::new(&icons::PLUS)
         .variant(IconButtonVariant::GhostMuted)
         .label("Add a skill from GitHub")
@@ -40,9 +56,12 @@ pub fn actions(k: &Kit) -> El {
         .key(keys::SKILLS_ADD)
 }
 
-/// The skills the selected session's agent read, the last read first.
+/// The skills the selected session's agent read, the last read first; or the guide of one.
 pub fn body(s: &KrampstaApp, k: &Kit) -> El {
     let session = s.selected;
+    if let Some(guide) = s.guide(session) {
+        return guide_body(s, guide, k);
+    }
     let skills = s.loaded_skills(session);
     if skills.is_empty() {
         let empty = Empty::new(&icons::SKILL, "No skills loaded")
@@ -62,6 +81,41 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
             .child(col().w_full().gap(2.0).padding(8.0).children(rows)),
+    )
+}
+
+/// A guide: its description (from its front matter), then the rest as Markdown, in a scroll of
+/// its own for each session and guide, so another starts at its top.
+fn guide_body(s: &KrampstaApp, guide: &OpenGuide, k: &Kit) -> El {
+    let content = match &guide.text {
+        GuideText::Reading { .. } => text("Reading the guide…").font(k.ty.small).color(k.c.text_muted),
+        GuideText::Failed(why) => {
+            Alert::new(Tone::Danger, "The guide couldn't be read").description(why.clone()).build(k)
+        }
+        GuideText::Ready(md) => {
+            let (description, md) = split_front_matter(md);
+            // A diagram wider than the panel shrinks until it fits whole (20 pt each side).
+            let width = (s.changes.width() - 40.0).max(160.0);
+            let style = MarkdownStyle::from_kit(k).diagram_max_width(width).diagram_min_scale(0.0);
+            let mut markdown = Markdown::new(md.to_owned())
+                .style(style)
+                .selectable(true)
+                .on_link_tx(|s: &mut KrampstaApp, url: &str, tx: &mut Tx| s.follow_guide_link(url, tx));
+            if let Some(images) = s.guide_images() {
+                markdown = markdown.images(images);
+            }
+            let description = description.map(|d| text(d.to_owned()).font(k.ty.small).color(k.c.text_muted).wrap());
+            col().w_full().gap(12.0).children(description.map(|d| d.w_full())).child(markdown.build(k))
+        }
+    };
+    col().key(keys::guide_of(s.selected, &guide.path)).w_full().grow(1.0).min_h(0.0).child(
+        col()
+            .key(keys::GUIDE_BODY)
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec { stick_bottom: false })
+            .child(col().w_full().px(20.0).py(16.0).child(content)),
     )
 }
 

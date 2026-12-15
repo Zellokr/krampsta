@@ -5,6 +5,7 @@
 //! the Skills view of the right panel, with the same list.
 
 use krampsta_ui::files::Inspector;
+use krampsta_ui::guide::GuideText;
 use krampsta_ui::loaded_skills::Reach;
 use krampsta_ui::{KrampstaApp, app, keys, spec};
 use rune::{Env, Runtime};
@@ -75,12 +76,34 @@ fn a_skill_read_in_sight_unfolds_where_it_is() {
 }
 
 #[test]
-fn a_guide_opens_outside_and_the_panel_stays_as_it_was() {
+fn a_guide_opens_in_the_skills_view_and_the_arrow_goes_back() {
     let mut rt = scene("loaded-skills");
-    let shown = rt.state.inspector;
+    let session = rt.state.selected;
     click(&mut rt, &keys::loaded_skill_guide(0));
-    assert_eq!(rt.state.inspector, shown, "the guide opens with the system's application");
     assert!(rt.find(&keys::loaded_skill(0)).is_none(), "the menu closes");
+    assert_eq!(rt.state.inspector, Inspector::Skills);
+    let guide = rt.state.guide(session).expect("a guide shows");
+    assert_eq!(guide.name, "snapshots");
+    assert!(rt.find(keys::GUIDE_BODY).is_some() && rt.find(keys::SKILLS).is_none(), "in place of the list");
+    click(&mut rt, keys::GUIDE_BACK);
+    assert_eq!(rt.state.guide(session), None);
+    assert!(rt.find(&keys::skill_row(0)).is_some(), "the list is back");
+}
+
+#[test]
+fn the_guide_shows_as_markdown_and_each_session_keeps_its_own() {
+    let mut rt = scene("guide");
+    let session = rt.state.selected;
+    assert!(matches!(rt.state.guide(session).map(|g| &g.text), Some(GuideText::Ready(_))));
+    assert!(rt.find(keys::GUIDE_TITLE).is_some() && rt.find(keys::GUIDE_BACK).is_some());
+    rt.update(|s, _| {
+        s.new_session();
+    });
+    settle(&mut rt);
+    assert!(rt.find(keys::GUIDE_BODY).is_none(), "another session shows its own list");
+    rt.update(move |s, _| s.select(session));
+    settle(&mut rt);
+    assert!(rt.find(keys::GUIDE_BODY).is_some(), "and back, the guide it had open");
 }
 
 #[test]

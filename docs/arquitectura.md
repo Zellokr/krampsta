@@ -363,7 +363,15 @@ lee aquí la sección de lo que vayas a tocar.
     `install_skill` y `land_skills` en `pump`) y `views/skills.rs` (la vista «Skills» del panel
     derecho: las skills que leyó el agente de la sesión seleccionada, con las filas de
     `components/skills_menu.rs` y sus propias claves, `RowKeys`; su «+» abre el diálogo, que
-    muestra los archivos en texto plano, no como Markdown).
+    muestra los archivos en texto plano, no como Markdown; con una guía abierta, la dibuja en
+    lugar de la lista con el `Markdown` de rune-kit, y la cabecera lleva su ruta y la flecha
+    atrás).
+  - `guide.rs` (`OpenGuide`: la guía de una skill cargada que muestra la vista «Skills», una por
+    sesión en `Loaded::guide`; el texto sale de `Toolbox::read_doc`,
+    `krampsta-tools/src/docs.rs`: sólo `.md` del proyecto, no secretos, hasta `MAX_DOC`, por
+    `AgentHost::read_doc` con la `Toolbox` del workspace de la sesión, y llega en `pump`;
+    `split_front_matter` saca la descripción de la cabecera YAML; enlaces e imágenes desde la
+    carpeta de la guía; escena `guide`).
   - `machines.rs` (`MachineList`: las otras máquinas, desde `Machines`, leídas en `pump` sólo si
     su versión se mueve y agrupadas entonces por carpeta; cuáles están plegadas y el diálogo
     `AddMachine`) y `views/machines.rs` (la sección «Machines» de la sidebar, bajo los workspaces,

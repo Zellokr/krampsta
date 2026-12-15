@@ -57,6 +57,8 @@ pub struct Loaded {
     /// The last read first.
     pub skills: Vec<LoadedSkill>,
     pub open: bool,
+    /// The guide the Skills view shows in place of the list (`guide.rs`).
+    pub guide: Option<crate::guide::OpenGuide>,
 }
 
 /// The messages, the last one and its results, and whether the agent works.
@@ -256,13 +258,13 @@ impl KrampstaApp {
         tx.scroll_center(format!("{}/{}", crate::keys::message(at.0), crate::keys::tool(&at.1)));
     }
 
-    /// Opens a loaded skill's guide, a file of `session`'s project, with the system's application.
-    pub fn open_loaded_skill(&mut self, session: SessionId, path: &str) {
+    /// Shows skill `name`'s guide, a file of `session`'s project, in the Skills view (`guide.rs`).
+    pub fn open_loaded_skill(&mut self, session: SessionId, name: &str, path: &str) {
         self.view_mut(session).skills.open = false;
         if self.here_only(session) {
             return;
         }
-        self.open_project_file(session, path);
+        self.open_guide(session, name, path);
     }
 
     /// Starts the draft with the request to read a skill again, before what was typed: the

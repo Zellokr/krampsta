@@ -737,6 +737,16 @@ pub const SKILL_ERROR: &str = "krampsta-skill-error";
 pub const SKILL_TEXT: &str = "krampsta-skill-text";
 pub const SKILL_SCROLL: &str = "krampsta-skill-scroll";
 
+/// A guide shown in the Skills view (`views/skills.rs`): its text, its title and the arrow back.
+pub const GUIDE_TITLE: &str = "krampsta-guide-title";
+pub const GUIDE_BODY: &str = "krampsta-guide-body";
+pub const GUIDE_BACK: &str = "krampsta-guide-back";
+
+/// Guide `path` shown for `session`, so each one keeps its own scroll.
+pub fn guide_of(session: krampsta_core::SessionId, path: &str) -> String {
+    format!("krampsta-guide-{session}-{path}")
+}
+
 /// The list of the Skills view for `session`, so each session keeps its own scroll.
 pub fn skills_of(session: krampsta_core::SessionId) -> String {
     format!("krampsta-skills-{session}")

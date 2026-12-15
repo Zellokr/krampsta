@@ -529,6 +529,7 @@ It may hold secrets (API keys, passwords): what it says would go to the model.";
     ("skills", crate::skills::scene),
     ("skill-url", crate::skills::scene_url),
     ("skill-review", crate::skills::scene_review),
+    ("guide", crate::guide::scene),
     ("machines", crate::machines::scene),
     ("machine-add", crate::machines::scene_add),
     ("machine-new-session", crate::new_remote::scene),

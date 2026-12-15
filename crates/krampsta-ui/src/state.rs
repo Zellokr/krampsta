@@ -647,6 +647,8 @@ impl KrampstaApp {
         changed |= self.land_modules(modules);
         let skills = self.agent.drain_skills();
         changed |= self.land_skills(skills);
+        let guides = self.agent.drain_docs();
+        changed |= self.land_guide(guides);
         changed |= self.land_models(lists);
         let limits = self.agent.drain_limits();
         changed |= self.land_limits(limits);
