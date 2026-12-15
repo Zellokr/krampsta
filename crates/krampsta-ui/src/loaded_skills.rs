@@ -256,17 +256,13 @@ impl KrampstaApp {
         tx.scroll_center(format!("{}/{}", crate::keys::message(at.0), crate::keys::tool(&at.1)));
     }
 
-    /// Opens a loaded skill's guide in the Docs view, in `session`'s project.
+    /// Opens a loaded skill's guide, a file of `session`'s project, with the system's application.
     pub fn open_loaded_skill(&mut self, session: SessionId, path: &str) {
         self.view_mut(session).skills.open = false;
         if self.here_only(session) {
             return;
         }
-        // Its workspace comes on screen for the guide; from a card, the "Agents" view stays.
-        let center = self.center;
-        self.focus_session(session);
-        self.center = center;
-        self.open_doc(path);
+        self.open_project_file(session, path);
     }
 
     /// Starts the draft with the request to read a skill again, before what was typed: the

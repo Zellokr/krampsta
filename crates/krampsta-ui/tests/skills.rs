@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-//! Adding a skill from GitHub, as a person would: the Docs view lists the project's skills,
-//! "Add from GitHub…" asks for a URL, the fetched skill shows whole, and only "Add skill" writes
-//! it. A failed fetch says why and keeps the URL.
+//! Adding a skill from GitHub, as a person would: the Skills view's "+" asks for a URL, the
+//! fetched skill shows whole, and only "Add skill" writes it. A failed fetch says why and keeps
+//! the URL.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -62,13 +62,13 @@ impl Toolbox for Project {
 
 fn runtime() -> (Runtime<KrampstaApp>, Arc<Project>) {
     let project = Arc::new(Project::default());
-    // The `docs` scene lists a project's documents; its tools are these.
+    // The `skills` scene shows the Skills view; its tools are these.
     let spec = krampsta_ui::spec();
-    let (_, docs) = spec.scenes.iter().find(|(n, _)| *n == "docs").unwrap();
+    let (_, skills) = spec.scenes.iter().find(|(n, _)| *n == "skills").unwrap();
     let mut state = (spec.init)();
-    docs(&mut state);
+    skills(&mut state);
     let state = state.with_tools(project.clone());
-    assert_eq!(state.inspector, Inspector::Docs);
+    assert_eq!(state.inspector, Inspector::Skills);
     let mut rt = Runtime::new(state, app::view, (1200.0, 800.0), Env::new(true, 1.0));
     settle(&mut rt);
     (rt, project)
@@ -114,10 +114,8 @@ fn fetch(rt: &mut Runtime<KrampstaApp>, url: &str) {
 }
 
 #[test]
-fn a_skill_is_read_whole_before_it_is_added_and_then_listed() {
+fn a_skill_is_read_whole_before_it_is_added() {
     let (mut rt, project) = runtime();
-    assert!(rt.find(keys::SKILLS).is_some(), "the Docs view lists the skills");
-    assert!(rt.find(&keys::skill_row("changelog")).is_none());
     click(&mut rt, keys::SKILLS_ADD);
     assert!(matches!(rt.state.add_skill.step, Step::Asking { .. }), "{:?}", rt.state.add_skill.step);
     assert!(rt.find(&format!("{}-dialog", keys::SKILL_DIALOG)).is_some());
@@ -133,8 +131,7 @@ fn a_skill_is_read_whole_before_it_is_added_and_then_listed() {
     wait(&mut rt);
     assert_eq!(rt.state.add_skill.step, Step::Closed);
     assert_eq!(project.installed.lock().unwrap().as_slice(), [fetched()]);
-    assert!(rt.state.notice.as_deref().unwrap().contains("/changelog"));
-    assert!(rt.find(&keys::skill_row("changelog")).is_some(), "the new skill is listed");
+    assert!(rt.state.notice.as_deref().unwrap().contains("/changelog"), "it says how to use it");
 }
 
 #[test]

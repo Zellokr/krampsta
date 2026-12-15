@@ -362,19 +362,6 @@ pub const FILES_TREE: &str = "krampsta-files-tree";
 pub const FILES_FILTER: &str = "krampsta-files-filter";
 pub const FILES_REFRESH: &str = "krampsta-files-refresh";
 pub const FILES_EMPTY: &str = "krampsta-files-empty";
-pub const DOCS_TREE: &str = "krampsta-docs-tree";
-pub const DOCS_EMPTY: &str = "krampsta-docs-empty";
-pub const DOCS_REFRESH: &str = "krampsta-docs-refresh";
-pub const DOCS_BACK: &str = "krampsta-docs-back";
-pub const DOCS_TITLE: &str = "krampsta-docs-title";
-pub const DOCS_BODY: &str = "krampsta-docs-body";
-pub const DOCS_C4: &str = "krampsta-docs-c4";
-pub const DOCS_C4_SKILL: &str = "krampsta-docs-c4-skill";
-
-/// The open document `path`, so each one keeps its own scroll.
-pub fn doc(path: &str) -> String {
-    format!("krampsta-doc-{path}")
-}
 
 /// The "Git" view: the diff, its refresh button, the empty or failed state, the skipped files.
 pub const GIT_DIFF: &str = "krampsta-git-diff";
@@ -735,8 +722,11 @@ pub fn rail_workspace(root: &std::path::Path) -> String {
     format!("krampsta-rail-workspace-{}", root_hash(root))
 }
 
-/// The project's skills, in the Docs view (`views/skills.rs`), and the dialog that adds one.
+/// The Skills view (`views/skills.rs`): the skills the selected session's agent read, and the
+/// button and dialog that add one to the project.
 pub const SKILLS: &str = "krampsta-skills";
+pub const SKILLS_EMPTY: &str = "krampsta-skills-empty";
+pub const SKILLS_COUNT: &str = "krampsta-skills-count";
 pub const SKILLS_ADD: &str = "krampsta-skills-add";
 pub const SKILL_DIALOG: &str = "krampsta-skill-dialog";
 pub const SKILL_URL: &str = "krampsta-skill-url";
@@ -747,9 +737,22 @@ pub const SKILL_ERROR: &str = "krampsta-skill-error";
 pub const SKILL_TEXT: &str = "krampsta-skill-text";
 pub const SKILL_SCROLL: &str = "krampsta-skill-scroll";
 
-/// A skill's row in the Docs view: a press opens its guide.
-pub fn skill_row(name: &str) -> String {
-    format!("krampsta-skill-{name}")
+/// The list of the Skills view for `session`, so each session keeps its own scroll.
+pub fn skills_of(session: krampsta_core::SessionId) -> String {
+    format!("krampsta-skills-{session}")
+}
+
+/// A skill's row in the Skills view, and its buttons (as [`loaded_skill`] in the menu).
+pub fn skill_row(index: usize) -> String {
+    format!("krampsta-skill-row-{index}")
+}
+
+pub fn skill_guide(index: usize) -> String {
+    format!("krampsta-skill-guide-{index}")
+}
+
+pub fn skill_again(index: usize) -> String {
+    format!("krampsta-skill-again-{index}")
 }
 
 /// A file's tab in the review of a skill being added.

@@ -1,7 +1,7 @@
 //! Adding a skill from GitHub to the project on screen, in a dialog: the person pastes a URL,
 //! the tools fetch it off the UI thread (`Toolbox::fetch_skill`), the person reads every file,
-//! and only then it is written (`Toolbox::install_skill`). The list of the project's skills, in
-//! the Docs view, is `views/skills.rs`.
+//! and only then it is written (`Toolbox::install_skill`). The dialog opens from the Skills view
+//! (`views/skills.rs`).
 
 use krampsta_agent::{FetchedSkill, SkillAnswer, SkillStep};
 use rune::TextEdit;
@@ -87,7 +87,7 @@ impl KrampstaApp {
             (_, Ok(SkillStep::Fetched(skill))) => Step::Review { skill, file: 0, error: None },
             (_, Ok(SkillStep::Installed { name, dir })) => {
                 self.notice = Some(format!("Added the {name} skill in {dir}: type /{name} to use it."));
-                // The Docs list and its section of skills show it.
+                // The file tree shows its files.
                 self.refresh_files();
                 Step::Closed
             }
@@ -152,10 +152,13 @@ pub(crate) fn sample_skill() -> FetchedSkill {
     }
 }
 
-/// The `skills` scene: the Docs view of a project with two skills, above its documents.
+/// The `skills` scene: the Skills view with the three skills the selected session's agent read,
+/// one in each state (`loaded-skills`, its menu closed).
 pub(crate) fn scene(s: &mut KrampstaApp) {
-    crate::docs::scene(s);
-    sample_tools(s);
+    crate::loaded_skills::scene(s);
+    let id = s.selected;
+    s.view_mut(id).skills.open = false;
+    s.inspector = crate::files::Inspector::Skills;
 }
 
 /// The `skill-url` scene: the dialog asking for a skill's URL, after one that failed.

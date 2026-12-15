@@ -165,10 +165,6 @@ impl Toolbox for ToolSet {
         self.local.as_ref().ok_or_else(no_folder)?.file_versions(path)
     }
 
-    fn read_doc(&self, path: &str) -> Result<String, String> {
-        self.local.as_ref().ok_or_else(no_folder)?.read_doc(path)
-    }
-
     fn fetch_skill(&self, url: &str) -> Result<krampsta_agent::FetchedSkill, String> {
         self.local.as_ref().ok_or_else(no_folder)?.fetch_skill(url)
     }

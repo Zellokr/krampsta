@@ -271,13 +271,6 @@ lee aquí la sección de lo que vayas a tocar.
     `checkout --detach`, y `cherry-pick`/`revert` con `--abort` si chocan; `git` corre con
     `GIT_TERMINAL_PROMPT=0`, así que un remoto que pide contraseña falla en vez de esperar).
   - `changes.rs` (revisar los cambios propuestos: aceptar o rechazar archivos y bloques),
-    `docs.rs` (la vista «Docs»: sus documentos salen de la lista de archivos, `rebuild_docs`, y el
-    texto del abierto de `Toolbox::read_doc`, `krampsta-tools/src/docs.rs`: sólo `.md` del proyecto, no
-    secretos, hasta `MAX_DOC`, por `AgentHost::read_doc`; `from_doc` lee enlaces e imágenes desde la
-    carpeta del documento; `views/docs.rs` lo pinta con el `Markdown` de rune-kit; escenas `docs` y
-    `docs-open`),
-    `c4.rs` (el botón «Generate C4 architecture» de Docs: una sesión nueva con `prompt`, que nombra la
-    skill de C4 del proyecto o lleva detrás la de Krampsta, `c4_skill.md` por `include_str!`),
     `files.rs` (la vista «Files»: la lista sale de `Toolbox::files` por `AgentHost::list_files`,
     numerada, y llega por `pump`; caduca al cambiar de proyecto o escribir un cambio,
     `disk_changed`), `disk_watch.rs` (lo demás que llama a `disk_changed`: el `Toolbox::watch` de
@@ -367,8 +360,10 @@ lee aquí la sección de lo que vayas a tocar.
     `SessionView::slash`; sus teclas van antes que las del composer, en `composer_key`).
   - `skills.rs` (`AddSkill`: el diálogo que añade una skill de GitHub, un `enum Step` de pedir la
     URL, descargar, revisar cada archivo e instalar, con `AgentHost::fetch_skill` e
-    `install_skill` y `land_skills` en `pump`) y `views/skills.rs` (la sección «Skills» de Docs y
-    el diálogo, que muestra los archivos en texto plano, no como Markdown).
+    `install_skill` y `land_skills` en `pump`) y `views/skills.rs` (la vista «Skills» del panel
+    derecho: las skills que leyó el agente de la sesión seleccionada, con las filas de
+    `components/skills_menu.rs` y sus propias claves, `RowKeys`; su «+» abre el diálogo, que
+    muestra los archivos en texto plano, no como Markdown).
   - `machines.rs` (`MachineList`: las otras máquinas, desde `Machines`, leídas en `pump` sólo si
     su versión se mueve y agrupadas entonces por carpeta; cuáles están plegadas y el diálogo
     `AddMachine`) y `views/machines.rs` (la sección «Machines» de la sidebar, bajo los workspaces,

@@ -1,8 +1,8 @@
 //! The right-hand panel: a header that switches between "Changes" (the diff to review,
 //! `views/changes.rs`), "Git" (what differs from the last commit, `views/git.rs`), "Files" (the
 //! project's files, `views/files.rs`), "Terminal" (the user's shells, `views/terminal.rs`) and
-//! "Browser" (the agent's browser, live, `views/browser.rs`), "Docs" (the project's documents,
-//! `views/docs.rs`), and the view chosen.
+//! "Browser" (the agent's browser, live, `views/browser.rs`), "Skills" (the skills the selected
+//! session's agent read, `views/skills.rs`), and the view chosen.
 
 use rune::{El, Tx, col, el, row};
 use rune_kit::{Kit, SegmentedControl};
@@ -11,7 +11,7 @@ use crate::components::icons;
 use crate::files::Inspector;
 use crate::keys;
 use crate::state::KrampstaApp;
-use crate::views::{browser, changes, docs, files, git, terminal};
+use crate::views::{browser, changes, files, git, skills, terminal};
 
 pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
     let index = match s.inspector {
@@ -20,7 +20,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         Inspector::Files => 2,
         Inspector::Terminal => 3,
         Inspector::Browser => 4,
-        Inspector::Docs => 5,
+        Inspector::Skills => 5,
     };
     let tabs = SegmentedControl::icons_only(
         &[
@@ -29,7 +29,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
             ("Files", &icons::FOLDER),
             ("Terminal", &icons::TERMINAL),
             ("Browser", &icons::GLOBE),
-            ("Docs", &icons::DOCS),
+            ("Skills", &icons::SKILL),
         ],
         Some(index),
     )
@@ -40,7 +40,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
             2 => Inspector::Files,
             3 => Inspector::Terminal,
             4 => Inspector::Browser,
-            5 => Inspector::Docs,
+            5 => Inspector::Skills,
             _ => Inspector::Changes,
         });
     })
@@ -53,7 +53,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         Inspector::Files => (None, Some(files::refresh(k))),
         Inspector::Browser => (browser::title(s, k), None),
         Inspector::Terminal => (terminal::title(s, k), Some(terminal::new_button(k))),
-        Inspector::Docs => (docs::title(s, k), Some(docs::actions(s, k))),
+        Inspector::Skills => (skills::title(s, k), Some(skills::actions(k))),
     };
     // In a narrow panel the counts give way (cut at the edge); the switch and the button don't.
     let info = info.map(|i| row().shrink().min_w(0.0).justify_end().clip_rounded(0.0).child(i));
@@ -73,7 +73,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
         Inspector::Files => files::body(s, k),
         Inspector::Browser => browser::body(s, k),
         Inspector::Terminal => terminal::body(s, k),
-        Inspector::Docs => docs::body(s, k),
+        Inspector::Skills => skills::body(s, k),
     };
     col()
         .key(keys::CHANGES)
@@ -84,7 +84,7 @@ pub fn view(s: &KrampstaApp, k: &Kit, layer: &mut Vec<El>) -> El {
             Inspector::Files => "Files",
             Inspector::Browser => "Browser",
             Inspector::Terminal => "Terminal",
-            Inspector::Docs => "Docs",
+            Inspector::Skills => "Skills",
         })
         .w_full()
         .h_full()

@@ -1,4 +1,4 @@
-//! Keeping the views of the folder on screen (files, docs, Git, the map) in step with the disk,
+//! Keeping the views of the folder on screen (files, Git, the map) in step with the disk,
 //! whoever changes it: an editor, a terminal, a command of the agent's. Three ways in:
 //! the tools watch the folder (`Toolbox::watch`) and a burst of changes marks it dirty, which
 //! `pump` turns into one `disk_changed`; coming back to the window reads it again (a commit in

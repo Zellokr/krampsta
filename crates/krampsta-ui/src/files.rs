@@ -24,8 +24,8 @@ pub enum Inspector {
     Browser,
     /// The user's own shells (`terminal.rs`).
     Terminal,
-    /// The project's documents, one drawn (`docs.rs`).
-    Docs,
+    /// The skills the selected session's agent read (`views/skills.rs`).
+    Skills,
 }
 
 /// Where the list of files is.
@@ -85,7 +85,7 @@ impl KrampstaApp {
         {
             self.refresh_history();
         }
-        if matches!(inspector, Inspector::Files | Inspector::Docs) && self.files.listing == Listing::Stale {
+        if inspector == Inspector::Files && self.files.listing == Listing::Stale {
             self.refresh_files();
         }
     }
@@ -104,8 +104,7 @@ impl KrampstaApp {
     pub(crate) fn disk_changed(&mut self) {
         self.repo_changed();
         self.modules_changed();
-        self.docs_changed();
-        let shown = matches!(self.inspector, Inspector::Files | Inspector::Docs) && self.changes.is_open();
+        let shown = self.inspector == Inspector::Files && self.changes.is_open();
         if shown || self.center == crate::center::Center::Map {
             self.refresh_files();
         } else {
@@ -136,7 +135,6 @@ impl KrampstaApp {
                 self.files.paths = files.paths;
                 self.files.sizes = files.sizes;
                 self.rebuild_repo_map();
-                self.rebuild_docs();
                 self.files.truncated = files.truncated;
                 self.files.listing = Listing::Ready;
                 self.apply_file_filter();
@@ -160,11 +158,6 @@ impl KrampstaApp {
     /// Mentions the file `path` in the active session's composer, where the caret is.
     pub fn open_file(&mut self, path: &str) {
         if self.files.model.get(path).is_none_or(|n| n.dir) {
-            return;
-        }
-        // A document shows in the Docs view; any other file is mentioned in the composer.
-        if crate::docs::is_doc(path) {
-            self.open_doc(path);
             return;
         }
         let session = self.selected;

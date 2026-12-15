@@ -1,62 +1,68 @@
-//! The project's skills, listed in the Docs view above its documents (a press opens a skill's
-//! guide there), and the dialog that adds one from GitHub (`skills.rs`): the URL, then every
-//! file it holds as plain text, so nothing hides in how Markdown draws, before it is written.
+//! The Skills view of the right panel: the skills the selected session's agent read, as the
+//! menu beside its composer lists them (`components/skills_menu.rs`), with how much of each it
+//! still has; and the dialog that adds one to the project from GitHub (`skills.rs`): the URL,
+//! then every file it holds as plain text, so nothing hides in how Markdown draws, before it is
+//! written.
 
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, TextInput};
+use rune::{El, ScrollSpec, Tx, col, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, IconButton, IconButtonVariant, Kit, TextInput};
 
 use crate::components::alert::{Alert, Tone};
+use crate::components::empty::Empty;
 use crate::components::icons;
+use crate::components::skills_menu::{RowKeys, line};
 use crate::keys;
+use crate::loaded_skills::Reach;
 use crate::skills::Step;
 use crate::state::KrampstaApp;
 
-/// The skills of the project on screen, and the button that adds one.
-pub fn section(s: &KrampstaApp, k: &Kit) -> El {
-    let skills = s.tools.as_ref().map(|t| t.skills()).unwrap_or_else(|| std::sync::Arc::from([]));
-    let add = Button::new("Add from GitHub…")
-        .icon(&icons::PLUS)
-        .variant(ButtonVariant::GhostMuted)
-        .control_size(ControlSize::Small)
+const ROWS: RowKeys = RowKeys { row: keys::skill_row, guide: keys::skill_guide, again: keys::skill_again };
+
+/// What the header says: how many the agent read, and how many it has whole.
+pub fn title(s: &KrampstaApp, k: &Kit) -> Option<El> {
+    let skills = s.loaded_skills(s.selected);
+    if skills.is_empty() {
+        return None;
+    }
+    let whole = skills.iter().filter(|s| s.reach == Reach::Whole).count();
+    let said = format!("{} loaded · {whole} in context", skills.len());
+    Some(text(said).font(k.ty.small).color(k.c.text_muted).shrink().truncate().key(keys::SKILLS_COUNT))
+}
+
+/// The header's button: adding a skill to the project from GitHub.
+pub fn actions(k: &Kit) -> El {
+    IconButton::new(&icons::PLUS)
+        .variant(IconButtonVariant::GhostMuted)
+        .label("Add a skill from GitHub")
         .help("Add a skill to this project from a folder of a GitHub repository")
         .on_press(|s: &mut KrampstaApp| s.open_add_skill())
         .build(k)
-        .key(keys::SKILLS_ADD);
-    let heading = row()
-        .w_full()
-        .items_center()
-        .gap(6.0)
-        .px(4.0)
-        .child(text("Skills").font(k.ty.text_xsmall_medium).color(k.c.text_muted))
-        .child(text(skills.len().to_string()).font(k.ty.small).color(k.c.text_faint))
-        .child(el().grow(1.0))
-        .child(add);
-    let mut out = col().key(keys::SKILLS).role("group").label("Skills").w_full().gap(2.0).padding(8.0).child(heading);
+        .key(keys::SKILLS_ADD)
+}
+
+/// The skills the selected session's agent read, the last read first.
+pub fn body(s: &KrampstaApp, k: &Kit) -> El {
+    let session = s.selected;
+    let skills = s.loaded_skills(session);
     if skills.is_empty() {
-        let none = "None yet. A skill is a guide the agent follows for one kind of task, in \
-                    .agents/skills/<name>/SKILL.md; type / and its name to use one.";
-        out = out.child(text(none).font(k.ty.small).color(k.c.text_faint).wrap().w_full().px(4.0).py(4.0));
+        let empty = Empty::new(&icons::SKILL, "No skills loaded")
+            .description("The skills this session's agent reads show here, with how much of each it still has.")
+            .build(k);
+        return col().key(keys::SKILLS_EMPTY).w_full().grow(1.0).min_h(0.0).px(24.0).justify_center().child(empty);
     }
-    for skill in skills.iter() {
-        let path = skill.path.clone();
-        let line = col()
-            .key(keys::skill_row(&skill.name))
-            .role("button")
-            .label(format!("{}: {}", skill.name, skill.description))
-            .help(format!("Open {}", skill.path))
+    let rows = skills.iter().enumerate().map(|(i, skill)| line(session, i, skill, &ROWS, k));
+    // Each session its own scroll (AGENTS.md, trampas).
+    col().key(keys::skills_of(session)).w_full().grow(1.0).min_h(0.0).child(
+        col()
+            .key(keys::SKILLS)
+            .role("list")
+            .label("Skills loaded")
             .w_full()
-            .gap(2.0)
-            .px(8.0)
-            .py(6.0)
-            .radius(6.0)
-            .hover_fill(k.c.surface_raised_hover)
-            .on_press(move |s: &mut KrampstaApp| s.open_doc(&path))
-            .child(text(format!("/{}", skill.name)).font(k.ty.small_medium).color(k.c.text_strong).truncate())
-            .child(text(skill.description.clone()).font(k.ty.small).color(k.c.text_muted).truncate());
-        out = out.child(line);
-    }
-    let rule = el().w_full().h(1.0).fill(k.c.border_weak);
-    col().w_full().child(out).child(rule)
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec { stick_bottom: false })
+            .child(col().w_full().gap(2.0).padding(8.0).children(rows)),
+    )
 }
 
 /// The dialog, when open: the URL, or the skill under review.

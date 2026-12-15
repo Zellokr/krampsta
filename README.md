@@ -93,7 +93,7 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   archivo se acepta o rechaza entero desde su cabecera, y cada bloque desde debajo;
   se oculta/muestra desde la barra (`Ctrl+J` / `⌘J`). Su cabecera elige la vista con seis iconos
   (± **Changes**, la rama **Git**, la carpeta **Files**, la consola **Terminal**, el globo **Browser** y
-  la hoja **Docs**;
+  el de las **Skills**;
   el nombre sale al pasar el ratón y lo leen los lectores de pantalla). **Git** muestra lo que difiere
   del último commit (preparado o no, y los archivos sin seguimiento), en un diff de sólo lectura
   que lee `git`; los binarios o los muy grandes sólo se nombran. Una imagen cambiada (PNG o JPEG) lleva
@@ -124,15 +124,11 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   ese workspace; si Git se niega (falta tu nombre, un hook falla), lo dice y el mensaje se queda. Y a **Files**: el árbol
   de archivos del proyecto (`Tree` de rune-kit), como lo deja `.gitignore`, con un filtro y una marca
   en los archivos (y carpetas) con cambios propuestos; abrir un archivo (doble clic o Enter) añade
-  su ruta al mensaje (un `.md` se abre en **Docs**). Es también el **mapa de los agentes**: lo que leyeron los que trabajaron en
+  su ruta al mensaje. Es también el **mapa de los agentes**: lo que leyeron los que trabajaron en
   este arranque lleva un ojo (encendido en el que leen ahora; su ayuda dice quién lo leyó) y lo que
   cambiaron, sus líneas `+/−`; el botón «Files map» de la vista «Agents» lo abre.
-  **Docs** lista los documentos Markdown del proyecto en un árbol y dibuja el que abras, con sus
-  diagramas Mermaid, tablas e imágenes; un enlace a otro `.md` lo abre ahí y la flecha vuelve a la lista.
-  Bajo la lista, **«Generate C4 architecture»** (o «Update», si ya existe) abre una sesión en la que
-  el agente escribe `docs/architecture-c4.md` con diagramas C4 de contexto, contenedores y
-  componentes: sigue la skill de C4 del proyecto si tiene una (su nombre dice «c4»), o la de Krampsta.
-  El documento llega como cualquier cambio propuesto, para revisarlo.
+  **Skills** lista las skills que leyó el agente de la sesión seleccionada, como el menú junto al
+  composer (ver «Skills cargadas»); su **+** añade una skill al proyecto desde GitHub.
   **Browser** (líder + `U`) muestra en directo la página del navegador del agente, encajada en el
   panel, con su título en la cabecera; atrás, adelante, recargar y una barra de dirección para abrir
   tú una página (`localhost:3000` va por `http`, lo demás por `https`). Sólo se retransmite mientras
@@ -253,8 +249,8 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   por lo que escribes. ↑/↓ eligen, Enter o Tab lo toma y Escape la cierra. Un comando se ejecuta y
   el `/` desaparece; una skill deja «Use the … skill (ruta): » para que sigas escribiendo. Un texto
   que no coincide con nada (`/fail` al agente simulado) se envía tal cual.
-- **Skills del proyecto**: la vista «Docs» del panel derecho las lista arriba (nombre y
-  descripción; pulsar una abre su `SKILL.md`). «Add from GitHub…» añade una desde una carpeta de
+- **Skills del proyecto**: salen en la lista de `/` del composer. El **+** de la vista «Skills»
+  del panel derecho añade una desde una carpeta de
   un repositorio (`https://github.com/dueño/repo/tree/main/skills/nombre`, el repositorio si su
   raíz tiene `SKILL.md`, o el enlace a su `SKILL.md`): Krampsta la descarga entera (sólo texto,
   hasta 64 archivos y 1 MB) y te enseña cada archivo tal cual antes de escribir nada; sólo «Add
@@ -271,7 +267,7 @@ la renderiza Rune en la GPU (wgpu) en macOS, Windows y Linux.
   número dice cuántas cargó la sesión; pulsarlo las lista con lo que el modelo aún recibe de su
   guía: «In context» (entera), «In part» (recortada, o leída a medias) u «Out of context» (ya no
   le llega: quedó vieja o dentro de un resumen). Pulsar una lleva a donde la leyó, con la tarjeta desplegada; sus botones
-  abren la guía en «Docs» y, si ya no la tiene entera, empiezan el mensaje que le pide releerla.
+  abren la guía con la aplicación del sistema y, si ya no la tiene entera, empiezan el mensaje que le pide releerla.
   Una guía leída con un comando (`cat`) no cuenta. Se lee siempre entera, aunque el modelo pida
   sólo sus primeras líneas (hasta 2000 líneas o 256 KB). Cada tarjeta de la vista «Agents» tiene el
   mismo menú abajo, con las skills de su agente.

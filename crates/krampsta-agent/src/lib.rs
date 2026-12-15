@@ -52,8 +52,8 @@ pub use engine::{Effort, EffortLevel};
 pub use host::AgentHost;
 pub use host::Notifier;
 pub use host::{
-    AccountEvent, DocAnswer, FileList, GitAnswer, GitAsk, GitDone, LimitsAnswer, ModelList, ModulesAnswer,
-    RepoDiffList, Restored, SkillAnswer, TitleAnswer, Written,
+    AccountEvent, FileList, GitAnswer, GitAsk, GitDone, LimitsAnswer, ModelList, ModulesAnswer, RepoDiffList, Restored,
+    SkillAnswer, TitleAnswer, Written,
 };
 pub use machines::{
     FixedMachines, MachineAnswer, MachineSaid, MachineState, MachineStatus, Machines, REMOTE_IDS, RemoteAct,

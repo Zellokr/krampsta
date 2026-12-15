@@ -178,8 +178,6 @@ pub struct KrampstaApp {
     pub repo: crate::git::RepoView,
     /// The project's files, as the "Files" view shows them.
     pub files: crate::files::ProjectTree,
-    /// The Docs view: the project's documents and the one open (`docs.rs`).
-    pub docs: crate::docs::Docs,
     /// The code block copied last (its message and place), whose button says "Copied".
     pub copied_code: Option<crate::components::code_copy::CodeBlock>,
     /// Calling the person back while the window is behind: whether it is, and who needs them.
@@ -393,7 +391,6 @@ impl KrampstaApp {
             opener: None,
             inspector: crate::files::Inspector::default(),
             files: crate::files::ProjectTree::default(),
-            docs: crate::docs::Docs::default(),
             repo: crate::git::RepoView::default(),
             copied_code: None,
             attention: crate::attention::Attention::default(),
@@ -639,7 +636,6 @@ impl KrampstaApp {
         let git = self.agent.drain_git();
         let titles = self.agent.drain_titles();
         let modules = self.agent.drain_modules();
-        let docs = self.agent.drain_docs();
         // Changes on disk ask for the lists again; those land in a later pump.
         self.land_disk_changes();
         let mut changed = self.land_accounts(accounts);
@@ -649,7 +645,6 @@ impl KrampstaApp {
         changed |= self.land_repo(repo_diffs);
         changed |= self.land_git(git);
         changed |= self.land_modules(modules);
-        changed |= self.land_docs(docs);
         let skills = self.agent.drain_skills();
         changed |= self.land_skills(skills);
         changed |= self.land_models(lists);

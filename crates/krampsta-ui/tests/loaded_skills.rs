@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 //! The skills a session's agent read, as a person would look at them: the chip beside the
-//! composer, its menu, and from it the read in the conversation, the guide and a new read.
+//! composer, its menu, and from it the read in the conversation, the guide and a new read; and
+//! the Skills view of the right panel, with the same list.
 
 use krampsta_ui::files::Inspector;
 use krampsta_ui::loaded_skills::Reach;
@@ -74,10 +75,31 @@ fn a_skill_read_in_sight_unfolds_where_it_is() {
 }
 
 #[test]
-fn a_guide_opens_in_docs() {
+fn a_guide_opens_outside_and_the_panel_stays_as_it_was() {
     let mut rt = scene("loaded-skills");
+    let shown = rt.state.inspector;
     click(&mut rt, &keys::loaded_skill_guide(0));
-    assert_eq!(rt.state.inspector, Inspector::Docs);
+    assert_eq!(rt.state.inspector, shown, "the guide opens with the system's application");
+    assert!(rt.find(&keys::loaded_skill(0)).is_none(), "the menu closes");
+}
+
+#[test]
+fn the_skills_view_lists_what_the_selected_session_read() {
+    let mut rt = scene("skills");
+    assert_eq!(rt.state.inspector, Inspector::Skills);
+    for i in 0..3 {
+        assert!(rt.find(&keys::skill_row(i)).is_some(), "row {i}");
+    }
+    let last = rt.state.loaded_skills(rt.state.selected)[0].at.clone();
+    click(&mut rt, &keys::skill_row(0));
+    assert!(rt.state.open_tools.contains(&last.1), "a press goes to where it was read");
+
+    // Another session, which read none.
+    rt.update(|s, _| {
+        s.new_session();
+    });
+    settle(&mut rt);
+    assert!(rt.find(keys::SKILLS_EMPTY).is_some(), "it says none were read");
 }
 
 #[test]
@@ -139,5 +161,4 @@ fn a_guide_opened_from_a_card_leaves_the_agents_in_view() {
     let mut rt = scene("agent-skills");
     click(&mut rt, &keys::loaded_skill_guide(0));
     assert!(rt.state.agents_shown());
-    assert_eq!(rt.state.inspector, Inspector::Docs);
 }

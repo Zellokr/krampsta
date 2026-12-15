@@ -5,7 +5,6 @@ pub mod browser;
 pub mod changes;
 pub mod chat;
 pub mod diagram;
-pub mod docs;
 pub mod files;
 pub mod git;
 pub mod history;
