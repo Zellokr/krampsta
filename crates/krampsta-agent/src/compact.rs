@@ -87,7 +87,7 @@ pub fn transcript(history: &[Message], before: MessageId) -> String {
             MessageRole::Summary => push(&mut out, "Earlier summary", &m.content),
             MessageRole::User => push(&mut out, "User", &m.content),
             MessageRole::Assistant => {
-                for r in replay::calls(m, replay::RECENT_TURNS + 1) {
+                for r in replay::calls(m, replay::RECENT_TURNS + 1, &replay::Guides::default()) {
                     let call = format!("{} {}\n→ {}", r.call.name, r.arguments, r.output);
                     push(&mut out, "Tool call", &call);
                 }

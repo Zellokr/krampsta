@@ -30,6 +30,7 @@ pub mod plan;
 mod projects;
 pub mod replay;
 mod servers;
+pub mod skill_docs;
 mod skills;
 mod store;
 mod terminal;

@@ -117,7 +117,8 @@ lee aquí la sección de lo que vayas a tocar.
   de ejecución ni rompen la caché del proveedor; y lista las skills de
   `.agents/skills/*/SKILL.md` y `.claude/skills/` sólo por nombre, descripción y ruta; el modelo
   abre la guía con `read_file` cuando la necesita, y `read` se la da entera desde la línea 1
-  aunque pida un `limit` (`guidance::is_guide`); `Workspace` las guarda en un `RwLock` y las
+  aunque pida un `limit`, sin cortar líneas largas ni pararse en `DEFAULT_LINES`, y lo mismo los `.md`
+  de su carpeta (`krampsta_agent::skill_docs::is_skill_doc`); `Workspace` las guarda en un `RwLock` y las
   vuelve a leer al instalar una). `skill_install.rs`: `Toolbox::fetch_skill` descarga una skill de
   una carpeta de GitHub (el árbol por la API, cada archivo de `raw.githubusercontent.com`; rama
   con `/` probada en cada corte; sólo texto, con topes `MAX_FILES`, `MAX_FILE` y `MAX_TOTAL`) sin
@@ -690,7 +691,10 @@ configuración del usuario):
   llamadas y luego todo el texto);
   `krampsta_agent::replay` las recorta por antigüedad: los turnos recientes, hasta
   `RECENT_OUTPUT_MAX` por resultado y `RECENT_TURN_MAX` por turno; los anteriores, una línea y
-  sin argumentos largos; los más viejos, sólo el texto. La antigüedad (`replay::ages`) avanza en
+  sin argumentos largos; los más viejos, sólo el texto. Salvo los documentos de las skills
+  (`replay::guides`): la última lectura de cada uno vuelve entera a cualquier edad, de la más
+  nueva a la más vieja mientras quepan en `SKILL_DOCS_MAX` (32 KB); las demás envejecen como
+  cualquier resultado, y `loaded_skills.rs` lo refleja en su `Reach`. La antigüedad (`replay::ages`) avanza en
   bloques de `TURN_BLOCK` (4) turnos contados desde el último resumen, no de uno en uno: entre
   bloque y bloque los turnos anteriores se mandan idénticos y la caché de prompts del proveedor
   los sigue sirviendo (sólo se acorta una vez el turno recién terminado, que iba entero).

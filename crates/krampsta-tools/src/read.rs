@@ -196,8 +196,11 @@ fn lines(
 
     // A skill's guide comes whole however few lines were asked for: a model that reads its
     // first lines follows half a guide without knowing it.
-    let asked = range.limit.filter(|_| first > 1 || !crate::guidance::is_guide(shown));
-    let limit = asked.unwrap_or(DEFAULT_LINES).max(1);
+    // The same for the Markdown beside it, which it sends the model to; and none of their lines
+    // is cut, nor do they stop at `DEFAULT_LINES`: only the call's byte budget bounds them.
+    let doc = krampsta_agent::skill_docs::is_skill_doc(shown);
+    let asked = range.limit.filter(|_| first > 1 || !doc);
+    let limit = asked.unwrap_or(if doc { usize::MAX } else { DEFAULT_LINES }).max(1);
     let mut line = Vec::with_capacity(256);
     let mut rendered = String::new();
     let mut number = 0usize;
@@ -221,7 +224,11 @@ fn lines(
         let text = String::from_utf8_lossy(trim_newline(&line));
         rendered.clear();
         let _ = write!(rendered, "{number:>6}\t");
-        push_cut(&mut rendered, &text, MAX_LINE_CHARS);
+        if doc {
+            rendered.push_str(&text);
+        } else {
+            push_cut(&mut rendered, &text, MAX_LINE_CHARS);
+        }
         rendered.push('\n');
         if rendered.len() > *budget {
             fragment.next = Some(number);
@@ -304,21 +311,28 @@ mod tests {
     }
 
     #[test]
-    fn a_skills_guide_comes_whole_whatever_the_limit() {
+    fn a_skills_documents_come_whole_whatever_the_limit_and_their_lines_uncut() {
         let dir = tempfile::tempdir().unwrap();
         let guide = ".agents/skills/release/SKILL.md";
         std::fs::create_dir_all(dir.path().join(".agents/skills/release")).unwrap();
-        for path in [guide, ".agents/skills/release/notes.md"] {
+        for path in [guide, ".agents/skills/release/notes.md", ".agents/skills/release/notes.txt"] {
             std::fs::write(dir.path().join(path), "one\ntwo\nthree\n").unwrap();
         }
         let p = Project::open(dir.path()).unwrap();
         assert_eq!(read(&p, guide, None, Some(1)).unwrap(), "     1\tone\n     2\ttwo\n     3\tthree\n");
         assert!(read(&p, guide, Some(2), Some(1)).unwrap().contains("Read on with offset 3"), "a later part, as asked");
-        let other = read(&p, ".agents/skills/release/notes.md", None, Some(1)).unwrap();
-        assert!(other.contains("Read on with offset 2"), "only the guide");
-        assert!(crate::guidance::is_guide("web/.claude/skills/css/SKILL.md"));
-        assert!(!crate::guidance::is_guide("docs/skills/css/SKILL.md"));
-        assert!(!crate::guidance::is_guide("my.agents/skills/css/SKILL.md"));
+        let beside = read(&p, ".agents/skills/release/notes.md", None, Some(1)).unwrap();
+        assert!(!beside.contains("Read on"), "its Markdown too: {beside}");
+        let text = read(&p, ".agents/skills/release/notes.txt", None, Some(1)).unwrap();
+        assert!(text.contains("Read on with offset 2"), "not its other files");
+
+        let long = "x".repeat(MAX_LINE_CHARS + 5);
+        let many = "line\n".repeat(DEFAULT_LINES + 10);
+        std::fs::write(dir.path().join(guide), format!("{long}\n{many}")).unwrap();
+        let whole = read(&p, guide, None, None).unwrap();
+        assert!(whole.contains(&long) && !whole.contains("more characters"), "no line is cut");
+        assert!(whole.contains(&format!("{:>6}\tline", DEFAULT_LINES + 11)), "past DEFAULT_LINES");
+        assert!(!whole.contains("Read on"));
     }
 
     #[test]

@@ -163,8 +163,8 @@ fn reach(pieces: &[Piece]) -> Reach {
 }
 
 /// How much of what `call` returned goes back with `m` at `age`.
-fn sent(m: &Message, call: &ToolCall, age: usize) -> Reach {
-    match replay::calls(m, age).find(|r| r.call.id == call.id) {
+fn sent(m: &Message, call: &ToolCall, age: usize, guides: &replay::Guides) -> Reach {
+    match replay::calls(m, age, guides).find(|r| r.call.id == call.id) {
         None => Reach::Gone,
         Some(r) if matches!(r.output, Cow::Borrowed(_)) => Reach::Whole,
         Some(_) => Reach::Part,
@@ -179,6 +179,7 @@ pub fn loaded(x: &Session) -> Vec<LoadedSkill> {
     // for a session at rest is the one its next prompt will find.
     let ages = if run.is_some() { replay::ages(history) } else { replay::next_ages(history) };
     let start = replay::start(history);
+    let guides = replay::guides(history);
     // A summary right before the run's prompt was made mid-run (`compact::during_run`): it
     // stands for steps of the run itself, and which ones isn't known.
     let summed_mid_run = run.is_some()
@@ -197,7 +198,7 @@ pub fn loaded(x: &Session) -> Vec<LoadedSkill> {
             let sent = match run {
                 Some(_) if m.run == run && summed_mid_run => Reach::Part,
                 Some(_) if m.run == run => Reach::Whole,
-                _ => sent(m, call, age),
+                _ => sent(m, call, age, &guides),
             };
             for file in &files {
                 let Some(name) = skill_at(&file.path) else { continue };
@@ -288,13 +289,18 @@ impl KrampstaApp {
 }
 
 /// The `loaded-skills` scene: three skills read along a conversation, one in each state, the last
-/// one's card in sight and the menu open.
+/// one's card in sight and the menu open. The two earlier guides are too long to go back whole
+/// (`replay::SKILL_DOCS_MAX`), so they age as other results do: one shortened, one gone.
 pub(crate) fn scene(s: &mut KrampstaApp) {
     use krampsta_core::{AgentEvent, RunId, ToolResult};
 
     crate::skills::sample_tools(s);
     let id = s.new_session();
-    let guide = |name: &str| format!("     1\t---\n     2\tname: {name}\n").repeat(40);
+    let guide = |name: &str| {
+        let line = format!("     1\t---\n     2\tname: {name}\n");
+        let lines = if name == "snapshots" { 40 } else { replay::SKILL_DOCS_MAX / line.len() + 1 };
+        line.repeat(lines)
+    };
     let turns = [
         ("Tidy the changelog", Some("changelog"), "Grouped the entries by version."),
         ("Is the parser covered?", None, "Yes: both branches have a test."),
@@ -413,10 +419,10 @@ mod tests {
         assert_eq!(names(&ToolCall { name: "edit_file".into(), ..call("a", &one(PATH)) }), None, "writing one");
     }
 
-    #[test]
-    fn a_guide_fades_from_whole_to_part_to_gone_as_prompts_pass() {
+    /// How a guide whose read returned `output` reaches the model as 15 more prompts pass.
+    fn reaches(output: &str) -> Vec<Reach> {
         let mut x = session();
-        turn(&mut x, 1, &[(&one(PATH), &"a line of the guide\n".repeat(100), false)], false);
+        turn(&mut x, 1, &[(&one(PATH), output, false)], false);
         let mut seen = vec![loaded(&x)[0].reach];
         for n in 2..=16 {
             turn(&mut x, n, &[], false);
@@ -425,13 +431,21 @@ mod tests {
                 seen.push(reach);
             }
         }
-        assert_eq!(seen, [Reach::Whole, Reach::Part, Reach::Gone]);
         assert_eq!(loaded(&x)[0].prompt, 1);
+        seen
     }
 
     #[test]
-    fn a_long_guide_is_whole_only_while_its_run_works() {
-        let long = "x".repeat(replay::RECENT_OUTPUT_MAX * 2);
+    fn a_guide_stays_whole_as_prompts_pass_unless_it_is_past_the_budget() {
+        let guide = "a line of the guide\n".repeat(1000); // 20 KB: past what other results keep.
+        assert_eq!(reaches(&guide), [Reach::Whole]);
+        let huge = "a line of the guide\n".repeat(replay::SKILL_DOCS_MAX / 10);
+        assert_eq!(reaches(&huge), [Reach::Part, Reach::Gone], "ages as any other result");
+    }
+
+    #[test]
+    fn a_guide_past_the_budget_is_whole_only_while_its_run_works() {
+        let long = "x".repeat(replay::SKILL_DOCS_MAX + 1);
         let mut x = session();
         turn(&mut x, 1, &[(&one(PATH), &long, false)], true);
         assert_eq!(loaded(&x)[0].reach, Reach::Whole);

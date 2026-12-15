@@ -261,6 +261,7 @@ fn reasoning(shape: &ModelShape) -> serde_json::Map<String, Value> {
 fn input(history: &[Message], mut instructions: String) -> Vec<Value> {
     let mut conversation = Vec::new();
     let from = replay::start(history);
+    let guides = replay::guides(history);
     for (index, (m, age)) in history.iter().zip(replay::ages(history)).enumerate() {
         if index < from && m.role != MessageRole::System {
             continue;
@@ -291,7 +292,7 @@ fn input(history: &[Message], mut instructions: String) -> Vec<Value> {
             }
             MessageRole::Assistant => {
                 // Items in the order they happened: text, calls with their outputs, text…
-                for step in replay::turn(m, age) {
+                for step in replay::turn(m, age, &guides) {
                     match step {
                         replay::Step::Text(text) => conversation.push(json!({
                             "type": "message",

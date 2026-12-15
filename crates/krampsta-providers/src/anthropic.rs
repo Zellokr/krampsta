@@ -247,6 +247,7 @@ fn tool_result(result: &ToolResult) -> Value {
 fn conversation(history: &[Message], mut system: String) -> (String, Vec<Value>) {
     let mut messages = Vec::with_capacity(history.len());
     let from = replay::start(history);
+    let guides = replay::guides(history);
     for (index, (m, age)) in history.iter().zip(replay::ages(history)).enumerate() {
         if index < from && m.role != MessageRole::System {
             continue;
@@ -282,7 +283,7 @@ fn conversation(history: &[Message], mut system: String) -> (String, Vec<Value>)
                 // In the order it happened: the text written before a call goes in the same
                 // assistant message as its `tool_use`, as the API writes a step.
                 let mut said = None;
-                for step in replay::turn(m, age) {
+                for step in replay::turn(m, age, &guides) {
                     let r = match step {
                         replay::Step::Text(text) => {
                             said = Some(text);

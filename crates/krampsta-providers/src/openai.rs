@@ -401,6 +401,7 @@ fn on_event(
 fn wire_messages(history: &[Message]) -> Vec<WireMessage<'_>> {
     let mut wire = Vec::with_capacity(history.len());
     let from = replay::start(history);
+    let guides = replay::guides(history);
     for (index, (message, age)) in history.iter().zip(replay::ages(history)).enumerate() {
         if index < from && message.role != MessageRole::System {
             continue;
@@ -413,11 +414,11 @@ fn wire_messages(history: &[Message]) -> Vec<WireMessage<'_>> {
                 wire.push(WireMessage { role: "system", content: Some(Cow::Owned(content)), ..WireMessage::default() });
                 continue;
             }
-            MessageRole::Assistant if replay::has_content(message, age) => {
+            MessageRole::Assistant if replay::has_content(message, age, &guides) => {
                 // In the order it happened; what it wrote before a call goes with the call, as
                 // the API writes a step: one assistant message with its words and the call.
                 let mut said = None;
-                for step in replay::turn(message, age) {
+                for step in replay::turn(message, age, &guides) {
                     let replayed = match step {
                         replay::Step::Text(text) => {
                             said = Some(text);

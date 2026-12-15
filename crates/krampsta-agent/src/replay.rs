@@ -16,13 +16,20 @@
 //! [`RECENT_TURN_MAX`] on results, so one busy turn can't push the conversation out of
 //! [`HISTORY_BUDGET`], past which the engines drop whole turns.
 //!
+//! Skills' documents are the exception ([`guides`]): they are instructions the model follows, and
+//! half a guide is followed as if it were all of it. The last read of each goes back whole at any
+//! age, newest first, while they fit in [`SKILL_DOCS_MAX`]; earlier reads of the same file, and
+//! those past the budget, age as any other result. What goes whole changes only when a document
+//! is read again or a new one pushes an old one out of the budget: rare enough for the caches.
+//!
 //! A [`MessageRole::Summary`] stands for everything before it ([`start`]): the host writes one
 //! when the conversation nears the budget (`compact.rs`), and the engines send it, as
 //! instructions headed by [`SUMMARY_HEADER`], instead of the messages it covers.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
-use krampsta_core::{Message, MessageRole, Part, ToolCall};
+use krampsta_core::{Message, MessageRole, Part, ToolCall, ToolCallId};
 
 /// Soft byte budget for what one request sends, not a tokenizer or a model context limit.
 pub const HISTORY_BUDGET: usize = 128 * 1024;
@@ -57,6 +64,48 @@ pub const OLD_OUTPUT_MAX: usize = 400;
 /// An older turn's arguments past this (an `edit_file`'s text, say) go as a note instead.
 pub const OLD_ARGUMENTS_MAX: usize = 1024;
 
+/// The most the skills' documents that go back whole take together (a quarter of
+/// [`HISTORY_BUDGET`]); a guide is a few KB, a long one with its references about 30.
+pub const SKILL_DOCS_MAX: usize = 32 * 1024;
+
+/// The reads of skills' documents that go back whole, whatever their age ([`guides`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Guides(HashSet<ToolCallId>);
+
+impl Guides {
+    /// Whether call `id` goes back whole.
+    pub fn keeps(&self, id: &ToolCallId) -> bool {
+        self.0.contains(id)
+    }
+}
+
+/// Which reads of skills' documents ([`crate::skill_docs::reads`]) in `history` go back whole:
+/// from [`start`], the last read of each file (and first line), newest first, while their
+/// results fit in [`SKILL_DOCS_MAX`]. A read that failed never does.
+pub fn guides(history: &[Message]) -> Guides {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut left = SKILL_DOCS_MAX;
+    let mut kept = HashSet::new();
+    let from = start(history);
+    for m in history[from..].iter().rev().filter(|m| m.role == MessageRole::Assistant) {
+        for call in m.tool_calls.iter().rev() {
+            let Some(files) = crate::skill_docs::reads(call) else { continue };
+            let Some(result) = m.result_for(call).filter(|r| !r.is_error) else { continue };
+            // A later read of every one of its files already stands for this one. Each file is
+            // marked seen, not only up to the first new one.
+            let mut fresh = false;
+            for file in files {
+                fresh |= seen.insert(file);
+            }
+            if fresh && result.output.len() <= left {
+                left -= result.output.len();
+                kept.insert(call.id.clone());
+            }
+        }
+    }
+    Guides(kept)
+}
+
 /// One call of an earlier turn and what it returned, both shortened for its age.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Replayed<'a> {
@@ -83,19 +132,20 @@ pub fn estimated_bytes(history: &[Message]) -> usize {
 /// its that goes back, as it goes back (shortened when old), with its size in bytes.
 pub fn estimated_pieces(history: &[Message]) -> impl Iterator<Item = (Piece<'_>, usize)> {
     let from = start(history);
-    history
-        .iter()
-        .zip(ages(history))
-        .enumerate()
-        .filter(move |(index, (m, _))| *index >= from || m.role == MessageRole::System)
-        .flat_map(|(_, (m, age))| {
-            let replayed = (m.role == MessageRole::Assistant).then(|| calls(m, age)).into_iter().flatten();
-            let calls = replayed.map(|r| {
-                let bytes = 96 + r.call.name.len() + r.arguments.len() + r.output.len();
-                (Piece::Call(r.call), bytes)
-            });
-            std::iter::once((Piece::Message(m), 48 + m.content.len())).chain(calls)
-        })
+    let guides = guides(history);
+    let mut pieces = Vec::with_capacity(history.len());
+    for (index, (m, age)) in history.iter().zip(ages(history)).enumerate() {
+        if index < from && m.role != MessageRole::System {
+            continue;
+        }
+        pieces.push((Piece::Message(m), 48 + m.content.len()));
+        if m.role == MessageRole::Assistant {
+            for r in calls(m, age, &guides) {
+                pieces.push((Piece::Call(r.call), 96 + r.call.name.len() + r.arguments.len() + r.output.len()));
+            }
+        }
+    }
+    pieces.into_iter()
 }
 
 /// A piece of the conversation as it is sent ([`estimated_pieces`]).
@@ -158,11 +208,22 @@ fn ages_after(history: &[Message], prompts: usize) -> Vec<usize> {
 
 /// The calls `message` made that finished, in order, with what each returned. A call with no
 /// result (its run was stopped) is left out: providers expect every call they see answered.
-pub fn calls(message: &Message, age: usize) -> impl Iterator<Item = Replayed<'_>> {
-    let calls = if age > FORGET_AFTER { &[][..] } else { &message.tool_calls[..] };
+/// Those `guides` keeps go whole, at any age, and leave the turn's budget for the rest.
+pub fn calls<'a, 'g>(
+    message: &'a Message,
+    age: usize,
+    guides: &'g Guides,
+) -> impl Iterator<Item = Replayed<'a>> + use<'a, 'g> {
     let mut recent_left = if age <= RECENT_TURNS { RECENT_TURN_MAX } else { 0 };
-    calls.iter().filter_map(move |call| {
+    message.tool_calls.iter().filter_map(move |call| {
         let result = message.result_for(call)?;
+        if guides.keeps(&call.id) {
+            let (arguments, output) = (Cow::Borrowed(call.arguments.as_str()), Cow::Borrowed(result.output.as_str()));
+            return Some(Replayed { call, arguments, output, is_error: result.is_error });
+        }
+        if age > FORGET_AFTER {
+            return None;
+        }
         let size = result.output.len().min(RECENT_OUTPUT_MAX);
         let (arguments, output) = if size <= recent_left {
             recent_left -= size;
@@ -185,8 +246,8 @@ pub enum Step<'a> {
 /// ([`Message::parts`]), with the calls that go back ([`calls`]) between. Text with no call left
 /// between it (calls too old, or stopped) goes as one; blank text not at all. A message that
 /// doesn't know where its calls came sends them first, as it shows them.
-pub fn turn(message: &Message, age: usize) -> Vec<Step<'_>> {
-    let mut replayed = calls(message, age).peekable();
+pub fn turn<'a>(message: &'a Message, age: usize, guides: &Guides) -> Vec<Step<'a>> {
+    let mut replayed = calls(message, age, guides).peekable();
     let mut steps: Vec<Step<'_>> = Vec::new();
     for part in message.parts(message.content.len()) {
         match part {
@@ -207,9 +268,12 @@ pub fn turn(message: &Message, age: usize) -> Vec<Step<'_>> {
 }
 
 /// Whether an earlier assistant message, `age` turns back, has anything to send again.
-pub fn has_content(message: &Message, age: usize) -> bool {
+pub fn has_content(message: &Message, age: usize, guides: &Guides) -> bool {
     !message.content.is_empty()
-        || (age <= FORGET_AFTER && message.tool_calls.iter().any(|call| message.result_for(call).is_some()))
+        || message
+            .tool_calls
+            .iter()
+            .any(|call| (age <= FORGET_AFTER || guides.keeps(&call.id)) && message.result_for(call).is_some())
 }
 
 /// `text` up to about `max` bytes, cut at a line where one is near, with a note saying how much
@@ -295,7 +359,7 @@ mod tests {
             .iter()
             .zip(ages)
             .filter(|(m, _)| m.role == MessageRole::Assistant)
-            .map(|(m, age)| turn(m, age).iter().map(|s| format!("{s:?}")).collect())
+            .map(|(m, age)| turn(m, age, &Guides::default()).iter().map(|s| format!("{s:?}")).collect())
             .collect()
     }
 
@@ -320,11 +384,12 @@ mod tests {
     #[test]
     fn unanswered_calls_are_left_out_and_order_is_kept() {
         let message = answered(1, &[("a", "{}", Some("one")), ("b", "{}", None), ("c", "{}", Some("three"))]);
-        let replayed: Vec<_> = calls(&message, 1).map(|r| (r.call.id.0.as_str(), r.output)).collect();
+        let replayed: Vec<_> =
+            calls(&message, 1, &Guides::default()).map(|r| (r.call.id.0.as_str(), r.output)).collect();
         assert_eq!(replayed, [("a", Cow::Borrowed("one")), ("c", Cow::Borrowed("three"))]);
-        assert!(has_content(&message, 1));
-        assert!(!has_content(&answered(2, &[("x", "{}", None)]), 1));
-        assert!(!has_content(&message, FORGET_AFTER + 1), "too old: only text, and it has none");
+        assert!(has_content(&message, 1, &Guides::default()));
+        assert!(!has_content(&answered(2, &[("x", "{}", None)]), 1, &Guides::default()));
+        assert!(!has_content(&message, FORGET_AFTER + 1, &Guides::default()), "too old: only text, and it has none");
     }
 
     /// "Reading.", call a, "Stopped one.", call b (never answered), "Done.".
@@ -349,16 +414,16 @@ mod tests {
     fn a_turn_goes_back_in_the_order_it_happened() {
         let message = written_between_calls();
         // b was never answered, so the text on either side of it goes as one.
-        assert_eq!(shape(&turn(&message, 1)), ["Reading.", "a", "Stopped one.Done."]);
+        assert_eq!(shape(&turn(&message, 1, &Guides::default())), ["Reading.", "a", "Stopped one.Done."]);
         // Too old to send calls: only its text, whole.
-        assert_eq!(shape(&turn(&message, FORGET_AFTER + 1)), ["Reading.Stopped one.Done."]);
+        assert_eq!(shape(&turn(&message, FORGET_AFTER + 1, &Guides::default())), ["Reading.Stopped one.Done."]);
     }
 
     #[test]
     fn a_turn_saved_without_places_sends_its_calls_first() {
         let mut message = written_between_calls();
         message.tool_text_at.clear();
-        assert_eq!(shape(&turn(&message, 1)), ["a", "Reading.Stopped one.Done."]);
+        assert_eq!(shape(&turn(&message, 1, &Guides::default())), ["a", "Reading.Stopped one.Done."]);
     }
 
     #[test]
@@ -367,13 +432,13 @@ mod tests {
         let big_arguments = format!("{{\"text\":\"{}\"}}", "x".repeat(4 * 1024));
         let message = answered(1, &[("a", &big_arguments, Some(&long))]);
 
-        let recent = calls(&message, RECENT_TURNS).next().unwrap();
+        let recent = calls(&message, RECENT_TURNS, &Guides::default()).next().unwrap();
         assert_eq!(recent.arguments, big_arguments);
         assert!(recent.output.len() < RECENT_OUTPUT_MAX + 128 && recent.output.len() > RECENT_OUTPUT_MAX / 2);
         assert!(recent.output.ends_with("run the tool again if you need them]"));
         assert!(recent.output.starts_with("line\nline\n"));
 
-        let old = calls(&message, RECENT_TURNS + 1).next().unwrap();
+        let old = calls(&message, RECENT_TURNS + 1, &Guides::default()).next().unwrap();
         assert!(old.output.len() < OLD_OUTPUT_MAX + 128, "{}", old.output.len());
         let note: serde_json::Value = serde_json::from_str(&old.arguments).unwrap();
         assert!(note["left_out"].as_str().unwrap().starts_with(&big_arguments.len().to_string()));
@@ -385,7 +450,7 @@ mod tests {
         let many: Vec<_> = (0..10).map(|n| (format!("c{n}"), output.clone())).collect();
         let spec: Vec<_> = many.iter().map(|(id, out)| (id.as_str(), "{}", Some(out.as_str()))).collect();
         let message = answered(1, &spec);
-        let sizes: Vec<usize> = calls(&message, 1).map(|r| r.output.len()).collect();
+        let sizes: Vec<usize> = calls(&message, 1, &Guides::default()).map(|r| r.output.len()).collect();
         assert_eq!(sizes[..4], [RECENT_OUTPUT_MAX; 4]);
         assert!(sizes[4..].iter().all(|&size| size < OLD_OUTPUT_MAX + 128), "{sizes:?}");
         assert!(sizes.iter().sum::<usize>() < RECENT_TURN_MAX + 6 * (OLD_OUTPUT_MAX + 128));
@@ -405,6 +470,70 @@ mod tests {
         history.remove(2);
         assert_eq!(start(&history), 0);
         assert!(estimated_bytes(&history) > 10_000);
+    }
+
+    /// A conversation of `turns` prompts whose first answer read `docs` (path, output), then
+    /// a big ordinary read on each turn.
+    fn read_docs_then_worked(docs: &[(&str, &str)], turns: usize) -> Vec<Message> {
+        let mut history = vec![Message::user(MessageId(0), "use the skill")];
+        let reads: Vec<(String, String, String)> = docs
+            .iter()
+            .enumerate()
+            .map(|(i, (path, out))| (format!("g{i}"), format!(r#"{{"path": "{path}"}}"#), (*out).to_owned()))
+            .collect();
+        let spec: Vec<_> =
+            reads.iter().map(|(id, args, out)| (id.as_str(), args.as_str(), Some(out.as_str()))).collect();
+        history.push(answered(1, &spec));
+        let big = "z".repeat(RECENT_OUTPUT_MAX * 2);
+        for t in 1..turns as u64 {
+            history.push(Message::user(MessageId(t * 2), format!("ask {t}")));
+            history.push(answered(t * 2 + 1, &[("w", r#"{"path": "src/main.rs"}"#, Some(&big))]));
+        }
+        history.push(Message::user(MessageId(1000), "now"));
+        history
+    }
+
+    fn sent_whole(history: &[Message], id: &str) -> Option<bool> {
+        let guides = guides(history);
+        let (m, age) = history.iter().zip(ages(history)).find(|(m, _)| m.tool_calls.iter().any(|c| c.id.0 == id))?;
+        let r = calls(m, age, &guides).find(|r| r.call.id.0 == id)?;
+        Some(r.output == m.result_for(r.call)?.output)
+    }
+
+    #[test]
+    fn a_skills_documents_go_back_whole_at_any_age() {
+        let guide = "     1\tstep\n".repeat(2000); // About 24 KB, past RECENT_OUTPUT_MAX.
+        let history = read_docs_then_worked(&[(".agents/skills/ship/SKILL.md", &guide)], FORGET_AFTER + 6);
+        assert_eq!(sent_whole(&history, "g0"), Some(true), "forgotten turn, guide still whole");
+        let old = history.iter().zip(ages(&history)).find(|(m, _)| m.id == MessageId(1)).unwrap();
+        assert!(old.1 > FORGET_AFTER);
+        assert!(has_content(old.0, old.1, &guides(&history)), "the turn goes back for it");
+        assert_eq!(sent_whole(&history, "w"), None, "ordinary reads that old don't go back");
+    }
+
+    #[test]
+    fn only_the_last_read_of_a_document_and_only_what_fits_go_whole() {
+        let path = ".claude/skills/pdf/SKILL.md";
+        let mut history = read_docs_then_worked(&[(path, "first read")], 2);
+        history.insert(
+            history.len() - 1,
+            answered(500, &[("again", &format!(r#"{{"path": "{path}"}}"#), Some("second read"))]),
+        );
+        assert_eq!(sent_whole(&history, "again"), Some(true));
+        assert!(!guides(&history).keeps(&ToolCallId("g0".into())), "the earlier read ages as any other");
+
+        let big = "x".repeat(SKILL_DOCS_MAX / 2 + 10);
+        let history = read_docs_then_worked(
+            &[
+                (".agents/skills/a/SKILL.md", &big),
+                (".agents/skills/b/SKILL.md", &big),
+                (".agents/skills/b/ref.md", "small"),
+            ],
+            1,
+        );
+        let kept = guides(&history);
+        assert!(kept.keeps(&ToolCallId("g2".into())) && kept.keeps(&ToolCallId("g1".into())), "newest first");
+        assert!(!kept.keeps(&ToolCallId("g0".into())), "past the budget");
     }
 
     #[test]
