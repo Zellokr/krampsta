@@ -216,6 +216,22 @@ pub struct SkillRef {
     pub path: String,
 }
 
+/// A folder being watched ([`Toolbox::watch`]): the watching stops when this is dropped.
+pub struct Watch(#[expect(dead_code, reason = "held only so its drop ends the watching")] Box<dyn Send>);
+
+impl Watch {
+    /// Watching that lasts as long as `guard` does: dropping the `Watch` drops it.
+    pub fn new(guard: impl Send + 'static) -> Self {
+        Watch(Box::new(guard))
+    }
+}
+
+impl std::fmt::Debug for Watch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Watch")
+    }
+}
+
 /// Runs tools. Calls block (file I/O, processes): the host runs them on a blocking thread, never
 /// on the async workers or the UI thread.
 pub trait Toolbox: Send + Sync + 'static {
@@ -276,6 +292,15 @@ pub trait Toolbox: Send + Sync + 'static {
     /// the host calls it on a blocking thread.
     fn files(&self) -> Result<ProjectFiles, String> {
         Err("no project folder is open".into())
+    }
+
+    /// Calls `changed` (from another thread) after files of the project change on disk, by
+    /// whoever changed them: a burst of changes calls it once, and what [`files`](Self::files)
+    /// leaves out (`.gitignore`, `.git`) never does. Until the returned [`Watch`] is dropped.
+    /// `None`: these tools can't watch. Cheap: the watching starts on a thread of its own.
+    fn watch(&self, changed: crate::Notifier) -> Result<Option<Watch>, String> {
+        let _ = changed;
+        Ok(None)
     }
 
     /// What differs from the repository's last commit (`HEAD`): staged and unstaged changes and

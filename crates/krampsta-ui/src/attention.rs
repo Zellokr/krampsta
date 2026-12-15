@@ -84,6 +84,7 @@ impl KrampstaApp {
     /// The window came to the front or went behind. In front, the call back is over.
     pub fn window_focus(&mut self, focused: bool) {
         self.attention.focused = focused;
+        self.window_moved(focused);
         if focused && !self.attention.waiting.is_empty() {
             self.attention.waiting.clear();
             if let Some(window) = &self.attention.window {

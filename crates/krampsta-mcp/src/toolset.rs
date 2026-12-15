@@ -192,6 +192,10 @@ impl Toolbox for ToolSet {
         }
     }
 
+    fn watch(&self, changed: krampsta_agent::Notifier) -> Result<Option<krampsta_agent::Watch>, String> {
+        self.local.as_ref().map_or(Ok(None), |local| local.watch(changed))
+    }
+
     fn restore(&self, path: &str, expected: &str, content: Option<&str>) -> Result<(), String> {
         match &self.local {
             Some(local) => local.restore(path, expected, content),

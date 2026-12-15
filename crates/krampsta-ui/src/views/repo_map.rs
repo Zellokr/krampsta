@@ -96,6 +96,8 @@ pub fn view(s: &KrampstaApp, k: &Kit) -> El {
         Listing::Failed(why) => message(k, "Couldn't list the files", why),
         Listing::Ready if root.files == 0 => message(k, "No files", "This folder has no files to map."),
         Listing::Ready => area(s, root, k),
+        // Read again (a file changed on disk): the map stays until the new list lands.
+        Listing::Loading if root.files > 0 => area(s, root, k),
         Listing::Stale | Listing::Loading => {
             col().w_full().grow(1.0).items_center().justify_center().child(Spinner::new().build(k))
         }

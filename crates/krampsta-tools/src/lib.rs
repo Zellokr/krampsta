@@ -35,6 +35,7 @@ mod search;
 mod secrets;
 pub mod skill_install;
 mod snapshot;
+mod watch;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -548,6 +549,10 @@ impl Toolbox for Workspace {
 
     fn files(&self) -> Result<ProjectFiles, String> {
         Ok(list::all_files(&self.project, &self.pending))
+    }
+
+    fn watch(&self, changed: krampsta_agent::Notifier) -> Result<Option<krampsta_agent::Watch>, String> {
+        watch::watch(self.project.root(), changed).map(Some)
     }
 }
 

@@ -78,6 +78,9 @@ impl KrampstaApp {
                 }
                 let applied = self.session_mut(session).is_some_and(|s| s.apply(&event));
                 l.changed |= applied;
+                if let AgentEvent::ToolCallFinished { result, .. } = &event {
+                    self.call_ended(session, &result.call_id);
+                }
                 if applied && event.is_terminal() {
                     let failed = matches!(event, AgentEvent::Failed { .. });
                     let given_back = self.finish_image_send(session, event.run(), failed);

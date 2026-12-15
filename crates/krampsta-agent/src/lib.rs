@@ -71,5 +71,5 @@ pub use terminal::{
 pub use tokio_util::sync::CancellationToken;
 pub use tools::{
     Access, Approval, Branch, Call, Commit, CommitLog, CommitRef, Decision, FileVersions, GitAction, ModuleGraph,
-    ProjectFiles, RefKind, RepoChange, RepoDiff, SkillRef, ToolOutput, ToolSpec, Toolbox,
+    ProjectFiles, RefKind, RepoChange, RepoDiff, SkillRef, ToolOutput, ToolSpec, Toolbox, Watch,
 };

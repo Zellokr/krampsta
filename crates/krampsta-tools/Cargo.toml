@@ -30,6 +30,9 @@ html2text = "0.17"
 dirs = "7"
 
 tempfile = "3"
+# Watching the project folder for changes made outside Krampsta (an editor, a terminal): the
+# system's own notifications (ReadDirectoryChangesW, FSEvents, inotify).
+notify = "9"
 
 [lints]
 workspace = true

@@ -208,6 +208,8 @@ pub struct KrampstaApp {
     pub history: crate::history::HistoryView,
     /// Reads pasted and saved images off the UI thread.
     pub(crate) images: crate::images::Images,
+    /// The watch on the folder on screen (`disk_watch.rs`).
+    pub(crate) disk_watch: crate::disk_watch::DiskWatch,
     pub(crate) ids: IdGen,
     pub(crate) window_width: Option<f32>,
     pub(crate) auto_hidden: AutoHidden,
@@ -407,6 +409,7 @@ impl KrampstaApp {
             terminal: crate::terminal::TerminalPanel::default(),
             history: crate::history::HistoryView::default(),
             images: crate::images::Images::default(),
+            disk_watch: crate::disk_watch::DiskWatch::default(),
             ids,
             window_width: None,
             auto_hidden: AutoHidden::default(),
@@ -431,6 +434,7 @@ impl KrampstaApp {
         self.set_machines_notifier(notify.clone());
         self.set_browser_notifier(notify.clone());
         self.set_terminal_notifier(notify.clone());
+        self.set_disk_notifier(notify.clone());
         self.agent.set_notifier(notify);
     }
 
@@ -636,6 +640,8 @@ impl KrampstaApp {
         let titles = self.agent.drain_titles();
         let modules = self.agent.drain_modules();
         let docs = self.agent.drain_docs();
+        // Changes on disk ask for the lists again; those land in a later pump.
+        self.land_disk_changes();
         let mut changed = self.land_accounts(accounts);
         changed |= self.land_titles(titles);
         changed |= self.land_projects(projects);

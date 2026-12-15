@@ -36,13 +36,14 @@ pub fn body(s: &KrampstaApp, k: &Kit) -> (El, Option<String>) {
     let modules = &s.repo_map.modules;
     match &modules.listing {
         Listing::Failed(why) => (note(&format!("The modules can't be read: {why}"), k), None),
-        Listing::Stale | Listing::Loading => {
+        // Read again (a file changed on disk), the graph stays until the new one lands.
+        Listing::Stale | Listing::Loading if modules.graph.files.is_empty() => {
             (col().w_full().grow(1.0).items_center().justify_center().child(Spinner::new().build(k)), None)
         }
         Listing::Ready if modules.graph.files.is_empty() => {
             (note("No source file here uses another (Rust, JavaScript, TypeScript and Python are read).", k), None)
         }
-        Listing::Ready => {
+        Listing::Ready | Listing::Stale | Listing::Loading => {
             let marks = s.map_marks();
             let (order, wide) = s.graph_order();
             let order: Vec<&str> = order.iter().map(String::as_str).collect();

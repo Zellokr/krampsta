@@ -94,7 +94,10 @@ lee aquí la sección de lo que vayas a tocar.
   coincidencias, y la respuesta dice cuántas quedan y da el `offset` para seguir), `policy` y `permissions` (reglas
   de permisos: comandos y herramientas), `secrets` (qué archivos guardan secretos, por su nombre),
   `snapshot` (copia desechable con las ediciones pendientes para `run_command` con `pending: true`;
-  Cargo compila en la caché del usuario, `check-target`; no es un sandbox), `sandbox` (construye
+  Cargo compila en la caché del usuario, `check-target`; no es un sandbox), `watch`
+  (`Toolbox::watch`: vigila la carpeta con `notify` en un hilo propio y llama una vez por ráfaga,
+  tras 150 ms quieta o 1 s como mucho; no cuentan `.git`, lo que nombran el `.gitignore` y el
+  `.ignore` de la raíz, ni leer un archivo o cambiar sus fechas; soltar el `Watch` la para), `sandbox` (construye
   la orden del shell con `sandbox::start`; escribe sólo en el proyecto, `CARGO_TARGET_DIR`,
   temporales, `/dev` y cachés de herramientas, más `sandbox.writable` de `permissions.json`. En
   Linux, Landlock: el shell se lanza desde un hilo restringido para eso, sin `pre_exec` ni
@@ -277,7 +280,11 @@ lee aquí la sección de lo que vayas a tocar.
     skill de C4 del proyecto o lleva detrás la de Krampsta, `c4_skill.md` por `include_str!`),
     `files.rs` (la vista «Files»: la lista sale de `Toolbox::files` por `AgentHost::list_files`,
     numerada, y llega por `pump`; caduca al cambiar de proyecto o escribir un cambio,
-    `disk_changed`), `git.rs` (la vista «Git»: el diff de `Toolbox::repo_diff` por
+    `disk_changed`), `disk_watch.rs` (lo demás que llama a `disk_changed`: el `Toolbox::watch` de
+    la carpeta en pantalla marca una bandera y despierta la ventana, y `pump` la recoge; volver a
+    la ventana tras estar detrás, no el primer foco al abrirse, que dejaría las escenas sin su
+    estado; y el final de un `run_command` o `run_checks` en esa carpeta. El mapa y el grafo
+    siguen a la vista mientras releen), `git.rs` (la vista «Git»: el diff de `Toolbox::repo_diff` por
     `AgentHost::diff_repo`; caduca con la lista de archivos), `branches.rs` (sobre ese diff: la rama, un
     selector para cambiarla y «Worktree», o, si sólo fallan las ramas, el motivo y «Retry», que llama a
     `refresh_branches`, sin ocultar el diff; que crea un worktree con una rama nueva junto al

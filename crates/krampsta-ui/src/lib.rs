@@ -31,6 +31,7 @@ pub mod context;
 pub mod costs;
 pub mod cut;
 pub mod diagram;
+mod disk_watch;
 pub mod docs;
 pub mod drop;
 pub mod files;

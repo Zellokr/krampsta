@@ -236,6 +236,7 @@ impl KrampstaApp {
 
     /// Another workspace is on screen: its panels read its folder again.
     fn workspace_shown(&mut self, git_notice: Option<String>) {
+        self.follow_shown_folder();
         self.refresh_diff();
         self.disk_changed();
         self.notice = git_notice.or_else(|| {
